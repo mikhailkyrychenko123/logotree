@@ -102,7 +102,7 @@ export class TreeScene extends Phaser.Scene {
   private cullingElapsed = 0;
   private demandSignature = '';
   private logoTextureCanvases = new Map<string, HTMLCanvasElement>();
-  private mosaicFilterMode = Phaser.Textures.FilterMode.LINEAR;
+  private mosaicFilterMode = Phaser.Textures.FilterMode.NEAREST;
   private treeLayerTextureKey = 'tree-raster-layer';
   private detailTextureKeys: string[] = [];
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
@@ -373,6 +373,10 @@ export class TreeScene extends Phaser.Scene {
     return this.cameras.main.zoom;
   }
 
+  private defaultViewportZoom(): number {
+    return this.scale.width <= 980 ? 0.49 : 0.71;
+  }
+
   getBufferedLogoIds(): string[] {
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
@@ -419,11 +423,11 @@ export class TreeScene extends Phaser.Scene {
     const contentHeight = trunkRootY + 310;
     const fitWidth = Math.max(1, this.scale.width - 72);
     const fitHeight = Math.max(1, this.scale.height - 72);
-    this.fitZoom = Phaser.Math.Clamp(
+    this.fitZoom = Math.min(this.defaultViewportZoom(), Phaser.Math.Clamp(
       Math.min(fitWidth / (treeWidth + logoWidth + 420), fitHeight / (2.55 * TIER_PITCH)) * 0.94,
       0.018,
       0.95
-    );
+    ));
     this.worldWidth = Math.max(contentWidth, this.scale.width / this.fitZoom);
     this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
     const centerX = this.worldWidth / 2;
@@ -483,7 +487,7 @@ export class TreeScene extends Phaser.Scene {
     this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
     camera.setBounds(0,0,this.worldWidth,this.worldHeight);
     if(resetCamera){
-      camera.setZoom(this.fitZoom);
+      camera.setZoom(this.defaultViewportZoom());
       const topTier=Math.max(0,tierCount-1),topIndex=Math.max(0,this.logos.length-1);
       const slotOffsets=[-92,34,154];
       const topLogoY=trunkRoot.y-430-topTier*TIER_PITCH+slotOffsets[topIndex%LOGOS_PER_TIER];

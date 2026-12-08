@@ -10,6 +10,8 @@ Browser prototype for a product-catalog tree. Each company logo is rendered as a
 - Adjust mosaic density, tile spacing, color, sharpness, and tile rotation.
 - Add sample logos and use the Samsung debug action.
 
+Initial settings: zoom `0.71×` on desktop and `0.49×` on narrow screens (980 px or less), 400 photo candidates, 10 px tiles, 0 px gap, 200% color accent, and nearest-neighbor pixel rendering.
+
 The active Vite entry point is `src/main.ts`; the scene and tree rendering are in `src/game.ts`. The top-level TypeScript files are retained as project references from earlier iterations.
 
 ## Development

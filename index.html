@@ -28,11 +28,11 @@
             <span id="fileName" class="file-name"></span>
           </button>
           <div class="controls-grid">
-            <div class="slider-control"><label for="candidateLimit">Фото-кандидатов</label><output id="candidateValue">250 фото</output><input id="candidateLimit" type="range" min="100" max="1000" step="50" value="250"></div>
+            <div class="slider-control"><label for="candidateLimit">Фото-кандидатов</label><output id="candidateValue">400 фото</output><input id="candidateLimit" type="range" min="100" max="1000" step="50" value="400"></div>
             <div class="slider-control"><label for="tileSize">Размер плитки</label><output id="tileValue">10 px · ≈8 640 плиток</output><input id="tileSize" type="range" min="8" max="24" step="1" value="10"></div>
-            <div class="slider-control"><label for="tileGap">Зазор между фото</label><output id="tileGapValue">2 px</output><input id="tileGap" type="range" min="0" max="8" step="1" value="2"></div>
-            <div class="slider-control"><label for="mosaicAccent">Цветовой акцент логотипа</label><output id="mosaicAccentValue">100%</output><input id="mosaicAccent" type="range" min="0" max="200" step="10" value="100"></div>
-            <div class="slider-control"><label for="mosaicFilter">Резкость при масштабе</label><output id="mosaicFilterValue">Мягко</output><select id="mosaicFilter"><option value="linear" selected>Плавное сглаживание</option><option value="nearest">Чёткие пиксели</option></select></div>
+            <div class="slider-control"><label for="tileGap">Зазор между фото</label><output id="tileGapValue">0 px</output><input id="tileGap" type="range" min="0" max="8" step="1" value="0"></div>
+            <div class="slider-control"><label for="mosaicAccent">Цветовой акцент логотипа</label><output id="mosaicAccentValue">200%</output><input id="mosaicAccent" type="range" min="0" max="200" step="10" value="200"></div>
+            <div class="slider-control"><label for="mosaicFilter">Резкость при масштабе</label><output id="mosaicFilterValue">Чёткие пиксели</output><select id="mosaicFilter"><option value="linear">Плавное сглаживание</option><option value="nearest" selected>Чёткие пиксели</option></select></div>
             <div class="slider-control"><label for="tileRotation">Поворот фото в плитках</label><output id="tileRotationValue">Ровно</output><select id="tileRotation"><option value="upright" selected>Ровно</option><option value="random">Случайный угол · не вверх ногами</option></select></div>
           </div>
           <button id="addButton" class="primary-button" disabled>＋ Добавить на дерево</button>
