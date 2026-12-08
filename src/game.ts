@@ -374,7 +374,8 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private defaultViewportZoom(): number {
-    return this.scale.width <= 980 ? 0.49 : 0.71;
+    const touchFirst = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    return this.scale.width <= 980 || touchFirst ? 0.49 : 0.71;
   }
 
   getBufferedLogoIds(): string[] {
