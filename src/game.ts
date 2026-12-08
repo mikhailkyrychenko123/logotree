@@ -1,0 +1,796 @@
+import Phaser from 'phaser';
+
+const LOGOS_PER_TIER = 3;
+const TIER_PITCH = 520;
+const TREE_CHUNK_COUNT = 24;
+const MAX_BUFFERED_LOGOS = 64;
+const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
+
+export interface TreeProduct {
+  key: string;
+  id: number;
+  title: string;
+  merchantId: string;
+  category: string;
+  url: string;
+  price: string;
+  currency: string;
+  imageUrl: string;
+  sourceImageUrl?: string;
+  bitmap?: ImageBitmap;
+}
+
+export interface TreeLogo {
+  id: string;
+  name: string;
+  mosaicCanvas: HTMLCanvasElement;
+  cellSize: number;
+  productsByCell: Map<number, TreeProduct>;
+  originalCanvas: HTMLCanvasElement;
+  originalPreview?: string;
+  width: number;
+  height: number;
+  stress?: boolean;
+  placeholder?: boolean;
+  shapeCells?: Uint8Array;
+}
+
+export interface TreeCallbacks {
+  hover: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, pointer: Phaser.Input.Pointer, area: 'ring' | 'tile') => void;
+  leave: () => void;
+  activate: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, area: 'ring' | 'tile') => void;
+  requestVisible: (logoIds: string[]) => void;
+  requestLogo: (logoId: string) => void;
+}
+
+function drawDashedCornerMarks(graphics: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number): void {
+  const radius = Math.min(28, width * .14, height * .2);
+  const arm = Math.min(42, width * .22, height * .3);
+  const dash = 5, gap = 4.5;
+  const corners: Array<Array<{x:number;y:number}>> = [];
+  const addCorner = (start:{x:number;y:number}, center:{x:number;y:number}, from:number, to:number, end:{x:number;y:number}) => {
+    const points=[start];
+    const arcSteps=16;
+    for(let i=1;i<=arcSteps;i++){
+      const angle=from+(to-from)*i/arcSteps;
+      points.push({x:center.x+Math.cos(angle)*radius,y:center.y+Math.sin(angle)*radius});
+    }
+    points.push(end);
+    corners.push(points);
+  };
+  addCorner({x:x+arm,y},{x:x+radius,y:y+radius},-Math.PI/2,-Math.PI,{x,y:y+arm});
+  addCorner({x:x+width-arm,y},{x:x+width-radius,y:y+radius},-Math.PI/2,0,{x:x+width,y:y+arm});
+  addCorner({x:x+width,y:y+height-arm},{x:x+width-radius,y:y+height-radius},0,Math.PI/2,{x:x+width-arm,y:y+height});
+  addCorner({x:x+arm,y:y+height},{x:x+radius,y:y+height-radius},Math.PI/2,Math.PI,{x,y:y+height-arm});
+  graphics.lineStyle(2.4,0x789875,.84);
+  for(const points of corners){
+    let drawing=true,remaining=dash;
+    for(let i=0;i<points.length-1;i++){
+      const a=points[i],b=points[i+1],dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+      let consumed=0;
+      while(consumed<length-.001){
+        const part=Math.min(remaining,length-consumed);
+        if(drawing&&part>.01){
+          const from=consumed/length,to=(consumed+part)/length;
+          graphics.lineBetween(a.x+dx*from,a.y+dy*from,a.x+dx*to,a.y+dy*to);
+        }
+        consumed+=part;remaining-=part;
+        if(remaining<=.001){drawing=!drawing;remaining=drawing?dash:gap}
+      }
+    }
+  }
+}
+
+export class TreeScene extends Phaser.Scene {
+  private logos: TreeLogo[] = [];
+  private callbacks: TreeCallbacks;
+  private positions = new Map<string, { x: number; y: number; width: number; height: number; focusX?: number; focusY?: number; focusWidth?: number; focusHeight?: number }>();
+  private positionsByY: Array<{id:string;y:number;top:number;bottom:number}> = [];
+  private logoById = new Map<string, TreeLogo>();
+  private panning: { x: number; y: number; scrollX: number; scrollY: number } | null = null;
+  private activeTouches = new Map<number, Phaser.Input.Pointer>();
+  private pinchDistance = 0;
+  private dragMoved = false;
+  private fitZoom = 0.7;
+  private worldHeight = 1400;
+  private worldWidth = 1200;
+  private focusedLogoId: string | null = null;
+  private focusGeneration = 0;
+  private lastVisibleLogoSignature = '';
+  private lastTreeRootY: number | null = null;
+  private lastTreeRootX: number | null = null;
+  private cullingElapsed = 0;
+  private demandSignature = '';
+  private logoTextureCanvases = new Map<string, HTMLCanvasElement>();
+  private mosaicFilterMode = Phaser.Textures.FilterMode.LINEAR;
+  private treeLayerTextureKey = 'tree-raster-layer';
+  private detailTextureKeys: string[] = [];
+  private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
+
+  constructor(callbacks: TreeCallbacks) {
+    super('LogotreeScene');
+    this.callbacks = callbacks;
+  }
+
+  preload(): void {
+  }
+
+  create(): void {
+    this.input.mouse?.disableContextMenu();
+    this.input.addPointer(1);
+    this.input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown[], _dx: number, dy: number) => {
+      const camera = this.cameras.main;
+      const before = camera.getWorldPoint(pointer.x, pointer.y);
+      const next = Phaser.Math.Clamp(camera.zoom * Math.exp(-dy * 0.0012), this.fitZoom, 40);
+      camera.setZoom(next);
+      const after = camera.getWorldPoint(pointer.x, pointer.y);
+      camera.scrollX += before.x - after.x;
+      camera.scrollY += before.y - after.y;
+      this.callbacks.leave();
+    });
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.wasTouch) {
+        this.activeTouches.set(pointer.id, pointer);
+        this.callbacks.leave();
+        this.dragMoved = false;
+        if (this.activeTouches.size >= 2) {
+          const [a, b] = [...this.activeTouches.values()];
+          this.pinchDistance = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+          this.panning = null;
+        } else {
+          const camera = this.cameras.main;
+          this.panning = { x: pointer.x, y: pointer.y, scrollX: camera.scrollX, scrollY: camera.scrollY };
+        }
+        return;
+      }
+      if (pointer.button !== 0) return;
+      const camera = this.cameras.main;
+      this.panning = { x: pointer.x, y: pointer.y, scrollX: camera.scrollX, scrollY: camera.scrollY };
+      this.dragMoved = false;
+      this.callbacks.leave();
+    });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.wasTouch && this.activeTouches.has(pointer.id)) {
+        this.activeTouches.set(pointer.id, pointer);
+        if (this.activeTouches.size >= 2) {
+          const [a, b] = [...this.activeTouches.values()];
+          const distance = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+          if (this.pinchDistance > 0 && distance > 0) {
+            const midX = (a.x + b.x) / 2;
+            const midY = (a.y + b.y) / 2;
+            const camera = this.cameras.main;
+            const before = camera.getWorldPoint(midX, midY);
+            camera.setZoom(Phaser.Math.Clamp(camera.zoom * distance / this.pinchDistance, this.fitZoom, 40));
+            const after = camera.getWorldPoint(midX, midY);
+            camera.scrollX += before.x - after.x;
+            camera.scrollY += before.y - after.y;
+            this.dragMoved = true;
+          }
+          this.pinchDistance = distance;
+          return;
+        }
+      }
+      if (!this.panning || !pointer.isDown) return;
+      const dx = pointer.x - this.panning.x;
+      const dy = pointer.y - this.panning.y;
+      if (Math.abs(dx) + Math.abs(dy) > 5) this.dragMoved = true;
+      const camera = this.cameras.main;
+      camera.scrollX = this.panning.scrollX - dx / camera.zoom;
+      camera.scrollY = this.panning.scrollY - dy / camera.zoom;
+    });
+    const endPointer = (pointer?: Phaser.Input.Pointer) => {
+      if (pointer?.wasTouch) {
+        this.activeTouches.delete(pointer.id);
+        this.pinchDistance = 0;
+        if (this.activeTouches.size === 1) {
+          const remaining = [...this.activeTouches.values()][0];
+          const camera = this.cameras.main;
+          this.panning = { x: remaining.x, y: remaining.y, scrollX: camera.scrollX, scrollY: camera.scrollY };
+        } else if (this.activeTouches.size === 0) this.panning = null;
+      } else if (this.activeTouches.size === 0) this.panning = null;
+      if (this.dragMoved) window.setTimeout(() => { this.dragMoved = false; }, 120);
+    };
+    this.input.on('pointerup', endPointer);
+    this.input.on('pointerupoutside', endPointer);
+    this.input.on('pointerup', () => {
+      const selectedId = this.focusedLogoId;
+      if (!selectedId || this.dragMoved) return;
+      // Defer until Phaser has dispatched the logo's own pointerup handler.
+      // A click anywhere on the canvas dismisses selection; a pan keeps it.
+      requestAnimationFrame(() => {
+        if (!this.dragMoved) this.clearFocusForClick(selectedId);
+      });
+    });
+    this.scale.on('resize', () => this.drawTree(false));
+    this.drawTree(true);
+  }
+
+  update(_time: number, delta: number): void {
+    if (!this.logos.length) return;
+    this.cullingElapsed += delta;
+    if (this.cullingElapsed < 180) return;
+    this.cullingElapsed = 0;
+    const signature = `${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;
+    if (signature !== this.lastVisibleLogoSignature) this.drawTree(false);
+    this.emitVisibleDemand();
+  }
+
+  private visibleLogoSignature(): string {
+    return this.visibleLogoIds().slice().sort().join('|');
+  }
+
+  private visibleChunkSignature(): string {
+    if(!this.worldHeight)return'';
+    const camera=this.cameras.main,top=camera.getWorldPoint(0,0).y,bottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
+    const padding=(bottom-top)*.9,chunkHeight=this.worldHeight/TREE_CHUNK_COUNT;
+    const first=Phaser.Math.Clamp(Math.floor(Math.max(0,top-padding)/chunkHeight),0,TREE_CHUNK_COUNT-1);
+    const last=Phaser.Math.Clamp(Math.floor(Math.min(this.worldHeight,bottom+padding)/chunkHeight),0,TREE_CHUNK_COUNT-1);
+    return `${first}-${last}`;
+  }
+
+  private detailBand(): number {
+    const zoom=this.cameras.main.zoom;
+    const logo=this.logos.find(item=>item.productsByCell.size>0);
+    if(!logo)return 0;
+    const cellWorld=250/logo.width,cellScreen=cellWorld*zoom;
+    if(cellScreen<24)return 0;
+    if(cellScreen<56)return 1;
+    if(cellScreen<112)return 2;
+    if(cellScreen<200)return 3;
+    return 4;
+  }
+
+  private visibleDetailSignature(): string {
+    const band=this.detailBand();
+    if(!band)return 'detail-0';
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const spanX=Math.max(1,bottomRight.x-topLeft.x),spanY=Math.max(1,bottomRight.y-topLeft.y);
+    const centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
+    return `${band}:${Math.floor(centerX/(spanX*.5))}:${Math.floor(centerY/(spanY*.5))}:${Math.round(Math.log2(camera.zoom)*2)}`;
+  }
+
+  private addHighQualityLogoRegion(logo: TreeLogo,x:number,y:number,width:number,height:number): void {
+    const camera=this.cameras.main,zoom=camera.zoom,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y;
+    const stepX=width/logo.width,stepY=height/logo.height,logoLeft=x-width/2,logoTop=y-height/2;
+    const marginX=spanX*.3,marginY=spanY*.3;
+    const left=Math.max(logoLeft,topLeft.x-marginX),top=Math.max(logoTop,topLeft.y-marginY);
+    const right=Math.min(logoLeft+width,bottomRight.x+marginX),bottom=Math.min(logoTop+height,bottomRight.y+marginY);
+    if(right<=left||bottom<=top)return;
+    const scale=Math.min(zoom,200/stepX,200/stepY,2048/(right-left),2048/(bottom-top));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil((right-left)*scale));canvas.height=Math.max(1,Math.ceil((bottom-top)*scale));
+    const context=canvas.getContext('2d');if(!context)return;
+    const pad=.045;
+    let painted=0;
+    for(const [cell,product] of logo.productsByCell){
+      if(!product.bitmap)continue;
+      const cx=cell%logo.width,cy=Math.floor(cell/logo.width),cellLeft=logoLeft+cx*stepX,cellTop=logoTop+cy*stepY;
+      if(cellLeft+stepX<left||cellLeft>right||cellTop+stepY<top||cellTop>bottom)continue;
+      const px=(cellLeft-left)*scale,py=(cellTop-top)*scale,pw=stepX*scale,ph=stepY*scale,gap=Math.min(pw,ph)*pad;
+      context.fillStyle='#fff';context.fillRect(px,py,pw,ph);
+      context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+      context.drawImage(product.bitmap,px+gap,py+gap,Math.max(1,pw-gap*2),Math.max(1,ph-gap*2));
+      painted++;
+    }
+    if(!painted)return;
+    const key=`logo-detail-${logo.id}`;
+    if(this.textures.exists(key))this.textures.remove(key);
+    this.textures.addCanvas(key,canvas)?.refresh();this.detailTextureKeys.push(key);
+    this.add.image((left+right)/2,(top+bottom)/2,key).setDisplaySize(right-left,bottom-top).setDepth(3.2);
+  }
+
+  private visibleLogoIds(): string[] {
+    const camera = this.cameras.main;
+    const topLeft = camera.getWorldPoint(0, 0);
+    const bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
+    const centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
+    const candidates=this.positionsInYRange(topLeft.y-(bottomRight.y-topLeft.y)*.7,bottomRight.y+(bottomRight.y-topLeft.y)*.7).map(item => {
+      const p = this.positions.get(item.id),logo=this.logoById.get(item.id);
+      if (!p||!logo) return null;
+      const x = p.x, y = p.y;
+      const padX = p.width * .5 + 24, padY = p.height * .5 + 24;
+      if(x+padX<topLeft.x||x-padX>bottomRight.x||y+padY<topLeft.y||y-padY>bottomRight.y)return null;
+      return {id:logo.id,distance:(x-centerX)**2+(y-centerY)**2};
+    }).filter((item):item is {id:string;distance:number}=>!!item)
+      .sort((a,b)=>a.distance-b.distance);
+    return candidates.map(item=>item.id);
+  }
+
+  private positionsInYRange(top:number,bottom:number):Array<{id:string;y:number;top:number;bottom:number}>{
+    let low=0,high=this.positionsByY.length;
+    while(low<high){const mid=(low+high)>>1;if(this.positionsByY[mid].bottom<top)low=mid+1;else high=mid}
+    const out:Array<{id:string;y:number;top:number;bottom:number}>=[];
+    for(let i=low;i<this.positionsByY.length&&this.positionsByY[i].top<=bottom;i++)out.push(this.positionsByY[i]);
+    return out;
+  }
+
+  private emitVisibleDemand(force=false):void{
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const span=bottomRight.y-topLeft.y,pad=span*1.25;
+    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}`;
+    if(!force&&stageKey===this.demandSignature)return;
+    this.demandSignature=stageKey;
+    const ids=this.positionsInYRange(topLeft.y-pad,bottomRight.y+pad).map(item=>item.id)
+      .filter(id=>this.logoById.get(id)?.placeholder);
+    if(ids.length)this.callbacks.requestVisible(ids);
+  }
+
+  setLogos(logos: TreeLogo[], preserveView = true): void {
+    this.logos = logos;
+    this.logoById=new Map(logos.map(logo=>[logo.id,logo]));
+    if(this.focusedLogoId&&!logos.some(logo=>logo.id===this.focusedLogoId))this.focusedLogoId=null;
+    if (this.sys.isActive()) { this.drawTree(!preserveView); this.emitVisibleDemand(true); }
+  }
+
+  setBirdSprites(sprites:HTMLCanvasElement[]):void{
+    this.birdSprites=sprites.map((canvas,index)=>{
+      const key=`tree-bird-${index}`;
+      if(!this.textures.exists(key))this.textures.addCanvas(key,canvas);
+      return{key,width:canvas.width,height:canvas.height,facesRight:BIRD_FACES_RIGHT[index% BIRD_FACES_RIGHT.length]};
+    });
+    if(this.sys.isActive())this.drawTree(false);
+  }
+
+  private clearFocusForClick(id: string): void {
+    if (this.focusedLogoId !== id) return;
+    this.focusedLogoId = null;
+    this.focusGeneration++;
+    this.drawTree(false);
+  }
+
+  focusLogo(id: string, requestMosaic = true): void {
+    this.focusedLogoId=id;
+    const generation = ++this.focusGeneration;
+    let attempts = 0;
+    const applyFocus = () => {
+      if (!this.sys.isActive() || generation !== this.focusGeneration || this.focusedLogoId !== id) return;
+      let pos = this.positions.get(id);
+      if (!pos && attempts++ < 2) {
+        this.drawTree(false);
+        pos = this.positions.get(id);
+      }
+      if (!pos) return;
+      const camera = this.cameras.main;
+      camera.setZoom(Phaser.Math.Clamp(0.78, this.fitZoom, 40));
+      // Center the actual logo so search and gallery selection land on the
+      // mosaic itself instead of the midpoint between the leaf and trunk.
+      camera.centerOn(pos.x, pos.y);
+      this.drawTree(false);
+      if (requestMosaic && this.logoById.get(id)?.placeholder) this.callbacks.requestLogo(id);
+      this.emitVisibleDemand(true);
+    };
+    requestAnimationFrame(applyFocus);
+  }
+
+  resetView(): void {
+    this.focusedLogoId=null;
+    this.focusGeneration++;
+    this.drawTree(true);
+    this.emitVisibleDemand(true);
+  }
+
+  getZoom(): number {
+    return this.cameras.main.zoom;
+  }
+
+  getBufferedLogoIds(): string[] {
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
+    const marginX=spanX*.22,marginY=spanY*1.25;
+    return this.positionsInYRange(topLeft.y-marginY,bottomRight.y+marginY).map(item=>{
+      const p=this.positions.get(item.id);if(!p)return null;
+      const x=p.focusX??p.x,y=p.focusY??p.y,padX=(p.focusWidth??p.width)*.5+80,padY=(p.focusHeight??p.height)*.5+80;
+      if(x+padX<topLeft.x-marginX||x-padX>bottomRight.x+marginX||y+padY<topLeft.y-marginY||y-padY>bottomRight.y+marginY)return null;
+      return{id:item.id,distance:(x-centerX)**2+(y-centerY)**2};
+    }).filter((item):item is {id:string;distance:number}=>!!item)
+      .sort((a,b)=>a.distance-b.distance)
+      .slice(0,MAX_BUFFERED_LOGOS)
+      .map(item=>item.id);
+  }
+
+  setMosaicFilter(mode:'linear'|'nearest'):void{
+    this.mosaicFilterMode=mode==='nearest'?Phaser.Textures.FilterMode.NEAREST:Phaser.Textures.FilterMode.LINEAR;
+    for(const id of this.logoTextureCanvases.keys()){
+      const key=`logo-mosaic-${id}`;
+      if(this.textures.exists(key))this.textures.get(key).setFilter(this.mosaicFilterMode);
+    }
+  }
+
+  getLogoBounds(id: string): { x: number; y: number; width: number; height: number } | undefined {
+    return this.positions.get(id);
+  }
+
+  private drawTree(resetCamera: boolean): void {
+    if (!this.sys.isActive()) return;
+    const camera = this.cameras.main;
+    const previousZoom = camera.zoom;
+    const previousCenter = camera.getWorldPoint(this.scale.width / 2, this.scale.height / 2);
+    this.children.removeAll(true);
+    if(this.textures.exists(this.treeLayerTextureKey))this.textures.remove(this.treeLayerTextureKey);
+    for(const key of this.detailTextureKeys)if(this.textures.exists(key))this.textures.remove(key);
+    this.detailTextureKeys=[];
+    // Three leaves share each branching tier. New tiers extend the crown upward
+    // without turning every logo into another rung on a tall straight pole.
+    const tierCount = Math.max(1, Math.ceil(this.logos.length / LOGOS_PER_TIER));
+    const treeWidth = 1180;
+    const logoWidth = 250;
+    const trunkRootY = 700 + (tierCount - 1) * TIER_PITCH;
+    const contentWidth = treeWidth + logoWidth + 420;
+    const contentHeight = trunkRootY + 310;
+    const fitWidth = Math.max(1, this.scale.width - 72);
+    const fitHeight = Math.max(1, this.scale.height - 72);
+    this.fitZoom = Phaser.Math.Clamp(
+      Math.min(fitWidth / (treeWidth + logoWidth + 420), fitHeight / (2.55 * TIER_PITCH)) * 0.94,
+      0.018,
+      0.95
+    );
+    this.worldWidth = Math.max(contentWidth, this.scale.width / this.fitZoom);
+    this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
+    const centerX = this.worldWidth / 2;
+
+    type Point = { x: number; y: number };
+    const cubicPoint = (p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point => {
+      const u = 1 - t;
+      return {
+        x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
+        y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y
+      };
+    };
+    const sampleCurve = (p0: Point, p1: Point, p2: Point, p3: Point, steps = 56): Array<Point & { t: number }> =>
+      Array.from({length: steps + 1}, (_, i) => ({...cubicPoint(p0,p1,p2,p3,i/steps), t:i/steps}));
+    let rasterOriginX=0,rasterOriginY=0;
+    const drawRibbon = (
+      target: Phaser.GameObjects.Graphics,
+      points: Array<Point & {t:number}>,
+      halfWidth: (t:number) => number,
+      color: number,
+      offset = 0
+    ) => {
+      const left: Phaser.Math.Vector2[] = [], right: Phaser.Math.Vector2[] = [];
+      for (let i=0;i<points.length;i++) {
+        const before=points[Math.max(0,i-1)], after=points[Math.min(points.length-1,i+1)];
+        const dx=after.x-before.x, dy=after.y-before.y, length=Math.max(.001,Math.hypot(dx,dy));
+        const nx=-dy/length, ny=dx/length, p=points[i], w=Math.max(.35,halfWidth(p.t)), shift=offset;
+        left.push(new Phaser.Math.Vector2(p.x-rasterOriginX+nx*(shift+w),p.y-rasterOriginY+ny*(shift+w)));
+        right.push(new Phaser.Math.Vector2(p.x-rasterOriginX+nx*(shift-w),p.y-rasterOriginY+ny*(shift-w)));
+      }
+      target.fillStyle(color,1).fillPoints([...left,...right.reverse()],true);
+    };
+    const trunkRoot: Point = {x:centerX+treeWidth*.018,y:trunkRootY};
+    const trunkKnots: Point[] = Array.from({length:tierCount+1},(_,depth)=>{
+      const bend=.19*Math.sin(depth*1.5)+.045*Math.sin(depth*2.3)+.025*Math.sin(depth*.5);
+      return {x:centerX+treeWidth*Phaser.Math.Clamp(bend+(depth===0?.018:0),-.29,.29),y:trunkRoot.y-depth*TIER_PITCH};
+    });
+    const trunkSegments = trunkKnots.slice(0,-1).map((start,index) => {
+      const end=trunkKnots[index+1], before=trunkKnots[Math.max(0,index-1)], after=trunkKnots[Math.min(trunkKnots.length-1,index+2)];
+      const c1={x:start.x+(end.x-before.x)*.17,y:start.y+(end.y-before.y)*.17};
+      const c2={x:end.x-(after.x-start.x)*.17,y:end.y-(after.y-start.y)*.17};
+      return {start,c1,c2,end};
+    });
+    const trunkAtDepth=(depth:number):Point=>{
+      const scaled=Phaser.Math.Clamp(depth/TIER_PITCH,0,Math.max(0,trunkSegments.length-.000001)),index=Math.floor(scaled),local=scaled-index;
+      const segment=trunkSegments[index];return cubicPoint(segment.start,segment.c1,segment.c2,segment.end,local);
+    };
+    const trunkPoints: Array<Point & {t:number}> = [];
+    trunkSegments.forEach((segment,index)=>{
+      for(let step=0;step<=24;step++){
+        if(index&&step===0)continue;
+        const local=step/24;
+        trunkPoints.push({...cubicPoint(segment.start,segment.c1,segment.c2,segment.end,local),t:(index+local)/tierCount});
+      }
+    });
+    this.positions.clear();
+    this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
+    camera.setBounds(0,0,this.worldWidth,this.worldHeight);
+    if(resetCamera){
+      camera.setZoom(this.fitZoom);
+      const topTier=Math.max(0,tierCount-1),topIndex=Math.max(0,this.logos.length-1);
+      const slotOffsets=[-92,34,154];
+      const topLogoY=trunkRoot.y-430-topTier*TIER_PITCH+slotOffsets[topIndex%LOGOS_PER_TIER];
+      camera.centerOn(centerX,topLogoY+TIER_PITCH*.48);
+    }else{
+      camera.setZoom(Phaser.Math.Clamp(previousZoom,this.fitZoom,40));
+      const rootShift=this.lastTreeRootY===null?0:trunkRoot.y-this.lastTreeRootY;
+      const rootShiftX=this.lastTreeRootX===null?0:trunkRoot.x-this.lastTreeRootX;
+      camera.centerOn(previousCenter.x+rootShiftX,previousCenter.y+rootShift);
+    }
+    this.lastTreeRootY=trunkRoot.y;
+    this.lastTreeRootX=trunkRoot.x;
+
+    const viewTop=camera.getWorldPoint(0,0).y,viewBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
+    const renderPadding=Math.min((viewBottom-viewTop)*.85,1400);
+    const renderHeight=Math.min(4096,viewBottom-viewTop+renderPadding*2);
+    const renderTop=Math.max(0,Math.min(this.worldHeight-renderHeight,(viewTop+viewBottom-renderHeight)/2));
+    const renderBottom=Math.min(this.worldHeight,renderTop+renderHeight);
+    rasterOriginX=0;rasterOriginY=renderTop;
+    const inRenderWindow=(y:number,pad=0)=>y+pad>=renderTop&&y-pad<=renderBottom;
+    const visibleTrunkPoints=trunkPoints.filter(point=>inRenderWindow(point.y,150));
+
+    type LogoLayout={logo:TreeLogo;index:number;side:number;attach:Point;width:number;height:number;x:number;y:number};
+    const logoLayouts:LogoLayout[]=this.logos.map((logo,index)=>{
+      const tier=Math.floor(index/LOGOS_PER_TIER),slot=index%LOGOS_PER_TIER;
+      const tierSide=Math.sin((tier+1)*2.399963229728653)>0?1:-1;
+      const side=slot===1?-tierSide:tierSide;
+      const slotOffsets=[-92,34,154],reachScales=[.44,.45,.29];
+      const rowJitter=Math.sin(index*1.71)*13+Math.sin(index*.43)*7;
+      const depth=430+tier*TIER_PITCH-slotOffsets[slot]-rowJitter;
+      const attach=trunkAtDepth(depth);
+      const width=logoWidth,height=width*(logo.height/logo.width);
+      const reachScale=reachScales[slot]*(.9+.1*(.5+.5*Math.sin(tier*1.37+slot)));
+      const x=attach.x+side*treeWidth*reachScale;
+      const y=attach.y-44+Math.sin(index*1.29)*13;
+      const focusWidth=Math.abs(x-attach.x)+width+190,focusHeight=Math.abs(attach.y-y)+height+170;
+      this.positions.set(logo.id,{x,y,width,height,focusX:(x+attach.x)/2,focusY:(y+attach.y)/2,focusWidth,focusHeight});
+      this.positionsByY.push({id:logo.id,y,top:y-height/2-170,bottom:y+height/2+170});
+      return {logo,index,side,attach,width,height,x,y};
+    });
+    this.positionsByY.sort((a,b)=>a.top-b.top);
+    const visibleIds=new Set(this.visibleLogoIds());
+    const tree=this.add.graphics().setDepth(1);
+
+    const drawOrganicCurve = (
+      target: Phaser.GameObjects.Graphics,
+      p0: Point,p1: Point,p2: Point,p3: Point,
+      base: number,tip: number
+    ) => {
+      const points=sampleCurve(p0,p1,p2,p3,48);
+      drawRibbon(target,points,t=>tip+(base-tip)*Math.pow(1-t,1.2),0x70432f);
+      drawRibbon(target,points,t=>Math.max(.3,(tip+(base-tip)*Math.pow(1-t,1.2))*.64),0xa26742);
+      drawRibbon(target,points,t=>Math.max(.2,(tip+(base-tip)*Math.pow(1-t,1.2))*.13),0xd39a60,-base*.16);
+    };
+    const drawLeaf=(x:number,y:number,angle:number,size:number)=>{
+      x-=rasterOriginX;y-=rasterOriginY;
+      const origin={x:0,y:0},tip={x:-22,y:-4};
+      const upper=sampleCurve(origin,{x:-5,y:-10},{x:-17,y:-14},tip,8);
+      const lower=sampleCurve(tip,{x:-18,y:4},{x:-7,y:7},origin,8);
+      const points=[...upper,...lower].map(point=>new Phaser.Math.Vector2(
+        x+(point.x*Math.cos(angle)-point.y*Math.sin(angle))*size,
+        y+(point.x*Math.sin(angle)+point.y*Math.cos(angle))*size
+      ));
+      const leaf=tree;
+      leaf.fillStyle(0x82935f,.9).fillPoints(points,true);
+      leaf.lineStyle(1,0x64784c,.82).lineBetween(x,y,x+(-18*Math.cos(angle)+4*Math.sin(angle))*size,y+(-18*Math.sin(angle)-4*Math.cos(angle))*size);
+    };
+    const drawBird=(x:number,branchY:number,direction:number,index:number)=>{
+      if(this.birdSprites.length){
+        const spriteIndex=(index*7)%this.birdSprites.length,sprite=this.birdSprites[spriteIndex];
+        const scale=116/Math.max(sprite.width,sprite.height);
+        this.add.image(x,branchY,sprite.key).setOrigin(.5,1).setDisplaySize(sprite.width*scale,sprite.height*scale)
+          .setFlipX(sprite.facesRight!==(direction>0)).setDepth(2.2);
+        return;
+      }
+      const plumage=[0xf2b705,0xe889b1,0x52a9c2,0x4b4a54,0x70a84a,0x80658d,0xf08a22,0x8d735f][index%8];
+      const wing=[0xe48b16,0xd86691,0x3789aa,0x303039,0x438a3b,0x684f7b,0xd85b19,0x685444][index%8];
+      const beak=[0xed7b18,0xc84f3c,0xe14a32,0xe0a72d,0xe95e25,0xe58b23,0xd94429,0xd48b32][index%8];
+      x-=rasterOriginX;branchY-=rasterOriginY;
+      const bird=tree,scale=index%3===0?1.38:index%3===1?1.28:1.32;
+      const by=branchY-21*scale,headX=x+direction*12*scale,headY=by-7*scale;
+      const pt=(px:number,py:number)=>({x:x+px*scale,y:by+py*scale});
+      bird.fillStyle(wing,1).fillTriangle(pt(-13,-4).x,pt(-13,-4).y,pt(-31,-12).x,pt(-31,-12).y,pt(-27,5).x,pt(-27,5).y);
+      bird.fillStyle(plumage,1).fillEllipse(x,by,38*scale,27*scale);
+      bird.fillStyle(wing,.96).fillEllipse(x-direction*3*scale,by-2*scale,22*scale,12*scale);
+      bird.lineStyle(1.4*scale,0xffffff,.45).lineBetween(x-direction*9*scale,by-1*scale,x-direction*1*scale,by+2*scale);
+      bird.fillStyle(plumage,1).fillCircle(headX,headY,10.5*scale);
+      bird.fillStyle(0xffd02f,1).fillTriangle(headX+direction*8*scale,headY-2*scale,headX+direction*23*scale,headY+1*scale,headX+direction*8*scale,headY+3*scale);
+      bird.fillStyle(0xffffff,1).fillCircle(headX+direction*3*scale,headY-3*scale,3.4*scale);
+      bird.fillStyle(0x25312d,1).fillCircle(headX+direction*4*scale,headY-3*scale,1.65*scale);
+      bird.fillStyle(0xffffff,1).fillCircle(headX+direction*4.5*scale,headY-3.7*scale,.55*scale);
+      bird.lineStyle(2*scale,0x49382b,.95);
+      bird.lineBetween(x-6*scale,by+10*scale,x-8*scale,branchY-1);
+      bird.lineBetween(x+5*scale,by+10*scale,x+7*scale,branchY-1);
+      bird.lineStyle(2*scale,0x49382b,.95);
+      bird.lineBetween(x-12*scale,branchY-1,x-3*scale,branchY-1);
+      bird.lineBetween(x+3*scale,branchY-1,x+12*scale,branchY-1);
+    };
+
+    const rootY=trunkRoot.y;
+    const roots:[number,number,number,number,number,number,number,number,number,number][]=[
+      [0,-4,-.045,.035,-.13,.055,-.29,.04,24,1.1],
+      [0,0,-.055,.04,-.105,.07,-.17,.05,13,.7],
+      [0,-2,.055,.04,.125,.075,.29,.05,21,1],
+      [0,2,.07,.025,.11,.065,.18,.07,9,.55],
+      [0,4,-.065,.02,-.15,.035,-.21,.06,7,.45]
+    ];
+    if(inRenderWindow(rootY,260))for(const [sx,sy,c1x,c1y,c2x,c2y,ex,ey,base,tip] of roots){
+      drawOrganicCurve(tree,
+        {x:centerX+sx,y:rootY+sy},
+        {x:centerX+treeWidth*c1x,y:rootY+treeWidth*c1y},
+        {x:centerX+treeWidth*c2x,y:rootY+treeWidth*c2y},
+        {x:centerX+treeWidth*ex,y:rootY+treeWidth*ey},base,tip);
+    }
+
+    for(let tier=0;tier<tierCount;tier++){
+      const depth=tier*TIER_PITCH+TIER_PITCH*.5,p=trunkAtDepth(depth);
+      if(!inRenderWindow(p.y,260))continue;
+      const wave=Math.sin(tier*1.71+.4),side=(tier%5===1||tier%7===4)?-1:Math.sign(Math.sin((tier+1)*2.399963229728653))||1;
+      const reach=.16+.085*(.5+.5*Math.sin(tier*1.13)),lift=96+54*(.5+.5*Math.sin(tier*1.87));
+      const end={x:p.x+side*treeWidth*reach,y:p.y-lift};
+      const control1={x:p.x+side*treeWidth*reach*.31,y:p.y-lift*.08};
+      const control2={x:end.x-side*treeWidth*.055,y:end.y+lift*.12};
+      drawOrganicCurve(tree,p,
+        control1,control2,end,11+Math.max(0,Math.sin(tier*.83))*2,.65);
+      if(tier%3===1){
+        const node=cubicPoint(p,control1,control2,end,.67);
+        const splitSide=wave>.2?-side:side;
+        const splitEnd={x:node.x+splitSide*treeWidth*(.038+.02*Math.abs(wave)),y:node.y-(68+28*Math.abs(wave))};
+        drawOrganicCurve(tree,node,
+          {x:node.x+splitSide*treeWidth*.014,y:node.y-12},
+          {x:splitEnd.x-splitSide*treeWidth*.01,y:splitEnd.y+12},splitEnd,4.2,.3);
+        if(tier%6===1)drawLeaf(splitEnd.x,splitEnd.y,splitSide<0?-0.55:Math.PI-0.55,.58);
+      }
+      if(tier%4===0){
+        const opposite=-side,twig={x:p.x+opposite*treeWidth*(.075+.025*Math.sin(tier*1.4)),y:p.y-42-18*Math.cos(tier*1.2)};
+        drawOrganicCurve(tree,p,
+          {x:p.x+opposite*treeWidth*.025,y:p.y-7},
+          {x:twig.x-opposite*treeWidth*.02,y:twig.y+16},twig,5.4,.4);
+      }
+    }
+
+    drawRibbon(tree,visibleTrunkPoints,t=>9+34*Math.pow(1-t,.82)+7*Math.exp(-Math.pow(t/.085,2)),0x70432f);
+    drawRibbon(tree,visibleTrunkPoints,t=>(9+34*Math.pow(1-t,.82)+7*Math.exp(-Math.pow(t/.085,2)))*.72,0xa56840);
+    drawRibbon(tree,visibleTrunkPoints,t=>Math.max(.8,(9+34*Math.pow(1-t,.82))*.12),0xd79a5b,-12);
+
+    const bark=tree;
+    drawRibbon(bark,visibleTrunkPoints,t=>Math.max(.5,(9+34*Math.pow(1-t,.82))*.035),0xd79a5b,-18);
+    drawRibbon(bark,visibleTrunkPoints,t=>Math.max(.5,(9+34*Math.pow(1-t,.82))*.027),0xe3b277,17);
+
+    logoLayouts.forEach(({logo,index,side,attach,width,height,x,y}) => {
+      const logoOnScreen=visibleIds.has(logo.id);
+      const branchInRenderWindow=inRenderWindow((attach.y+y)/2,Math.abs(attach.y-y)/2+height/2+260);
+      if(!logoOnScreen&&!branchInRenderWindow)return;
+      const occupiedCells=logo.shapeCells
+        ? new Set(Array.from(logo.shapeCells,(occupied,cell)=>occupied?cell:-1).filter(cell=>cell>=0))
+        : new Set(logo.productsByCell.keys());
+      if(!occupiedCells.size)return;
+      // Branch slots are measured upward from the root, so adding a logo
+      // extends the crown while the existing logo branches keep their order.
+      const attachY = attach.y;
+      const stepX = width / logo.width, stepY = height / logo.height, marginCells = logo.stress ? 5 : 9;
+      const key = (cx: number, cy: number) => cx + ':' + cy;
+      const occupied = new Set<string>(), distance = new Map<string, number>();
+      for (const cell of occupiedCells) {
+        const cx = cell % logo.width, cy = Math.floor(cell / logo.width);
+        occupied.add(key(cx, cy));
+        for (let oy=-marginCells; oy<=marginCells; oy++) for (let ox=-marginCells; ox<=marginCells; ox++) {
+          const d = Math.hypot(ox, oy);
+          if (d > marginCells + 0.5) continue;
+          const k = key(cx+ox, cy+oy), prev = distance.get(k);
+          if (prev === undefined || d < prev) distance.set(k, d);
+        }
+      }
+      const has=(cx:number,cy:number)=>distance.has(key(cx,cy));
+      const haloWidth=width+2*marginCells*stepX, haloHeight=height+2*marginCells*stepY;
+      const left=x-haloWidth/2, top=y-haloHeight/2;
+      const cellBounds = [...occupiedCells].map(cell => ({
+        x: cell % logo.width,
+        y: Math.floor(cell / logo.width)
+      }));
+      const minCellX = Math.min(...cellBounds.map(point => point.x));
+      const maxCellX = Math.max(...cellBounds.map(point => point.x)) + 1;
+      const minCellY = Math.min(...cellBounds.map(point => point.y));
+      const maxCellY = Math.max(...cellBounds.map(point => point.y)) + 1;
+      const leafLeft = minCellX - marginCells;
+      const leafRight = maxCellX + marginCells;
+      const leafTop = minCellY - marginCells;
+      const leafBottom = maxCellY + marginCells;
+      const leafCx = (leafLeft + leafRight) / 2, leafCy = (leafTop + leafBottom) / 2;
+      const leafW = leafRight - leafLeft, leafH = leafBottom - leafTop;
+      const leafPoints: Array<{ x: number; y: number }> = [];
+      const ellipseSteps = 120;
+      for (let i = 0; i < ellipseSteps; i++) {
+        const angle = Math.PI * 2 * i / ellipseSteps;
+        leafPoints.push({
+          x: leafCx + Math.cos(angle) * leafW / 2,
+          y: leafCy + Math.sin(angle) * leafH / 2
+        });
+      }
+      const leafPolygon = new Phaser.Geom.Polygon(leafPoints);
+      const toWorld=(point:{x:number;y:number})=>({x:left+(point.x+marginCells)*stepX,y:top+(point.y+marginCells)*stepY});
+      // The branch reaches the inward edge of the white logo socket.
+      const branchEdge = toWorld({x:side < 0 ? leafRight : leafLeft,y:leafCy});
+      const branchSpan=Math.abs(branchEdge.x-attach.x);
+      const branchP1={x:attach.x+side*branchSpan*.30,y:attachY-20};
+      const branchP2={x:branchEdge.x-side*branchSpan*.28,y:branchEdge.y-22};
+      drawOrganicCurve(tree,attach,branchP1,branchP2,branchEdge,14,1);
+      if(index%2===1){
+        const perch=cubicPoint(attach,branchP1,branchP2,branchEdge,.31);
+        drawBird(perch.x,perch.y,side,index);
+      }
+      const forkStart=cubicPoint(attach,branchP1,branchP2,branchEdge,.55);
+      const forkLift=74+22*(.5+.5*Math.sin(index*1.93));
+      const forkTip={x:forkStart.x+side*treeWidth*.075,y:forkStart.y-forkLift};
+      const forkP1={x:forkStart.x+side*treeWidth*.035,y:forkStart.y-30};
+      const forkP2={x:forkTip.x-side*treeWidth*.018,y:forkTip.y+19};
+      drawOrganicCurve(tree,forkStart,forkP1,forkP2,forkTip,7.8,.55);
+      const forkNode=cubicPoint(forkStart,forkP1,forkP2,forkTip,.64);
+      const splitTip={x:forkNode.x+side*treeWidth*.045,y:forkNode.y-(44+18*(.5+.5*Math.sin(index*1.23)))};
+      if(index%2===0){
+        drawOrganicCurve(tree,forkNode,
+          {x:forkNode.x+side*treeWidth*.025,y:forkNode.y-17},
+          {x:splitTip.x-side*treeWidth*.012,y:splitTip.y+12},splitTip,4.4,.3);
+      }
+      const lowerStart=cubicPoint(attach,branchP1,branchP2,branchEdge,.24);
+      const lowerTip={x:lowerStart.x-side*treeWidth*.05,y:lowerStart.y-(42+12*(.5+.5*Math.sin(index*2.31)))};
+      drawOrganicCurve(tree,lowerStart,
+        {x:lowerStart.x-side*treeWidth*.022,y:lowerStart.y-10},
+        {x:lowerTip.x+side*treeWidth*.016,y:lowerTip.y+12},lowerTip,4.8,.35);
+      if(index%3===0)drawLeaf(forkTip.x,forkTip.y,side<0?-0.45:Math.PI-0.45,.95);
+      if(index%4===2)drawLeaf(lowerTip.x,lowerTip.y,side<0?-0.38:Math.PI-0.38,.72);
+      if(!logoOnScreen)return;
+      const textureKey = `logo-mosaic-${logo.id}`;
+      if(!this.textures.exists(textureKey)||this.logoTextureCanvases.get(logo.id)!==logo.mosaicCanvas){
+        if(this.textures.exists(textureKey))this.textures.remove(textureKey);
+        const texture=this.textures.addCanvas(textureKey,logo.mosaicCanvas);
+        texture?.setFilter(this.mosaicFilterMode);texture?.refresh();this.logoTextureCanvases.set(logo.id,logo.mosaicCanvas);
+      }
+      if(this.focusedLogoId===logo.id){
+        const focusWidth=width+42,focusHeight=height+34,focusX=x-focusWidth/2,focusY=y-focusHeight/2;
+        const frame=this.add.graphics().setDepth(4);
+        drawDashedCornerMarks(frame,focusX,focusY,focusWidth,focusHeight);
+        const focusZone=this.add.zone(x,y,focusWidth,focusHeight).setDepth(4.1).setInteractive();
+        focusZone.on('pointerup',()=>{if(!this.dragMoved)this.clearFocusForClick(logo.id)});
+      }
+      const focusWidth=Math.abs(branchEdge.x-attach.x)+width+2*marginCells*stepX;
+      const focusHeight=Math.abs(branchEdge.y-attachY)+height+2*marginCells*stepY;
+      this.positions.set(logo.id,{
+        x,y,width,height,
+        focusX:(attach.x+branchEdge.x)/2,
+        focusY:(attachY+branchEdge.y)/2,
+        focusWidth,
+        focusHeight
+      });
+      const minX=-marginCells-1,minY=-marginCells-1,maxX=logo.width+marginCells,maxY=logo.height+marginCells;
+      const exterior=new Set<string>(),queue:Array<[number,number]>=[];
+      const enqueue=(cx:number,cy:number)=>{const k=key(cx,cy);if(cx<minX||cx>maxX||cy<minY||cy>maxY||occupied.has(k)||exterior.has(k))return;exterior.add(k);queue.push([cx,cy])};
+      for(let cx=minX;cx<=maxX;cx++){enqueue(cx,minY);enqueue(cx,maxY)}
+      for(let cy=minY;cy<=maxY;cy++){enqueue(minX,cy);enqueue(maxX,cy)}
+      for(let q=0;q<queue.length;q++){const [cx,cy]=queue[q];enqueue(cx-1,cy);enqueue(cx+1,cy);enqueue(cx,cy-1);enqueue(cx,cy+1)}
+      const ring=this.add.zone(x,y,haloWidth,haloHeight), area=new Phaser.Geom.Rectangle(0,0,haloWidth,haloHeight);
+      const isInRing=(shape:Phaser.Geom.Rectangle,lx:number,ly:number)=>{if(!Phaser.Geom.Rectangle.Contains(shape,lx,ly))return false;
+        const cx=Math.floor(lx/stepX)-marginCells,cy=Math.floor(ly/stepY)-marginCells,k=key(cx,cy),d=distance.get(k);
+        return d!==undefined&&d>1.5&&exterior.has(k)&&!occupied.has(k)&&Phaser.Geom.Polygon.Contains(leafPolygon,lx/stepX-marginCells,ly/stepY-marginCells)};
+      ring.setInteractive(area,isInRing);
+      ring.on('pointerover',(pointer:Phaser.Input.Pointer)=>{const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,w.x,w.y,this.cameras.main.zoom,pointer,'ring')});
+      ring.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,w.x,w.y,this.cameras.main.zoom,pointer,'ring')});
+      ring.on('pointerout',()=>this.callbacks.leave());
+      ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
+      // Phaser hit-test callbacks receive unscaled, source-texture coordinates.
+      // Keep the hit area in canvas pixels, then map the point to the grid.
+      const sourceWidth = logo.mosaicCanvas.width;
+      const sourceHeight = logo.mosaicCanvas.height;
+      const imageArea = new Phaser.Geom.Rectangle(0, 0, sourceWidth, sourceHeight);
+      const isProductTile = (area: Phaser.Geom.Rectangle, lx: number, ly: number) => {
+        if (!Phaser.Geom.Rectangle.Contains(area, lx, ly)) return false;
+        const gridX = lx / sourceWidth * logo.width, gridY = ly / sourceHeight * logo.height;
+        const cx = Math.floor(gridX), cy = Math.floor(gridY);
+        const withinX = gridX - cx, withinY = gridY - cy;
+        if (withinX < 0.07 || withinX > 0.93 || withinY < 0.07 || withinY > 0.93) return false;
+        const cell=cy*logo.width+cx;
+        return logo.placeholder ? !!logo.shapeCells?.[cell] : logo.productsByCell.has(cell);
+      };
+      const image = this.add.image(x, y, textureKey).setDisplaySize(width, height).setDepth(3).setInteractive(imageArea, isProductTile);
+      image.on('pointerover',(pointer:Phaser.Input.Pointer)=>{const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile')});
+      image.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile')});
+      image.on('pointerout',()=>this.callbacks.leave());
+      image.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,world.x,world.y,this.cameras.main.zoom,'tile')});
+      if(this.detailBand()>0)this.addHighQualityLogoRegion(logo,x,y,width,height);
+
+    });
+
+    for(const [id] of this.logoTextureCanvases){
+      if(!this.logos.some(logo=>logo.id===id)||(!visibleIds.has(id)&&this.logoTextureCanvases.size>10)){
+        const key=`logo-mosaic-${id}`;
+        if(this.textures.exists(key))this.textures.remove(key);
+        this.logoTextureCanvases.delete(id);
+      }
+    }
+    // Bake the visible tree section once. Product mosaics stay separate images,
+    // so they remain sharp and interactive when the user zooms in.
+    const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
+    tree.generateTexture(this.treeLayerTextureKey,rasterWidth,rasterHeight);
+    tree.destroy();
+    this.add.image(this.worldWidth/2,(renderTop+renderBottom)/2,this.treeLayerTextureKey)
+      .setDisplaySize(rasterWidth,rasterHeight).setDepth(1);
+    this.lastVisibleLogoSignature=`${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;
+  }
+}

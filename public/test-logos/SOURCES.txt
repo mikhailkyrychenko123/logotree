@@ -1,0 +1,9 @@
+The six demo marks are test assets sourced from Wikimedia Commons.
+The app places each SVG on an opaque white canvas to exercise edge-background removal.
+
+Samsung (pre-2015 oval): https://commons.wikimedia.org/wiki/File:Samsung_old_logo_before_year_2015.svg
+Coca-Cola: https://commons.wikimedia.org/wiki/File:Coca-Cola_logo.svg
+IBM: https://commons.wikimedia.org/wiki/File:IBM_logo.svg
+Google (2015 wordmark): https://commons.wikimedia.org/wiki/File:Google_2015_logo.svg
+Pepsi (2014 mark): https://commons.wikimedia.org/wiki/File:Pepsi_logo_2014.svg
+Nike: https://commons.wikimedia.org/wiki/File:Logo_NIKE.svg

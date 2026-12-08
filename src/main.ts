@@ -1,0 +1,409 @@
+import Phaser from 'phaser';
+import { TreeScene, type TreeLogo, type TreeProduct } from './game';
+import { createStressLogoCanvases, STRESS_LOGO_TOTAL } from './stress-logos';
+import './style.css';
+
+type Palette = { key: string; colors: number[][] };
+type Candidate = { key: string; rgb: [number,number,number]; lab: [number,number,number]; swatches?:Array<{rgb:[number,number,number];lab:[number,number,number];weight:number}>; product?: TreeProduct; bitmap?: ImageBitmap; failed?: boolean };
+type LogoRecord = { id:string; name:string; canvas:HTMLCanvasElement; stress?:boolean; galleryPreview?:string; tree?:TreeLogo; candidates?:Candidate[]; stats?:{candidate:number;tiles:number;delta:number;repeat:number;ms:number} };
+const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
+const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
+const colorCache=new Map<string,[number,number,number]>();
+const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
+let retuneTimer=0;
+let rebuildQueued=false;
+let rebuildNeedsNewCandidates=false;
+let backgroundUpdating=false;
+const lazyLogoQueue:string[]=[];
+const lazyLogoQueued=new Set<string>();
+let lazyLogoWorker=false;
+let lazyLogoStage=0;
+const fmt=(n:number)=>new Intl.NumberFormat('ru-RU').format(n);
+function rgbLab(rgb:[number,number,number]):[number,number,number]{const k=rgb.join(',');const old=colorCache.get(k);if(old)return old;const lin=rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});let x=(lin[0]*.4124+lin[1]*.3576+lin[2]*.1805)/.95047,y=lin[0]*.2126+lin[1]*.7152+lin[2]*.0722,z=(lin[0]*.0193+lin[1]*.1192+lin[2]*.9505)/1.08883;const f=(v:number)=>v>.008856?Math.cbrt(v):7.787*v+16/116;const L=116*f(y)-16,a=500*(f(x)-f(y)),b=200*(f(y)-f(z));const out:[number,number,number]=[L,a,b];colorCache.set(k,out);return out}
+const dist=(a:[number,number,number],b:[number,number,number])=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+function setStatus(msg:string,ok=true){$('statusText').textContent=msg;$('statusDot').style.background=ok?'#79a977':'#d88b62'}
+function canvasPreviewData(canvas:HTMLCanvasElement,maxSize:number,quality=.92){const scale=Math.min(1,maxSize/Math.max(canvas.width,canvas.height));const out=document.createElement('canvas');out.width=Math.max(1,Math.round(canvas.width*scale));out.height=Math.max(1,Math.round(canvas.height*scale));out.getContext('2d')!.drawImage(canvas,0,0,out.width,out.height);return out.toDataURL('image/webp',quality)}
+function showProcessing(title:string,detail:string,inline=false){const overlay=$('loadingOverlay');overlay.classList.toggle('inline',inline);overlay.classList.remove('hidden');overlay.querySelector('strong')!.textContent=title;$('loadingText').textContent=detail}
+function hideProcessing(){const overlay=$('loadingOverlay');overlay.classList.add('hidden');overlay.classList.remove('inline')}
+function toast(msg:string){const e=$('toast');e.textContent=msg;e.classList.add('show');window.setTimeout(()=>e.classList.remove('show'),2600)}
+function showModal(id:string){const e=$(id);e.classList.add('open');e.setAttribute('aria-hidden','false')}
+function hideModal(id:string){const e=$(id);e.classList.remove('open');e.setAttribute('aria-hidden','true')}
+function trimLogoCanvas(source:HTMLCanvasElement):HTMLCanvasElement{
+  const scale=Math.min(1,1400/Math.max(source.width,source.height));
+  const width=Math.max(1,Math.round(source.width*scale)),height=Math.max(1,Math.round(source.height*scale));
+  const sample=document.createElement('canvas');sample.width=width;sample.height=height;
+  const context=sample.getContext('2d',{willReadFrequently:true})!;context.drawImage(source,0,0,width,height);
+  const pixels=context.getImageData(0,0,width,height).data,total=width*height;
+  const cornerIndices=[0,width-1,(height-1)*width,total-1];
+  const corners=cornerIndices.map(index=>{const p=index*4;return{r:pixels[p],g:pixels[p+1],b:pixels[p+2],a:pixels[p+3]}});
+  const opaqueCorners=corners.filter(corner=>corner.a>=180);
+  const colorDistance=(a:{r:number;g:number;b:number},b:{r:number;g:number;b:number})=>Math.hypot(a.r-b.r,a.g-b.g,a.b-b.b);
+  const cornerGroups=opaqueCorners.map(seed=>opaqueCorners.filter(corner=>colorDistance(seed,corner)<=72)).sort((a,b)=>b.length-a.length);
+  const dominantCorners=cornerGroups[0]?.length>=2?cornerGroups[0]:[];
+  const backgroundColor=dominantCorners.length?{
+    r:dominantCorners.reduce((sum,corner)=>sum+corner.r,0)/dominantCorners.length,
+    g:dominantCorners.reduce((sum,corner)=>sum+corner.g,0)/dominantCorners.length,
+    b:dominantCorners.reduce((sum,corner)=>sum+corner.b,0)/dominantCorners.length
+  }:undefined;
+  const hasLightBackground=corners.filter(corner=>corner.a>=180&&corner.r>=210&&corner.g>=210&&corner.b>=210).length>=2;
+  const possibleBackground=new Uint8Array(total),background=new Uint8Array(total),queue=new Int32Array(total);
+  for(let i=0;i<total;i++){
+    const p=i*4,r=pixels[p],g=pixels[p+1],b=pixels[p+2];
+    const nearCornerColor=backgroundColor&&Math.hypot(r-backgroundColor.r,g-backgroundColor.g,b-backgroundColor.b)<=58;
+    const nearWhite=hasLightBackground&&r>=210&&g>=210&&b>=210;
+    if(pixels[p+3]<=52||nearCornerColor||nearWhite)possibleBackground[i]=1;
+  }
+  let start=0,end=0;
+  const addBackground=(index:number)=>{if(possibleBackground[index]&&!background[index]){background[index]=1;queue[end++]=index}};
+  for(let x=0;x<width;x++){addBackground(x);addBackground((height-1)*width+x)}
+  for(let y=0;y<height;y++){addBackground(y*width);addBackground(y*width+width-1)}
+  while(start<end){const index=queue[start++],x=index%width,y=Math.floor(index/width);if(x>0)addBackground(index-1);if(x<width-1)addBackground(index+1);if(y>0)addBackground(index-width);if(y<height-1)addBackground(index+width)}
+  let minX=width,minY=height,maxX=-1,maxY=-1;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(!background[y*width+x]){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)}
+  if(maxX<minX||maxY<minY)return source;
+  const padX=Math.max(2,Math.ceil((maxX-minX+1)*.025)),padY=Math.max(2,Math.ceil((maxY-minY+1)*.025));
+  const left=Math.max(0,Math.floor((minX-padX)/scale)),top=Math.max(0,Math.floor((minY-padY)/scale));
+  const right=Math.min(source.width,Math.ceil((maxX+padX+1)/scale)),bottom=Math.min(source.height,Math.ceil((maxY+padY+1)/scale));
+  if(left===0&&top===0&&right===source.width&&bottom===source.height)return source;
+  const cropped=document.createElement('canvas');cropped.width=right-left;cropped.height=bottom-top;
+  cropped.getContext('2d')!.drawImage(source,left,top,cropped.width,cropped.height,0,0,cropped.width,cropped.height);
+  return cropped;
+}
+const BIRD_SOURCE_RECTS=[
+  {x:18,y:46,width:155,height:225},{x:190,y:35,width:140,height:230},{x:332,y:14,width:186,height:258},
+  {x:532,y:45,width:214,height:230},{x:720,y:0,width:180,height:265},{x:36,y:304,width:155,height:248},
+  {x:214,y:289,width:200,height:260},{x:396,y:264,width:245,height:290},{x:649,y:261,width:220,height:290}
+];
+function removeSheetBackground(source:HTMLCanvasElement):HTMLCanvasElement{
+  const context=source.getContext('2d',{willReadFrequently:true})!,image=context.getImageData(0,0,source.width,source.height),pixels=image.data;
+  const width=source.width,height=source.height,total=width*height,background=new Uint8Array(total),queue=new Int32Array(total);
+  for(let i=0;i<total;i++){const p=i*4,r=pixels[p],g=pixels[p+1],b=pixels[p+2],spread=Math.max(r,g,b)-Math.min(r,g,b);if(pixels[p+3]<=32||(r>=190&&g>=190&&b>=190&&spread<48))background[i]=1}
+  let start=0,end=0;const add=(i:number)=>{if(background[i]===1){background[i]=2;queue[end++]=i}};
+  for(let x=0;x<width;x++){add(x);add((height-1)*width+x)}for(let y=0;y<height;y++){add(y*width);add(y*width+width-1)}
+  while(start<end){const i=queue[start++],x=i%width,y=Math.floor(i/width);if(x>0)add(i-1);if(x<width-1)add(i+1);if(y>0)add(i-width);if(y<height-1)add(i+width)}
+  for(let i=0;i<total;i++)if(background[i]===2)pixels[i*4+3]=0;
+  context.putImageData(image,0,0);return trimLogoCanvas(source);
+}
+async function loadBirdSprites():Promise<HTMLCanvasElement[]>{
+  const image=new Image();image.src='/phaser2/birds-reference.png';await image.decode();
+  return BIRD_SOURCE_RECTS.map(rect=>{const canvas=document.createElement('canvas');canvas.width=rect.width;canvas.height=rect.height;canvas.getContext('2d')!.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);return removeSheetBackground(canvas)});
+}
+document.querySelectorAll<HTMLElement>('[data-close]').forEach(b=>b.onclick=()=>hideModal(b.dataset.close!));document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)hideModal(m.id)}));window.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal.open').forEach(m=>hideModal(m.id))});
+async function loadCatalog(){const t=performance.now();const [health,pal]=await Promise.all([fetch('/api/health').then(r=>{if(!r.ok)throw Error('health');return r.json()}),fetch('/api/palettes').then(r=>{if(!r.ok)throw Error('palettes');return r.json()})]);state.palettes=pal.items;$('paletteCount').textContent=fmt(pal.count);$('connectionDot').style.background='#79a977';$('connectionText').textContent=`Каталог подключён · ${fmt(health.products)} товаров`;$('loadingOverlay').classList.add('hidden');setStatus(`${fmt(health.products)} товаров · ${fmt(pal.count)} палитр · каталог ${Math.round(performance.now()-t)} мс`);}
+function svgCanvas(svg:string):Promise<HTMLCanvasElement>{return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=360;c.height=240;c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);resolve(trimLogoCanvas(c))};img.onerror=reject;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+async function demoLogo(name:string,file:string,index:number):Promise<LogoRecord>{
+  const image=new Image();image.src=`/phaser2/test-logos/${file}`;await image.decode();
+  const canvas=document.createElement('canvas');canvas.width=360;canvas.height=240;
+  const context=canvas.getContext('2d')!;context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+  const scale=Math.min(320/image.naturalWidth,190/image.naturalHeight),width=image.naturalWidth*scale,height=image.naturalHeight*scale;
+  context.drawImage(image,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+  return{id:`demo-${index}`,name,canvas:trimLogoCanvas(canvas)};
+}
+async function demoLogos(){
+  const specs:[string,string][]=[['Samsung','samsung-oval.svg'],['Coca-Cola','coca-cola.svg'],['IBM','ibm.svg'],['Google','google.svg'],['Pepsi','pepsi.svg'],['Nike','nike.svg']];
+  return Promise.all(specs.map(([name,file],index)=>demoLogo(name,file,index)));
+}
+async function addSamsungDebug(){const button=$('addSamsungButton') as HTMLButtonElement;if(state.busy)return;if(!state.palettes.length){toast('Дождитесь подключения каталога');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('Достигнут демо-лимит 120 логотипов');return}const next=state.logos.filter(l=>l.id.startsWith('debug-samsung-')).length+1;const id=`debug-samsung-${crypto.randomUUID()}`;const name=`Samsung · debug ${next}`;state.busy=true;button.disabled=true;const addButton=$('addButton') as HTMLButtonElement;addButton.disabled=true;try{const canvas=await svgCanvas('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240"><ellipse cx="180" cy="120" rx="158" ry="75" transform="rotate(-8 180 120)" fill="#034ea2"/><text x="180" y="140" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="49" font-weight="800" font-style="italic" letter-spacing="-1" fill="#fff">SAMSUNG</text></svg>');const rec:LogoRecord={id,name,canvas,tree:undefined};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();state.scene?.focusLogo(id,false);await prepareMosaic(rec);updateUI();state.scene?.focusLogo(id);toast('Samsung добавлен на дерево')}catch(error){state.logos=state.logos.filter(l=>l.id!==id);state.scene?.setLogos(sceneLogos());updateUI();toast('Не удалось собрать тестовую мозаику')}finally{state.busy=false;button.disabled=false;addButton.disabled=!(window as any).pendingLogoCanvas;if(lazyLogoQueue.length)void processLazyLogoQueue()}}
+async function addStressTestSet(){
+  const button=$<HTMLButtonElement>('stressTestButton');
+  if(state.busy||backgroundUpdating)return;
+  const committedBefore=state.logos.filter(logo=>logo.stress).length;
+  if(committedBefore>=STRESS_LOGO_TOTAL){toast('Весь стресс-набор уже на дереве');return}
+  const requested=Number(($('candidateLimit') as HTMLInputElement).value);
+  const candidates=state.candidates.filter(candidate=>candidate.bitmap&&candidate.product).slice(0,requested);
+  if(candidates.length<4){toast('Для теста нужно дождаться загрузки хотя бы четырёх фото из каталога');return}
+  window.clearTimeout(retuneTimer);rebuildQueued=false;state.busy=true;
+  const controls=['addButton','addSamsungButton','candidateLimit','tileSize','uploadBox','logoFile'];
+  for(const id of controls)($(id) as HTMLButtonElement|HTMLInputElement).disabled=true;
+  button.disabled=true;button.textContent='⏳ Добавляю логотипы…';
+  try{
+    const logos=await createStressLogoCanvases();
+    const existing=new Set(state.logos.filter(logo=>logo.stress).map(logo=>logo.id));
+    const pending=logos.filter(logo=>!existing.has(logo.id));
+    for(const logo of pending){
+      const rec:LogoRecord={...logo,canvas:trimLogoCanvas(logo.canvas)};
+      rec.tree=makePlaceholderTree(rec);state.logos.push(rec);
+    }
+    state.scene?.setLogos(sceneLogos(),false);
+    updateUI();button.textContent=`✓ Набор на дереве · мозаики загружаются по просмотру`;button.disabled=true;
+    setStatus(`На дереве ${state.logos.filter(logo=>logo.stress).length} тестовых логотипов · верхушка загружается первой`);
+    toast('Логотипы добавлены; остальные мозаики появятся при прокрутке или поиске');
+  }catch(error){
+    console.error(error);const completed=state.logos.filter(logo=>logo.stress).length;
+    button.textContent=completed?`↻ Добавить оставшиеся · ${completed}/${STRESS_LOGO_TOTAL}`:'↻ Повторить FPS-тест';
+    button.disabled=completed>=STRESS_LOGO_TOTAL;setStatus(`Не удалось подготовить тестовый набор (${completed}/${STRESS_LOGO_TOTAL})`,false);toast('Не удалось подготовить тестовые логотипы');
+  }finally{
+    state.busy=false;
+    for(const id of controls)($(id) as HTMLButtonElement|HTMLInputElement).disabled=false;
+    ($('addButton') as HTMLButtonElement).disabled=!(window as any).pendingLogoCanvas;
+    button.disabled=state.logos.filter(logo=>logo.stress).length>=STRESS_LOGO_TOTAL;
+    if(lazyLogoQueue.length&&!lazyLogoWorker)void processLazyLogoQueue();
+  }
+}
+function targetSamples(canvas:HTMLCanvasElement,n=1800):Array<{rgb:[number,number,number];x:number;y:number}>{const c=document.createElement('canvas');c.width=96;c.height=64;const ctx=c.getContext('2d',{willReadFrequently:true})!;ctx.clearRect(0,0,96,64);const scale=Math.min(96/canvas.width,64/canvas.height);const w=canvas.width*scale,h=canvas.height*scale;ctx.drawImage(canvas,(96-w)/2,(64-h)/2,w,h);const im=ctx.getImageData(0,0,96,64);const corners=[[0,0],[95,0],[0,63],[95,63]].map(([x,y])=>{const i=(y*96+x)*4;return [im.data[i],im.data[i+1],im.data[i+2]] as [number,number,number]});const bg=[0,1,2].map(j=>corners.reduce((s,c)=>s+c[j],0)/4) as [number,number,number];const out:Array<{rgb:[number,number,number];x:number;y:number}>=[];for(let y=1;y<63;y+=2)for(let x=1;x<95;x+=2){const i=(y*96+x)*4,a=im.data[i+3];if(a<45)continue;const rgb:[number,number,number]=[im.data[i],im.data[i+1],im.data[i+2]];if(dist(rgbLab(rgb),rgbLab(bg))<9)continue;out.push({rgb,x,y})}if(!out.length){for(let y=0;y<64;y+=2)for(let x=0;x<96;x+=2){const i=(y*96+x)*4;if(im.data[i+3]>30)out.push({rgb:[im.data[i],im.data[i+1],im.data[i+2]],x,y})}}return out.slice(0,n)}
+function paletteLab(p:Palette):Array<{lab:[number,number,number];rgb:[number,number,number];weight:number}>{return p.colors.map(c=>{const rgb:[number,number,number]=[c[0],c[1],c[2]];return{rgb,lab:rgbLab(rgb),weight:c[3]||1}})}
+function rankPalette(palettes:Palette[], samples:Array<{rgb:[number,number,number]}>, cap:number):Candidate[]{const targets=samples.map(s=>rgbLab(s.rgb));const ranked=palettes.map(p=>{const colors=paletteLab(p);let score=0;for(let i=0;i<targets.length;i+=Math.max(1,Math.floor(targets.length/90))){const best=Math.min(...colors.map(c=>dist(c.lab,targets[i])));score+=best}return{key:p.key,colors,score}}).sort((a,b)=>a.score-b.score).slice(0,cap);return ranked.map(x=>{const avg=[0,1,2].map(i=>Math.round(x.colors.reduce((s,c)=>s+c.rgb[i]*c.weight,0)/x.colors.reduce((s,c)=>s+c.weight,0))) as [number,number,number];return{key:x.key,rgb:avg,lab:rgbLab(avg),swatches:x.colors}})}
+async function enrichCandidates(cands:Candidate[],imageLimit=cands.length){
+  const res=await fetch('/api/products/by-image-keys',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({keys:cands.map(c=>c.key)})});
+  if(!res.ok)throw Error('product metadata');
+  const data=await res.json();
+  const by=new Map<string,TreeProduct>();for(const x of data.items)by.set(x.key,x);
+  for(const c of cands){const cached=assetCache.get(c.key);if(cached){c.product=cached.product;c.bitmap=cached.bitmap;c.failed=cached.failed;if(c.bitmap&&c.product)c.product.bitmap=c.bitmap}else c.product=by.get(c.key)}
+  const pending=cands.filter(c=>c.product?.imageUrl&&!c.bitmap&&!c.failed).slice(0,imageLimit);
+  if(pending.length){
+    const thumbResponse=await fetch('/api/products/thumbnails',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({keys:pending.map(c=>c.key)})});
+    if(!thumbResponse.ok)throw Error('thumbnail processing');
+    const thumbData=await thumbResponse.json();const thumbBy=new Map<string,string>();
+    for(const item of thumbData.items||[])if(item.url)thumbBy.set(item.key,item.url);
+    for(const c of pending){const local=thumbBy.get(c.key);if(local&&c.product){if(!c.product.sourceImageUrl)c.product.sourceImageUrl=c.product.imageUrl;c.product.imageUrl=local}}
+    let cursor=0;const worker=async()=>{while(cursor<pending.length){const item=pending[cursor++];try{let response=await fetch(item.product!.imageUrl,{credentials:'same-origin'});if(!response.ok&&item.product!.sourceImageUrl){response=await fetch(item.product!.sourceImageUrl,{mode:'cors',credentials:'omit'});if(response.ok)item.product!.imageUrl=item.product!.sourceImageUrl}if(!response.ok)throw Error('image');const blob=await response.blob();item.bitmap=await createImageBitmap(blob);item.product!.bitmap=item.bitmap;assetCache.set(item.key,{product:item.product!,bitmap:item.bitmap})}catch{item.failed=true;assetCache.set(item.key,{product:item.product!,failed:true})}}};
+    await Promise.all(Array.from({length:6},worker));
+  }
+  return cands.filter(c=>c.product)
+}
+function tintColor(rgb:[number,number,number],target:[number,number,number],strength=.12):[number,number,number]{return rgb.map((x,i)=>Math.round(x*(1-strength)+target[i]*strength)) as [number,number,number]}
+async function buildMosaic(rec:LogoRecord,candidates:Candidate[],cellSize:number,onProgress?:(row:number,total:number)=>void,tilePxOverride?:number):Promise<{tree:TreeLogo;stats:NonNullable<LogoRecord['stats']>}>{
+  const t=performance.now();const cols=Math.max(1,Math.round(1200/cellSize)),rows=Math.max(1,Math.round(720/cellSize));
+  const tileBudget=rec.stress?220_000:4_000_000,minTilePx=rec.stress?4:16,maxTilePx=rec.stress?10:52;
+  const tilePx=tilePxOverride??Math.max(minTilePx,Math.min(maxTilePx,Math.floor(Math.sqrt(tileBudget/(cols*rows)))));
+  const requestedGap=Number(($('tileGap') as HTMLInputElement).value)||0;
+  const accent=Number(($('mosaicAccent') as HTMLInputElement).value)/100;
+  const randomRotation=($('tileRotation') as HTMLSelectElement).value==='random';
+  let rotationSeed=2166136261;
+  for(let i=0;i<rec.id.length;i++)rotationSeed=Math.imul(rotationSeed^rec.id.charCodeAt(i),16777619);
+  const grid=document.createElement('canvas');grid.width=cols*tilePx;grid.height=rows*tilePx;const ctx=grid.getContext('2d',{alpha:true})!;
+  const input=document.createElement('canvas');input.width=cols;input.height=rows;const ictx=input.getContext('2d',{willReadFrequently:true})!;
+  const scale=Math.min(cols/rec.canvas.width,rows/rec.canvas.height),w=rec.canvas.width*scale,h=rec.canvas.height*scale;ictx.drawImage(rec.canvas,(cols-w)/2,(rows-h)/2,w,h);
+  const pixels=ictx.getImageData(0,0,cols,rows),productsByCell=new Map<number,TreeProduct>(),usage=new Map<string,number>();
+  const total=cols*rows,cornerIndices=[0,cols-1,(rows-1)*cols,total-1];
+  const corners=cornerIndices.map(index=>{const p=index*4;return{r:pixels.data[p],g:pixels.data[p+1],b:pixels.data[p+2],a:pixels.data[p+3]}});
+  const opaqueCorners=corners.filter(corner=>corner.a>=180);
+  const colorDistance=(a:{r:number;g:number;b:number},b:{r:number;g:number;b:number})=>Math.hypot(a.r-b.r,a.g-b.g,a.b-b.b);
+  const cornerGroups=opaqueCorners.map(seed=>opaqueCorners.filter(corner=>colorDistance(seed,corner)<=72)).sort((a,b)=>b.length-a.length);
+  const dominantCorners=cornerGroups[0]?.length>=2?cornerGroups[0]:[];
+  const backgroundColor=dominantCorners.length?{
+    r:dominantCorners.reduce((sum,corner)=>sum+corner.r,0)/dominantCorners.length,
+    g:dominantCorners.reduce((sum,corner)=>sum+corner.g,0)/dominantCorners.length,
+    b:dominantCorners.reduce((sum,corner)=>sum+corner.b,0)/dominantCorners.length
+  }:undefined;
+  const hasLightBackground=corners.filter(corner=>corner.a>=180&&corner.r>=210&&corner.g>=210&&corner.b>=210).length>=2;
+  const candidateBg=new Uint8Array(total),backgroundMap=new Uint8Array(total),queue=new Int32Array(total);
+  for(let i=0;i<total;i++){
+    const p=i*4,r=pixels.data[p],g=pixels.data[p+1],b=pixels.data[p+2];
+    const nearCornerColor=backgroundColor&&Math.hypot(r-backgroundColor.r,g-backgroundColor.g,b-backgroundColor.b)<=58;
+    const nearWhite=hasLightBackground&&r>=210&&g>=210&&b>=210;
+    if(pixels.data[p+3]<=52||nearCornerColor||nearWhite)candidateBg[i]=1;
+  }
+  let start=0,end=0;
+  const addBg=(i:number)=>{if(candidateBg[i]&&!backgroundMap[i]){backgroundMap[i]=1;queue[end++]=i}};
+  for(let x=0;x<cols;x++){addBg(x);addBg((rows-1)*cols+x)}for(let y=0;y<rows;y++){addBg(y*cols);addBg(y*cols+cols-1)}
+  while(start<end){const i=queue[start++],cx=i%cols,cy=Math.floor(i/cols);if(cx>0)addBg(i-1);if(cx<cols-1)addBg(i+1);if(cy>0)addBg(i-cols);if(cy<rows-1)addBg(i+cols)}
+  type Match={item:Candidate;delta:number};const matchCache=new Map<string,Match[]>();let totalDelta=0,used=0,repeats=0;
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<cols;x++){
+      const idx=(y*cols+x)*4,cell=y*cols+x,r=pixels.data[idx],g=pixels.data[idx+1],b=pixels.data[idx+2];
+      const whiteCell=r>=220&&g>=220&&b>=220;
+      if(pixels.data[idx+3]<38||backgroundMap[cell]||whiteCell)continue;
+      const target:[number,number,number]=[pixels.data[idx],pixels.data[idx+1],pixels.data[idx+2]],lab=rgbLab(target);
+      const cacheKey=target.map(v=>Math.floor(v/8)).join(':');let shortlist=matchCache.get(cacheKey);
+      if(!shortlist){
+        let closest=Infinity;const options:Match[]=[];
+        for(const item of candidates){if(!item.product||!item.bitmap)continue;let delta=Infinity;
+          if(item.swatches?.length){for(const swatch of item.swatches){const d=dist(lab,swatch.lab);if(d<delta)delta=d}}
+          else delta=dist(lab,item.lab);
+          if(delta<closest)closest=delta;options.push({item,delta});
+        }
+        shortlist=options.filter(o=>o.delta<=closest+9).sort((a,b)=>a.delta-b.delta);matchCache.set(cacheKey,shortlist);
+      }
+      if(!shortlist.length)continue;
+      let best=shortlist[0],bestUse=usage.get(best.item.key)||0;
+      for(let i=1;i<shortlist.length;i++){const option=shortlist[i],count=usage.get(option.item.key)||0;if(count<bestUse||(count===bestUse&&option.delta<best.delta)){best=option;bestUse=count}}
+      const times=usage.get(best.item.key)||0;usage.set(best.item.key,times+1);if(times)repeats++;
+      totalDelta+=best.delta;used++;productsByCell.set(y*cols+x,best.item.product!);
+      const px=x*tilePx,py=y*tilePx,gap=Math.min(tilePx-1,requestedGap),inset=gap/2,inner=tilePx-gap;
+      ctx.fillStyle='#fff';ctx.fillRect(px,py,tilePx,tilePx);
+      if(randomRotation){
+        let hash=(rotationSeed^Math.imul(cell+1,0x9e3779b1))>>>0;
+        hash=Math.imul(hash^(hash>>>16),0x45d9f3b);hash=Math.imul(hash^(hash>>>16),0x45d9f3b);hash^=hash>>>16;
+        const angle=((hash>>>0)/4294967296-.5)*Math.PI;
+        ctx.save();ctx.beginPath();ctx.rect(px+inset,py+inset,inner,inner);ctx.clip();
+        ctx.translate(px+tilePx/2,py+tilePx/2);ctx.rotate(angle);
+        ctx.drawImage(best.item.bitmap!,-inner/2,-inner/2,inner,inner);ctx.restore();
+      }else ctx.drawImage(best.item.bitmap!,px+inset,py+inset,inner,inner);
+      const alpha=Math.min(.76,(.16+best.delta/150*.22)*accent);ctx.fillStyle='rgba('+target.join(',')+','+alpha.toFixed(3)+')';ctx.fillRect(px+inset,py+inset,inner,inner);
+    }
+    if(y%2===0){onProgress?.(y+1,rows);await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))}
+  }
+  const stats={candidate:candidates.filter(c=>c.bitmap).length,tiles:used,delta:used?totalDelta/used:0,repeat:used?repeats/used*100:0,ms:performance.now()-t};
+  const logo:TreeLogo={id:rec.id,name:rec.name,mosaicCanvas:grid,cellSize,productsByCell,width:cols,height:rows,originalCanvas:rec.canvas,stress:rec.stress};return{tree:logo,stats}
+}
+function makePlaceholderTree(rec:LogoRecord):TreeLogo{
+  const width=40,height=24,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const context=canvas.getContext('2d',{willReadFrequently:true})!;
+  const scale=Math.min((width-4)/rec.canvas.width,(height-4)/rec.canvas.height),drawW=rec.canvas.width*scale,drawH=rec.canvas.height*scale;
+  context.drawImage(rec.canvas,(width-drawW)/2,(height-drawH)/2,drawW,drawH);
+  const image=context.getImageData(0,0,width,height),pixels=image.data,total=width*height,candidates=new Uint8Array(total),background=new Uint8Array(total),queue=new Int32Array(total);
+  for(let i=0;i<total;i++){const p=i*4,r=pixels[p],g=pixels[p+1],b=pixels[p+2];if(pixels[p+3]<=34||(r>=238&&g>=238&&b>=238))candidates[i]=1}
+  let start=0,end=0;const mark=(i:number)=>{if(candidates[i]&&!background[i]){background[i]=1;queue[end++]=i}};
+  for(let x=0;x<width;x++){mark(x);mark((height-1)*width+x)}for(let y=0;y<height;y++){mark(y*width);mark(y*width+width-1)}
+  while(start<end){const i=queue[start++],x=i%width,y=Math.floor(i/width);if(x>0)mark(i-1);if(x<width-1)mark(i+1);if(y>0)mark(i-width);if(y<height-1)mark(i+width)}
+  const shapeCells=new Uint8Array(total);let occupied=0;
+  for(let i=0;i<total;i++){const p=i*4;if(background[i])pixels[p+3]=0;else if(pixels[p+3]>34){shapeCells[i]=1;occupied++}}
+  context.putImageData(image,0,0);
+  if(!occupied){for(let y=0;y<height;y++)for(let x=0;x<width;x++){const dx=(x-width/2)/(width*.36),dy=(y-height/2)/(height*.34);if(dx*dx+dy*dy<=1)shapeCells[y*width+x]=1}}
+  return{id:rec.id,name:rec.name,mosaicCanvas:canvas,cellSize:10,productsByCell:new Map(),originalCanvas:rec.canvas,width,height,stress:rec.stress,placeholder:true,shapeCells};
+}
+function canvasData(c:HTMLCanvasElement){return c.toDataURL('image/png')}
+function sceneLogos(){return state.logos.map(logo=>logo.tree).filter((tree):tree is TreeLogo=>!!tree)}
+function enqueueLazyLogo(id:string,priority=false){
+  const record=state.logos.find(logo=>logo.id===id);
+  if(!record?.tree?.placeholder||lazyLogoQueued.has(id))return;
+  lazyLogoQueued.add(id);
+  if(priority)lazyLogoQueue.unshift(id);else lazyLogoQueue.push(id);
+  if(!lazyLogoWorker&&!state.busy&&!backgroundUpdating)void processLazyLogoQueue();
+}
+function requestVisibleLogos(ids:string[]){for(const id of ids)enqueueLazyLogo(id)}
+function requestOneLogo(id:string){enqueueLazyLogo(id,true)}
+async function processLazyLogoQueue(){
+  if(lazyLogoWorker||state.busy||backgroundUpdating)return;
+  lazyLogoWorker=true;
+  try{
+    while(lazyLogoQueue.length){
+      const batch=lazyLogoQueue.splice(0,6),stage=++lazyLogoStage;
+      const first=state.logos.findIndex(logo=>logo.id===batch[0]),tier=Math.floor(Math.max(0,first)/3)+1,totalTiers=Math.ceil(state.logos.length/3);
+      showProcessing('Загружаю участок дерева…',`Этап ${stage} · уровень ${tier} из ${totalTiers} · ${batch.length} логотипов`,true);
+      let completed=0;
+      for(const id of batch){
+        const record=state.logos.find(logo=>logo.id===id);
+        if(!record?.tree?.placeholder){lazyLogoQueued.delete(id);continue}
+        const candidates=(record.candidates||state.candidates).filter(candidate=>candidate.bitmap&&candidate.product)
+          .slice(0,Number(($('candidateLimit') as HTMLInputElement).value));
+        if(candidates.length<4){lazyLogoQueued.delete(id);setStatus('Для участка нужно дождаться загрузки фото-кандидатов',false);continue}
+        try{
+          const built=await buildMosaic(record,candidates,Number(($('tileSize') as HTMLInputElement).value),(row,total)=>{
+            if(row%8===1){$('loadingText').textContent=`Уровень ${tier} · ${record.name} · строка ${row}/${total}`}
+          });
+          record.tree=built.tree;record.stats=built.stats;record.candidates=candidates;
+          lazyLogoQueued.delete(id);completed++;
+          if(completed%2===0)await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+        }catch(error){console.error(error);lazyLogoQueued.delete(id);setStatus('Не удалось загрузить мозаику '+record.name,false)}
+      }
+      state.scene?.setLogos(sceneLogos());
+      updateUI();
+      const loaded=state.logos.filter(logo=>logo.stress&&!logo.tree?.placeholder).length;
+      setStatus(`Дерево загружено по частям · ${loaded}/${state.logos.filter(logo=>logo.stress).length} мозаик · этап ${stage}`);
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    }
+  }finally{
+    lazyLogoWorker=false;hideProcessing();
+    if(lazyLogoQueue.length)void processLazyLogoQueue();
+    else if(rebuildQueued&&!state.busy&&!backgroundUpdating){rebuildQueued=false;window.setTimeout(()=>void rebuildBuffered(),0)}
+  }
+}
+function updateUI(){const logos=state.logos;const n=logos.filter(l=>!l.id.startsWith('demo-')).length;$('galleryCount').textContent=String(logos.length);$('branchCount').textContent=`${n} / 120`;const fee=999+n+Math.round(300*(n/120)**2),token=10+n+Math.round(900*(n/120)**2);$('feeValue').textContent=`$${(fee/100).toFixed(2)}`;$('feeDelta').textContent=n?'Следующее добавление': 'Стартовая цена';$('tokenValue').textContent=`$${(token/100).toFixed(2)}`;$('branchFill').style.width=`${Math.min(100,n/120*100)}%`;const gallery=$('logoGallery');gallery.replaceChildren();for(const [index,l] of logos.entries()){const row=document.createElement('button');row.className='logo-row';row.type='button';const subline=l.tree?.placeholder?'ожидает загрузки · выберите участок':l.stress?'мозаика · '+fmt(l.stats?.tiles||0)+' плиток':(l.id.startsWith('demo-')?'пример · лист ':'на дереве · ')+fmt(l.id.startsWith('demo-')?logos.length-index:(l.stats?.tiles||0))+(l.id.startsWith('demo-')?'':' плиток');row.innerHTML='<img class="logo-thumb" alt="" src="'+(l.galleryPreview||(l.galleryPreview=canvasPreviewData(l.canvas,72)))+'"><span><strong>'+escapeHtml(l.name)+'</strong><small>'+subline+'</small></span><span class="view-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.3"></circle><path d="m15.5 15.5 4.2 4.2M10.8 7.8v6M7.8 10.8h6"></path></svg></span>';row.setAttribute('aria-label','Найти '+l.name+' на дереве');row.onclick=()=>state.scene?.focusLogo(l.id);gallery.append(row)}$('searchInput').dispatchEvent(new Event('input'))}
+function escapeHtml(s:string){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))}
+function recordStats(rec:LogoRecord){if(!rec.stats)return;$('candidateStat').textContent=fmt(rec.stats.candidate);$('tileStat').textContent=fmt(rec.stats.tiles);$('deltaStat').textContent=rec.stats.delta.toFixed(1)+' ΔE';$('repeatStat').textContent=rec.stats.repeat.toFixed(1)+'%';$('buildStat').textContent=Math.round(rec.stats.ms)+' мс'}
+async function prepareMosaic(rec:LogoRecord){const totalStarted=performance.now();const cap=Number(($('candidateLimit') as HTMLInputElement).value);const tile=Number(($('tileSize') as HTMLInputElement).value);const samples=targetSamples(rec.canvas);setStatus(`Подбираю до ${cap} подходящих фото по цветам…`);$('loadingOverlay').classList.remove('hidden');$('loadingText').textContent='Скачиваются только изображения выбранных кандидатов';try{const ranked=rankPalette(state.palettes,samples,cap);const enriched=await enrichCandidates(ranked,32);rec.candidates=enriched;state.candidates=enriched;state.loaded=enriched.filter(c=>c.bitmap).length;const result=await buildMosaic(rec,enriched,tile,(row,total)=>{if(row%8===1)$('loadingText').textContent='Рисую мозаику '+row+'/'+total+' строк'});rec.tree=result.tree;rec.stats={...result.stats,ms:performance.now()-totalStarted};recordStats(rec);state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));state.loaded=enriched.filter(c=>c.bitmap).length;setStatus(`${state.loaded}/${enriched.length} фото загружено · ${fmt(result.stats.tiles)} плиток · повтор ${result.stats.repeat.toFixed(1)}% · ${Math.round(performance.now()-totalStarted)} мс`);hideProcessing();void enrichCandidates(enriched,enriched.length).then(async()=>{if(!state.logos.some(x=>x.id===rec.id))return;rec.candidates=enriched;const refreshed=await buildMosaic(rec,enriched,Number(($('tileSize') as HTMLInputElement).value));rec.tree=refreshed.tree;rec.stats={...refreshed.stats,ms:rec.stats?.ms||refreshed.stats.ms};state.loaded=enriched.filter(c=>c.bitmap).length;state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));updateUI();recordStats(rec);setStatus(`${state.loaded}/${enriched.length} фото загружено · логотип обновлён`)}).catch(console.error);return result}catch(e){hideProcessing();setStatus('Не удалось построить мозаику',false);throw e}}
+function getProductAt(logo:TreeLogo,worldX:number,worldY:number):TreeProduct|undefined{const b=state.scene?.getLogoBounds(logo.id);if(!b)return;const u=(worldX-(b.x-b.width/2))/b.width,v=(worldY-(b.y-b.height/2))/b.height;if(u<0||u>1||v<0||v>1)return;const col=Math.min(logo.width-1,Math.floor(u*logo.width)),row=Math.min(logo.height-1,Math.floor(v*logo.height));return logo.productsByCell.get(row*logo.width+col)}
+function showProduct(p:TreeProduct){$('productTitle').textContent=p.title||'Товар';$('productMeta').textContent=[p.merchantId,p.category].filter(Boolean).join(' · ');const img=$<HTMLImageElement>('productImage');img.src=p.imageUrl;img.alt=p.title;$('productPrice').textContent=p.price?`${p.price} ${p.currency||''}`:'';const link=$<HTMLAnchorElement>('productLink');link.href=p.url||p.imageUrl;link.textContent='Добавить в корзину ↗';showModal('productModal')}
+function showBrand(rec:LogoRecord){if(!rec.tree)return;$('brandTitle').textContent=rec.name;$('brandSubtitle').textContent=`${fmt(rec.tree.productsByCell.size)} размещённых плиток · ${rec.stats?.candidate||0} фото-кандидатов`;$<HTMLImageElement>('brandMosaic').src=canvasData(rec.tree.mosaicCanvas);$('brandDescription').textContent=`${rec.stats?.tiles||0} занятых плиток. Среднее отличие цвета ${rec.stats?.delta.toFixed(1)} ΔE; повторы ${rec.stats?.repeat.toFixed(1)}%. Миниатюры 200×200 создаются из фотографий фида и хранятся на сервере.`;const unique=[...new Map([...rec.tree.productsByCell.values()].map(p=>[p.key,p])).values()];const wrap=$('brandProducts');wrap.replaceChildren();for(const p of unique.slice(0,80)){const card=document.createElement('button');card.className='product-tile';card.innerHTML=`<img decoding="async" src="${escapeHtml(p.imageUrl)}" alt=""><b>${escapeHtml(p.title)}</b><small>${escapeHtml(p.merchantId||'')}</small>`;card.onclick=()=>showProduct(p);wrap.append(card)}showModal('brandModal')}
+function positionTooltip(tip:HTMLElement,pointer:Phaser.Input.Pointer){const host=$('gameHost').getBoundingClientRect();const width=220,height=280;let left=host.left+pointer.x+14,top=host.top+pointer.y+14;if(left+width>innerWidth-8)left=host.left+pointer.x-width-14;if(top+height>innerHeight-8)top=host.top+pointer.y-height-14;tip.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';tip.style.top=Math.max(8,Math.min(innerHeight-height-8,top))+'px'}
+function connectScene(){const tip=$('tooltip');tip.onmouseenter=()=>window.clearTimeout(state.tooltipTimer);tip.onmouseleave=()=>tip.classList.remove('visible');tip.onclick=(event)=>{if((event.target as HTMLElement).closest('a'))return;const current=state.tooltipProduct;if(current)showProduct(current.product)};tip.onmouseleave=()=>{tip.classList.remove('visible');state.tooltipProduct=undefined};const treeScene=new TreeScene({hover:(logo,x,y,zoom,pointer,area)=>{if(area==='ring'){state.tooltipProduct=undefined;const key=logo.id+'|original';if(tip.dataset.previewKey!==key){tip.dataset.previewKey=key;tip.classList.remove('product-preview');tip.classList.add('logo-preview');tip.innerHTML='<img src="'+(logo.originalPreview||(logo.originalPreview=canvasPreviewData(logo.originalCanvas,400,.92)))+'" alt=""><strong>'+escapeHtml(logo.name)+'</strong><small>Нажмите рядом с логотипом, чтобы открыть витрину</small>'}positionTooltip(tip,pointer);tip.classList.add('visible');return}const p=getProductAt(logo,x,y);if(!p){state.tooltipProduct=undefined;tip.classList.remove('visible');return}state.tooltipProduct={logoId:logo.id,product:p};const key=logo.id+'|product|'+p.key;if(tip.dataset.previewKey!==key){tip.dataset.previewKey=key;tip.classList.remove('logo-preview');tip.classList.add('product-preview');let href='#';try{const url=new URL(p.url||p.imageUrl,location.href);if(url.protocol==='http:'||url.protocol==='https:')href=url.href}catch{}const price=p.price?[p.price,p.currency].filter(Boolean).join(' '):'';tip.innerHTML='<img src="'+escapeHtml(p.imageUrl)+'" alt=""><strong>'+escapeHtml(p.title)+'</strong><small>'+escapeHtml(p.merchantId||'')+'</small><p class="tooltip-price">'+escapeHtml(price)+'</p><a class="tooltip-action" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Добавить в корзину ↗</a>'}positionTooltip(tip,pointer);tip.classList.add('visible')},leave:()=>{window.clearTimeout(state.tooltipTimer);state.tooltipTimer=window.setTimeout(()=>tip.classList.remove('visible'),180)},activate:(logo,x,y,zoom,area)=>{if(logo.placeholder){requestOneLogo(logo.id);return}const rec=state.logos.find(l=>l.id===logo.id);if(area==='ring'){if(rec)showBrand(rec);return}const p=getProductAt(logo,x,y)||(state.tooltipProduct?.logoId===logo.id?state.tooltipProduct.product:undefined);if(p)showProduct(p);else if(rec)showBrand(rec)},requestVisible:requestVisibleLogos,requestLogo:requestOneLogo});state.scene=treeScene;state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—')},500)}
+function drawPreview(canvas:HTMLCanvasElement){const p=$<HTMLCanvasElement>('previewCanvas').getContext('2d')!;p.clearRect(0,0,280,150);const s=Math.min(260/canvas.width,132/canvas.height),w=canvas.width*s,h=canvas.height*s;p.drawImage(canvas,(280-w)/2,(150-h)/2,w,h)}
+async function handleUpload(file:File){if(!file.type.startsWith('image/'))throw Error('Выбери файл изображения');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.naturalWidth>8000||img.naturalHeight>8000)throw Error('Изображение слишком большое');const original=document.createElement('canvas');original.width=img.naturalWidth;original.height=img.naturalHeight;original.getContext('2d')!.drawImage(img,0,0);const canvas=trimLogoCanvas(original);(window as any).pendingLogoCanvas=canvas;drawPreview(canvas);$('fileName').textContent=`${file.name} · ${img.naturalWidth}×${img.naturalHeight}${canvas===original?'':` → ${canvas.width}×${canvas.height}`}`;$('uploadBox').classList.add('has-image');$('addButton').removeAttribute('disabled')}finally{URL.revokeObjectURL(url)}}
+function bindUI(){const tuneLabels=()=>{const cap=Number(($('candidateLimit') as HTMLInputElement).value),cell=Number(($('tileSize') as HTMLInputElement).value),gap=Number(($('tileGap') as HTMLInputElement).value),accent=Number(($('mosaicAccent') as HTMLInputElement).value),filter=($('mosaicFilter') as HTMLSelectElement).value;$('candidateValue').textContent=`${fmt(cap)} фото`;const estimated=Math.floor(1200/cell)*Math.floor(720/cell);$('tileValue').textContent=`${cell} px · ≈${fmt(estimated)} плиток`;$('tileGapValue').textContent=`${gap} px`;$('mosaicAccentValue').textContent=`${accent}%`;$('mosaicFilterValue').textContent=filter==='nearest'?'Чёткие пиксели':'Мягко'};tuneLabels();const retune=(needsCandidates=false)=>{rebuildNeedsNewCandidates=rebuildNeedsNewCandidates||needsCandidates;window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)};$('candidateLimit').addEventListener('input',()=>{tuneLabels();retune(true)});$('tileSize').addEventListener('input',()=>{tuneLabels();retune()});$('tileGap').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicAccent').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicFilter').addEventListener('change',()=>{tuneLabels();state.scene?.setMosaicFilter(($('mosaicFilter') as HTMLSelectElement).value as 'linear'|'nearest')});const file=$('logoFile') as HTMLInputElement;$('uploadBox').onclick=()=>file.click();file.onchange=()=>file.files?.[0]&&handleUpload(file.files[0]).catch(e=>toast(e.message));const box=$('uploadBox');box.ondragover=e=>{e.preventDefault();box.classList.add('dragging')};box.ondragleave=()=>box.classList.remove('dragging');box.ondrop=e=>{e.preventDefault();box.classList.remove('dragging');const f=e.dataTransfer?.files[0];if(f)handleUpload(f).catch(err=>toast(err.message))};$('addButton').onclick=async e=>{e.preventDefault();if(state.busy)return;const canvas=(window as any).pendingLogoCanvas as HTMLCanvasElement|undefined;const name=($('logoName') as HTMLInputElement).value.trim()||'Новый логотип';if(!canvas){toast('Сначала выберите изображение');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('Достигнут демо-лимит 120 логотипов');return}state.busy=true;($('addButton') as HTMLButtonElement).disabled=true;let recId='';try{recId=`logo-${crypto.randomUUID()}`;const rec:LogoRecord={id:recId,name,canvas};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();state.scene?.focusLogo(rec.id,false);await prepareMosaic(rec);updateUI();state.scene?.focusLogo(rec.id);toast('Логотип добавлен на дерево')}catch(err){state.logos=state.logos.filter(l=>l.id!==recId);state.scene?.setLogos(sceneLogos());updateUI();toast('Ошибка сборки фотомозаики')}finally{state.busy=false;($('addButton') as HTMLButtonElement).disabled=false;if(lazyLogoQueue.length)void processLazyLogoQueue()}};$('resetView').onclick=()=>state.scene?.resetView();$('searchInput').addEventListener('input',()=>{const q=($('searchInput') as HTMLInputElement).value.trim().toLowerCase(),wrap=$('searchResults');wrap.replaceChildren();if(!q){wrap.classList.remove('open');return}const found=state.logos.filter(l=>l.name.toLowerCase().includes(q)).slice(0,8);for(const l of found){const b=document.createElement('button');b.textContent=l.name;b.onclick=()=>{state.scene?.focusLogo(l.id);wrap.classList.remove('open')};wrap.append(b)}wrap.classList.toggle('open',found.length>0)});$('searchInput').onkeydown=e=>{if((e as KeyboardEvent).key==='Enter'){const first=$('searchResults').querySelector('button');if(first){e.preventDefault();(first as HTMLButtonElement).click()}}}}
+function bindRotationUI(){
+  const select=$<HTMLSelectElement>('tileRotation'),output=$('tileRotationValue');
+  const updateLabel=()=>{output.textContent=select.value==='random'?'Случайный угол · не вверх ногами':'Ровно'};
+  select.addEventListener('change',()=>{updateLabel();window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)});
+  updateLabel();
+}
+async function rebuildBuffered(){
+  if(!state.palettes.length||!state.logos.length)return;
+  if(state.busy||backgroundUpdating||lazyLogoWorker){rebuildQueued=true;return}
+  const bufferedIds=new Set(state.scene?.getBufferedLogoIds()||[]);
+  const bufferedRecords=state.logos.filter(logo=>bufferedIds.has(logo.id));
+  if(!bufferedRecords.length)return;
+  const loadedRecords=bufferedRecords.filter(logo=>logo.tree&&!logo.tree.placeholder);
+  state.busy=true;
+  showProcessing('Обновляю участок дерева…','Текущий экран и ближайший буфер · дальние участки обновятся при просмотре',true);
+  try{
+    const cap=Number(($('candidateLimit') as HTMLInputElement).value),cell=Number(($('tileSize') as HTMLInputElement).value);
+    if(rebuildNeedsNewCandidates||!state.candidates.length){
+      setStatus('Подбираю до '+cap+' фото для видимого участка…');
+      const picks=rankPalette(state.palettes,bufferedRecords.flatMap(logo=>targetSamples(logo.canvas,300)),cap);
+      state.candidates=await enrichCandidates(picks,cap);rebuildNeedsNewCandidates=false;
+      for(const logo of state.logos)if(logo.tree?.placeholder||bufferedIds.has(logo.id))logo.candidates=undefined;
+    }
+    // Loaded mosaics outside the preload window become cheap silhouettes.
+    // Their full product mosaics are built when the camera approaches them.
+    for(const logo of state.logos){
+      if(!bufferedIds.has(logo.id)&&logo.tree&&!logo.tree.placeholder)logo.tree=makePlaceholderTree(logo);
+    }
+    for(const [index,rec] of loadedRecords.entries()){
+      const candidatePool=(rec.candidates||state.candidates).slice(0,cap);
+      const built=await buildMosaic(rec,candidatePool,cell,(row,total)=>{
+        if(row%8===1)showProcessing('Обновляю участок дерева…',`${index+1}/${loadedRecords.length} · ${rec.name} · ${row}/${total} строк`,true);
+      });
+      rec.tree=built.tree;rec.stats=built.stats;rec.candidates=candidatePool;
+      state.scene?.setLogos(sceneLogos());
+      if((index+1)%2===0)await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    }
+    state.scene?.setLogos(sceneLogos());
+    for(const rec of bufferedRecords)if(rec.tree?.placeholder)enqueueLazyLogo(rec.id);
+    updateUI();
+    if(loadedRecords.length)recordStats(loadedRecords[0]);
+    state.loaded=state.candidates.filter(c=>c.bitmap).length;
+    setStatus(`${loadedRecords.length} мозаик обновлено рядом с камерой · остальные обновятся при просмотре`);
+  }catch(e){setStatus('Ошибка обновления участка дерева',false);console.error(e)}
+  finally{
+    state.busy=false;hideProcessing();
+    if(rebuildQueued&&!backgroundUpdating){rebuildQueued=false;window.setTimeout(()=>void rebuildBuffered(),0)}
+    else if(lazyLogoQueue.length&&!lazyLogoWorker)void processLazyLogoQueue();
+  }
+}
+async function start(){
+  bindUI();bindRotationUI();connectScene();
+  void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
+  try{
+    await loadCatalog();state.busy=true;state.logos=await demoLogos();
+    showProcessing('Готовлю демо-логотипы…','Строю дерево и раскладываю фото-плитки');
+    const cap=Number(($('candidateLimit') as HTMLInputElement).value);
+    const shared=rankPalette(state.palettes,state.logos.flatMap(l=>targetSamples(l.canvas,400)),cap);
+    const enriched=await enrichCandidates(shared,Math.min(32,cap));state.candidates=enriched;
+    for(const rec of state.logos){
+      rec.candidates=enriched;
+      const built=await buildMosaic(rec,enriched,Number(($('tileSize') as HTMLInputElement).value));
+      rec.tree=built.tree;rec.stats=built.stats;
+    }
+    state.scene?.setLogos(state.logos.map(l=>l.tree).filter((tree):tree is TreeLogo=>!!tree),false);
+    updateUI();recordStats(state.logos[0]);state.loaded=enriched.filter(c=>c.bitmap).length;
+    state.scene?.resetView();
+    setStatus(`${state.loaded}/${enriched.length} миниатюр загружено · 6 демо-логотипов · фото загружаются в фоне`);hideProcessing();
+    if(new URLSearchParams(location.search).get('stress')==='1'){
+      state.busy=false;($('stressTestButton') as HTMLButtonElement).disabled=false;
+      void addStressTestSet();return;
+    }
+    backgroundUpdating=true;
+    void (async()=>{
+      try{
+        await enrichCandidates(enriched,enriched.length);state.loaded=enriched.filter(c=>c.bitmap).length;
+        for(const rec of state.logos){
+          const pool=rec.candidates||enriched;
+          const built=await buildMosaic(rec,pool,Number(($('tileSize') as HTMLInputElement).value));
+          rec.tree=built.tree;rec.stats=built.stats;
+          state.scene?.setLogos(state.logos.map(l=>l.tree).filter((tree):tree is TreeLogo=>!!tree));
+        }
+        updateUI();recordStats(state.logos[0]);
+        setStatus(`${state.loaded}/${enriched.length} миниатюр загружено · мозаики обновлены`);
+      }catch(error){console.error(error);setStatus('Не удалось догрузить часть фото',false)}
+      finally{
+        state.busy=false;backgroundUpdating=false;($('stressTestButton') as HTMLButtonElement).disabled=false;
+        if(rebuildQueued&&!state.busy){rebuildQueued=false;window.setTimeout(()=>void rebuildBuffered(),0)}
+      }
+    })();
+  }catch(e){state.busy=false;hideProcessing();$('connectionDot').style.background='#d88b62';$('connectionText').textContent='Нет связи с каталогом';setStatus('Проверьте Logotree API',false);console.error(e)}
+}
+($('addSamsungButton') as HTMLButtonElement).addEventListener('click',()=>void addSamsungDebug());
+($('stressTestButton') as HTMLButtonElement).addEventListener('click',()=>void addStressTestSet());
+void start();
