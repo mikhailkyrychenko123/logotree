@@ -6,6 +6,7 @@ Browser prototype for a product-catalog tree. Each company logo is rendered as a
 
 - Upload logos and build product-image mosaics from catalog candidates.
 - Zoom, pan, search for logos, and inspect individual product tiles.
+- Keep the rough product-photo mosaic at overview scale; zoomed detail is cached in small chunks from the same product photos, up to their 200×200 source size.
 - Load large trees in visible batches and focus a selected logo.
 - Adjust mosaic density, tile spacing, color, sharpness, and tile rotation.
 - Add sample logos and use the Samsung debug action.

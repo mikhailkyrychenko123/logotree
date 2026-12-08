@@ -176,6 +176,7 @@ async function buildMosaic(rec:LogoRecord,candidates:Candidate[],cellSize:number
   const scale=Math.min(cols/rec.canvas.width,rows/rec.canvas.height),w=rec.canvas.width*scale,h=rec.canvas.height*scale;ictx.drawImage(rec.canvas,(cols-w)/2,(rows-h)/2,w,h);
   const pixels=ictx.getImageData(0,0,cols,rows),productsByCell=new Map<number,TreeProduct>(),usage=new Map<string,number>();
   const total=cols*rows,cornerIndices=[0,cols-1,(rows-1)*cols,total-1];
+  const tileTintColors=new Uint8Array(total*3),tileTintAlpha=new Uint8Array(total);
   const corners=cornerIndices.map(index=>{const p=index*4;return{r:pixels.data[p],g:pixels.data[p+1],b:pixels.data[p+2],a:pixels.data[p+3]}});
   const opaqueCorners=corners.filter(corner=>corner.a>=180);
   const colorDistance=(a:{r:number;g:number;b:number},b:{r:number;g:number;b:number})=>Math.hypot(a.r-b.r,a.g-b.g,a.b-b.b);
@@ -230,12 +231,14 @@ async function buildMosaic(rec:LogoRecord,candidates:Candidate[],cellSize:number
         ctx.translate(px+tilePx/2,py+tilePx/2);ctx.rotate(angle);
         ctx.drawImage(best.item.bitmap!,-inner/2,-inner/2,inner,inner);ctx.restore();
       }else ctx.drawImage(best.item.bitmap!,px+inset,py+inset,inner,inner);
-      const alpha=Math.min(.76,(.16+best.delta/150*.22)*accent);ctx.fillStyle='rgba('+target.join(',')+','+alpha.toFixed(3)+')';ctx.fillRect(px+inset,py+inset,inner,inner);
+      const alpha=Math.min(.76,(.16+best.delta/150*.22)*accent),tintOffset=cell*3;
+      tileTintColors[tintOffset]=target[0];tileTintColors[tintOffset+1]=target[1];tileTintColors[tintOffset+2]=target[2];tileTintAlpha[cell]=Math.round(alpha*255);
+      ctx.fillStyle='rgba('+target.join(',')+','+alpha.toFixed(3)+')';ctx.fillRect(px+inset,py+inset,inner,inner);
     }
     if(y%2===0){onProgress?.(y+1,rows);await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))}
   }
   const stats={candidate:candidates.filter(c=>c.bitmap).length,tiles:used,delta:used?totalDelta/used:0,repeat:used?repeats/used*100:0,ms:performance.now()-t};
-  const logo:TreeLogo={id:rec.id,name:rec.name,mosaicCanvas:grid,cellSize,productsByCell,width:cols,height:rows,originalCanvas:rec.canvas,stress:rec.stress};return{tree:logo,stats}
+  const logo:TreeLogo={id:rec.id,name:rec.name,mosaicCanvas:grid,cellSize,productsByCell,width:cols,height:rows,originalCanvas:rec.canvas,stress:rec.stress,tileGapRatio:Math.min(tilePx-1,requestedGap)/tilePx,tileRotationSeed:rotationSeed>>>0,randomTileRotation:randomRotation,tileTintColors,tileTintAlpha};return{tree:logo,stats}
 }
 function makePlaceholderTree(rec:LogoRecord):TreeLogo{
   const width=40,height=24,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;

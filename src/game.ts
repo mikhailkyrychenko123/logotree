@@ -4,6 +4,8 @@ const LOGOS_PER_TIER = 3;
 const TIER_PITCH = 520;
 const TREE_CHUNK_COUNT = 24;
 const MAX_BUFFERED_LOGOS = 64;
+const DETAIL_CHUNK_CELLS = 4;
+const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
 
 export interface TreeProduct {
@@ -33,6 +35,11 @@ export interface TreeLogo {
   stress?: boolean;
   placeholder?: boolean;
   shapeCells?: Uint8Array;
+  tileGapRatio?: number;
+  tileRotationSeed?: number;
+  randomTileRotation?: boolean;
+  tileTintColors?: Uint8Array;
+  tileTintAlpha?: Uint8Array;
 }
 
 export interface TreeCallbacks {
@@ -104,7 +111,12 @@ export class TreeScene extends Phaser.Scene {
   private logoTextureCanvases = new Map<string, HTMLCanvasElement>();
   private mosaicFilterMode = Phaser.Textures.FilterMode.NEAREST;
   private treeLayerTextureKey = 'tree-raster-layer';
-  private detailTextureKeys: string[] = [];
+  private detailTextureCache = new Map<string, { textureKey: string; bytes: number; usedAt: number }>();
+  private detailLogoTokens = new WeakMap<TreeLogo, number>();
+  private nextDetailLogoToken = 1;
+  private detailCacheClock = 0;
+  private detailCacheBytes = 0;
+  private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
 
   constructor(callbacks: TreeCallbacks) {
@@ -249,34 +261,136 @@ export class TreeScene extends Phaser.Scene {
     return `${band}:${Math.floor(centerX/(spanX*.5))}:${Math.floor(centerY/(spanY*.5))}:${Math.round(Math.log2(camera.zoom)*2)}`;
   }
 
-  private addHighQualityLogoRegion(logo: TreeLogo,x:number,y:number,width:number,height:number): void {
-    const camera=this.cameras.main,zoom=camera.zoom,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
-    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y;
-    const stepX=width/logo.width,stepY=height/logo.height,logoLeft=x-width/2,logoTop=y-height/2;
-    const marginX=spanX*.3,marginY=spanY*.3;
-    const left=Math.max(logoLeft,topLeft.x-marginX),top=Math.max(logoTop,topLeft.y-marginY);
-    const right=Math.min(logoLeft+width,bottomRight.x+marginX),bottom=Math.min(logoTop+height,bottomRight.y+marginY);
-    if(right<=left||bottom<=top)return;
-    const scale=Math.min(zoom,200/stepX,200/stepY,2048/(right-left),2048/(bottom-top));
-    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil((right-left)*scale));canvas.height=Math.max(1,Math.ceil((bottom-top)*scale));
-    const context=canvas.getContext('2d');if(!context)return;
-    const pad=.045;
-    let painted=0;
-    for(const [cell,product] of logo.productsByCell){
-      if(!product.bitmap)continue;
-      const cx=cell%logo.width,cy=Math.floor(cell/logo.width),cellLeft=logoLeft+cx*stepX,cellTop=logoTop+cy*stepY;
-      if(cellLeft+stepX<left||cellLeft>right||cellTop+stepY<top||cellTop>bottom)continue;
-      const px=(cellLeft-left)*scale,py=(cellTop-top)*scale,pw=stepX*scale,ph=stepY*scale,gap=Math.min(pw,ph)*pad;
-      context.fillStyle='#fff';context.fillRect(px,py,pw,ph);
-      context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
-      context.drawImage(product.bitmap,px+gap,py+gap,Math.max(1,pw-gap*2),Math.max(1,ph-gap*2));
-      painted++;
+  private detailLogoToken(logo: TreeLogo): number {
+    let token = this.detailLogoTokens.get(logo);
+    if (token === undefined) {
+      token = this.nextDetailLogoToken++;
+      this.detailLogoTokens.set(logo, token);
     }
-    if(!painted)return;
-    const key=`logo-detail-${logo.id}`;
-    if(this.textures.exists(key))this.textures.remove(key);
-    this.textures.addCanvas(key,canvas)?.refresh();this.detailTextureKeys.push(key);
-    this.add.image((left+right)/2,(top+bottom)/2,key).setDisplaySize(right-left,bottom-top).setDepth(3.2);
+    return token;
+  }
+
+  private getOrCreateDetailChunk(logo: TreeLogo, chunkX: number, chunkY: number, stepX: number, stepY: number): { textureKey: string; width: number; height: number } | undefined {
+    const startX = chunkX * DETAIL_CHUNK_CELLS, startY = chunkY * DETAIL_CHUNK_CELLS;
+    const cellsWide = Math.min(DETAIL_CHUNK_CELLS, logo.width - startX);
+    const cellsHigh = Math.min(DETAIL_CHUNK_CELLS, logo.height - startY);
+    if (cellsWide <= 0 || cellsHigh <= 0) return;
+    const worldWidth = cellsWide * stepX, worldHeight = cellsHigh * stepY;
+    // Keep 200×200 product sources crisp at maximum zoom. Fixed-size chunks
+    // can then be reused while panning without regenerating the visible strip.
+    const scale = Math.min(200 / stepX, 200 / stepY, 2048 / worldWidth, 2048 / worldHeight);
+    const width = Math.max(1, Math.ceil(worldWidth * scale));
+    const height = Math.max(1, Math.ceil(worldHeight * scale));
+    const token = this.detailLogoToken(logo);
+    const cacheId = `${token}:${chunkX}:${chunkY}`;
+    const cached = this.detailTextureCache.get(cacheId);
+    if (cached) {
+      cached.usedAt = ++this.detailCacheClock;
+      return { textureKey: cached.textureKey, width, height };
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    const cellScaleX = stepX * scale, cellScaleY = stepY * scale;
+    const gapRatio = Phaser.Math.Clamp(logo.tileGapRatio ?? .045, 0, .45);
+    let painted = 0;
+
+    for (let cellY = startY; cellY < startY + cellsHigh; cellY++) {
+      for (let cellX = startX; cellX < startX + cellsWide; cellX++) {
+        const cell = cellY * logo.width + cellX, product = logo.productsByCell.get(cell);
+        if (!product?.bitmap) continue;
+        const px = (cellX - startX) * cellScaleX, py = (cellY - startY) * cellScaleY;
+        const gapX = cellScaleX * gapRatio / 2, gapY = cellScaleY * gapRatio / 2;
+        const innerWidth = Math.max(1, cellScaleX - gapX * 2), innerHeight = Math.max(1, cellScaleY - gapY * 2);
+        context.fillStyle = '#fff';
+        context.fillRect(px, py, cellScaleX, cellScaleY);
+        if (logo.randomTileRotation) {
+          let hash = ((logo.tileRotationSeed || 0) ^ Math.imul(cell + 1, 0x9e3779b1)) >>> 0;
+          hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+          hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+          hash ^= hash >>> 16;
+          const angle = ((hash >>> 0) / 4294967296 - .5) * Math.PI;
+          context.save();
+          context.beginPath();
+          context.rect(px + gapX, py + gapY, innerWidth, innerHeight);
+          context.clip();
+          context.translate(px + cellScaleX / 2, py + cellScaleY / 2);
+          context.rotate(angle);
+          context.drawImage(product.bitmap, -innerWidth / 2, -innerHeight / 2, innerWidth, innerHeight);
+          context.restore();
+        } else {
+          context.drawImage(product.bitmap, px + gapX, py + gapY, innerWidth, innerHeight);
+        }
+        const tintOffset = cell * 3, tintAlpha = (logo.tileTintAlpha?.[cell] || 0) / 255;
+        if (tintAlpha > 0 && logo.tileTintColors) {
+          const colors = logo.tileTintColors;
+          context.fillStyle = `rgba(${colors[tintOffset]},${colors[tintOffset + 1]},${colors[tintOffset + 2]},${tintAlpha})`;
+          context.fillRect(px + gapX, py + gapY, innerWidth, innerHeight);
+        }
+        painted++;
+      }
+    }
+    if (!painted) return;
+
+    const textureKey = `logo-detail-${token}-${chunkX}-${chunkY}`;
+    const texture = this.textures.addCanvas(textureKey, canvas);
+    if (!texture) return;
+    texture.setFilter(this.mosaicFilterMode);
+    texture.refresh();
+    const bytes = width * height * 4;
+    this.detailTextureCache.set(cacheId, { textureKey, bytes, usedAt: ++this.detailCacheClock });
+    this.detailCacheBytes += bytes;
+    return { textureKey, width, height };
+  }
+
+  private evictDetailTextures(): void {
+    if (this.detailCacheBytes <= DETAIL_CACHE_MAX_BYTES) return;
+    const candidates = [...this.detailTextureCache.entries()]
+      .filter(([, entry]) => !this.activeDetailTextureKeys.has(entry.textureKey))
+      .sort((a, b) => a[1].usedAt - b[1].usedAt);
+    for (const [cacheId, entry] of candidates) {
+      if (this.detailCacheBytes <= DETAIL_CACHE_MAX_BYTES) break;
+      if (this.textures.exists(entry.textureKey)) this.textures.remove(entry.textureKey);
+      this.detailTextureCache.delete(cacheId);
+      this.detailCacheBytes -= entry.bytes;
+    }
+  }
+
+  private addHighQualityLogoChunks(logo: TreeLogo, x: number, y: number, width: number, height: number): void {
+    const camera = this.cameras.main;
+    const topLeft = camera.getWorldPoint(0, 0), bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
+    const spanX = bottomRight.x - topLeft.x, spanY = bottomRight.y - topLeft.y;
+    const stepX = width / logo.width, stepY = height / logo.height, logoLeft = x - width / 2, logoTop = y - height / 2;
+    const marginX = spanX * .3, marginY = spanY * .3;
+    const left = Math.max(logoLeft, topLeft.x - marginX), top = Math.max(logoTop, topLeft.y - marginY);
+    const right = Math.min(logoLeft + width, bottomRight.x + marginX), bottom = Math.min(logoTop + height, bottomRight.y + marginY);
+    if (right <= left || bottom <= top) return;
+
+    const chunkColumns = Math.ceil(logo.width / DETAIL_CHUNK_CELLS), chunkRows = Math.ceil(logo.height / DETAIL_CHUNK_CELLS);
+    const firstChunkX = Math.max(0, Math.floor((left - logoLeft) / stepX / DETAIL_CHUNK_CELLS));
+    const lastChunkX = Math.min(chunkColumns - 1, Math.floor((right - logoLeft) / stepX / DETAIL_CHUNK_CELLS));
+    const firstChunkY = Math.max(0, Math.floor((top - logoTop) / stepY / DETAIL_CHUNK_CELLS));
+    const lastChunkY = Math.min(chunkRows - 1, Math.floor((bottom - logoTop) / stepY / DETAIL_CHUNK_CELLS));
+
+    for (let chunkY = firstChunkY; chunkY <= lastChunkY; chunkY++) {
+      for (let chunkX = firstChunkX; chunkX <= lastChunkX; chunkX++) {
+        const chunkLeft = logoLeft + chunkX * DETAIL_CHUNK_CELLS * stepX;
+        const chunkTop = logoTop + chunkY * DETAIL_CHUNK_CELLS * stepY;
+        const chunkWidth = Math.min(DETAIL_CHUNK_CELLS, logo.width - chunkX * DETAIL_CHUNK_CELLS) * stepX;
+        const chunkHeight = Math.min(DETAIL_CHUNK_CELLS, logo.height - chunkY * DETAIL_CHUNK_CELLS) * stepY;
+        if (chunkLeft + chunkWidth < left || chunkLeft > right || chunkTop + chunkHeight < top || chunkTop > bottom) continue;
+        const detail = this.getOrCreateDetailChunk(logo, chunkX, chunkY, stepX, stepY);
+        if (!detail) continue;
+        this.activeDetailTextureKeys.add(detail.textureKey);
+        this.add.image(chunkLeft + chunkWidth / 2, chunkTop + chunkHeight / 2, detail.textureKey)
+          .setDisplaySize(chunkWidth, chunkHeight).setDepth(3.2);
+      }
+    }
   }
 
   private visibleLogoIds(): string[] {
@@ -399,6 +513,9 @@ export class TreeScene extends Phaser.Scene {
       const key=`logo-mosaic-${id}`;
       if(this.textures.exists(key))this.textures.get(key).setFilter(this.mosaicFilterMode);
     }
+    for(const entry of this.detailTextureCache.values()){
+      if(this.textures.exists(entry.textureKey))this.textures.get(entry.textureKey).setFilter(this.mosaicFilterMode);
+    }
   }
 
   getLogoBounds(id: string): { x: number; y: number; width: number; height: number } | undefined {
@@ -411,9 +528,8 @@ export class TreeScene extends Phaser.Scene {
     const previousZoom = camera.zoom;
     const previousCenter = camera.getWorldPoint(this.scale.width / 2, this.scale.height / 2);
     this.children.removeAll(true);
+    this.activeDetailTextureKeys.clear();
     if(this.textures.exists(this.treeLayerTextureKey))this.textures.remove(this.treeLayerTextureKey);
-    for(const key of this.detailTextureKeys)if(this.textures.exists(key))this.textures.remove(key);
-    this.detailTextureKeys=[];
     // Three leaves share each branching tier. New tiers extend the crown upward
     // without turning every logo into another rung on a tall straight pole.
     const tierCount = Math.max(1, Math.ceil(this.logos.length / LOGOS_PER_TIER));
@@ -778,7 +894,7 @@ export class TreeScene extends Phaser.Scene {
       image.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile')});
       image.on('pointerout',()=>this.callbacks.leave());
       image.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,world.x,world.y,this.cameras.main.zoom,'tile')});
-      if(this.detailBand()>0)this.addHighQualityLogoRegion(logo,x,y,width,height);
+      if(this.detailBand()>0)this.addHighQualityLogoChunks(logo,x,y,width,height);
 
     });
 
@@ -796,6 +912,7 @@ export class TreeScene extends Phaser.Scene {
     tree.destroy();
     this.add.image(this.worldWidth/2,(renderTop+renderBottom)/2,this.treeLayerTextureKey)
       .setDisplaySize(rasterWidth,rasterHeight).setDepth(1);
+    this.evictDetailTextures();
     this.lastVisibleLogoSignature=`${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;
   }
 }
