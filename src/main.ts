@@ -18,7 +18,9 @@ const lazyLogoQueue:string[]=[];
 const lazyLogoQueued=new Set<string>();
 let lazyLogoWorker=false;
 let lazyLogoStage=0;
-const fmt=(n:number)=>new Intl.NumberFormat('ru-RU').format(n);
+let searchResultLimit=10;
+let galleryLimit=10;
+const fmt=(n:number)=>new Intl.NumberFormat('en-US').format(n);
 function rgbLab(rgb:[number,number,number]):[number,number,number]{const k=rgb.join(',');const old=colorCache.get(k);if(old)return old;const lin=rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});let x=(lin[0]*.4124+lin[1]*.3576+lin[2]*.1805)/.95047,y=lin[0]*.2126+lin[1]*.7152+lin[2]*.0722,z=(lin[0]*.0193+lin[1]*.1192+lin[2]*.9505)/1.08883;const f=(v:number)=>v>.008856?Math.cbrt(v):7.787*v+16/116;const L=116*f(y)-16,a=500*(f(x)-f(y)),b=200*(f(y)-f(z));const out:[number,number,number]=[L,a,b];colorCache.set(k,out);return out}
 const dist=(a:[number,number,number],b:[number,number,number])=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 function setStatus(msg:string,ok=true){$('statusText').textContent=msg;$('statusDot').style.background=ok?'#79a977':'#d88b62'}
@@ -28,6 +30,40 @@ function hideProcessing(){const overlay=$('loadingOverlay');overlay.classList.ad
 function toast(msg:string){const e=$('toast');e.textContent=msg;e.classList.add('show');window.setTimeout(()=>e.classList.remove('show'),2600)}
 function showModal(id:string){const e=$(id);e.classList.add('open');e.setAttribute('aria-hidden','false')}
 function hideModal(id:string){const e=$(id);e.classList.remove('open');e.setAttribute('aria-hidden','true')}
+function focusLogoById(id:string,writeLink=true){
+  if(!state.logos.some(logo=>logo.id===id))return false;
+  state.scene?.focusLogo(id);
+  if(writeLink){const url=new URL(location.href);url.searchParams.set('l',id);history.replaceState(null,'',url)}
+  $('gameHost').scrollIntoView({block:'nearest',behavior:'smooth'});
+  return true;
+}
+function focusLogoFromUrl(){
+  const url=new URL(location.href),id=url.searchParams.get('l')||url.searchParams.get('logo');
+  if(!id)return false;
+  if(focusLogoById(id,false))return true;
+  setStatus(`Logo ID “${id}” was not found in the current tree`,false);
+  return false;
+}
+function renderSearchResults(){
+  const input=$<HTMLInputElement>('searchInput'),wrap=$('searchResults'),query=input.value.trim().toLocaleLowerCase();
+  wrap.replaceChildren();
+  const found=state.logos.filter(logo=>!query||logo.name.toLocaleLowerCase().includes(query));
+  const page=found.slice(0,searchResultLimit);
+  for(const logo of page){
+    const button=document.createElement('button');button.type='button';button.className='search-result';
+    button.innerHTML='<img alt="" src="'+escapeHtml(logo.galleryPreview||(logo.galleryPreview=canvasPreviewData(logo.canvas,72)))+'"><span>'+escapeHtml(logo.name)+'</span>';
+    button.setAttribute('aria-label','Focus logo '+logo.name);
+    button.onpointerdown=event=>event.preventDefault();
+    button.onclick=()=>{focusLogoById(logo.id);wrap.classList.remove('open');input.value=logo.name;input.setAttribute('aria-expanded','false')};
+    wrap.append(button);
+  }
+  if(found.length>page.length){
+    const more=document.createElement('button');more.type='button';more.className='search-more';more.textContent='Show more';
+    more.onpointerdown=event=>event.preventDefault();more.onclick=()=>{searchResultLimit+=10;renderSearchResults()};wrap.append(more);
+  }
+  wrap.classList.toggle('open',document.activeElement===input||!!query);
+  input.setAttribute('aria-expanded',String(wrap.classList.contains('open')));
+}
 function trimLogoCanvas(source:HTMLCanvasElement):HTMLCanvasElement{
   const scale=Math.min(1,1400/Math.max(source.width,source.height));
   const width=Math.max(1,Math.round(source.width*scale)),height=Math.max(1,Math.round(source.height*scale));
@@ -89,7 +125,7 @@ async function loadBirdSprites():Promise<HTMLCanvasElement[]>{
   return BIRD_SOURCE_RECTS.map(rect=>{const canvas=document.createElement('canvas');canvas.width=rect.width;canvas.height=rect.height;canvas.getContext('2d')!.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);return removeSheetBackground(canvas)});
 }
 document.querySelectorAll<HTMLElement>('[data-close]').forEach(b=>b.onclick=()=>hideModal(b.dataset.close!));document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)hideModal(m.id)}));window.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal.open').forEach(m=>hideModal(m.id))});
-async function loadCatalog(){const t=performance.now();const [health,pal]=await Promise.all([fetch('/api/health').then(r=>{if(!r.ok)throw Error('health');return r.json()}),fetch('/api/palettes').then(r=>{if(!r.ok)throw Error('palettes');return r.json()})]);state.palettes=pal.items;$('paletteCount').textContent=fmt(pal.count);$('connectionDot').style.background='#79a977';$('connectionText').textContent=`Каталог подключён · ${fmt(health.products)} товаров`;$('loadingOverlay').classList.add('hidden');setStatus(`${fmt(health.products)} товаров · ${fmt(pal.count)} палитр · каталог ${Math.round(performance.now()-t)} мс`);}
+async function loadCatalog(){const t=performance.now();const [health,pal]=await Promise.all([fetch('/api/health').then(r=>{if(!r.ok)throw Error('health');return r.json()}),fetch('/api/palettes').then(r=>{if(!r.ok)throw Error('palettes');return r.json()})]);state.palettes=pal.items;$('paletteCount').textContent=fmt(pal.count);$('connectionDot').style.background='#79a977';$('connectionText').textContent=`Catalog connected · ${fmt(health.products)} products`;$('loadingOverlay').classList.add('hidden');setStatus(`${fmt(health.products)} products · ${fmt(pal.count)} palettes · catalog ${Math.round(performance.now()-t)} ms`);}
 function svgCanvas(svg:string):Promise<HTMLCanvasElement>{return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=360;c.height=240;c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);resolve(trimLogoCanvas(c))};img.onerror=reject;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 async function demoLogo(name:string,file:string,index:number):Promise<LogoRecord>{
   const image=new Image();image.src=`/phaser2/test-logos/${file}`;await image.decode();
@@ -103,19 +139,19 @@ async function demoLogos(){
   const specs:[string,string][]=[['Samsung','samsung-oval.svg'],['Coca-Cola','coca-cola.svg'],['IBM','ibm.svg'],['Google','google.svg'],['Pepsi','pepsi.svg'],['Nike','nike.svg']];
   return Promise.all(specs.map(([name,file],index)=>demoLogo(name,file,index)));
 }
-async function addSamsungDebug(){const button=$('addSamsungButton') as HTMLButtonElement;if(state.busy)return;if(!state.palettes.length){toast('Дождитесь подключения каталога');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('Достигнут демо-лимит 120 логотипов');return}const next=state.logos.filter(l=>l.id.startsWith('debug-samsung-')).length+1;const id=`debug-samsung-${crypto.randomUUID()}`;const name=`Samsung · debug ${next}`;state.busy=true;button.disabled=true;const addButton=$('addButton') as HTMLButtonElement;addButton.disabled=true;try{const canvas=await svgCanvas('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240"><ellipse cx="180" cy="120" rx="158" ry="75" transform="rotate(-8 180 120)" fill="#034ea2"/><text x="180" y="140" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="49" font-weight="800" font-style="italic" letter-spacing="-1" fill="#fff">SAMSUNG</text></svg>');const rec:LogoRecord={id,name,canvas,tree:undefined};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();state.scene?.focusLogo(id,false);await prepareMosaic(rec);updateUI();state.scene?.focusLogo(id);toast('Samsung добавлен на дерево')}catch(error){state.logos=state.logos.filter(l=>l.id!==id);state.scene?.setLogos(sceneLogos());updateUI();toast('Не удалось собрать тестовую мозаику')}finally{state.busy=false;button.disabled=false;addButton.disabled=!(window as any).pendingLogoCanvas;if(lazyLogoQueue.length)void processLazyLogoQueue()}}
+async function addSamsungDebug(){const button=$('addSamsungButton') as HTMLButtonElement;if(state.busy)return;if(!state.palettes.length){toast('Wait for the catalog to connect');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('The 120-logo demo limit has been reached');return}const next=state.logos.filter(l=>l.id.startsWith('debug-samsung-')).length+1;const id=`debug-samsung-${crypto.randomUUID()}`;const name=`Samsung · debug ${next}`;state.busy=true;button.disabled=true;const addButton=$('addButton') as HTMLButtonElement;addButton.disabled=true;try{const canvas=await svgCanvas('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240"><ellipse cx="180" cy="120" rx="158" ry="75" transform="rotate(-8 180 120)" fill="#034ea2"/><text x="180" y="140" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="49" font-weight="800" font-style="italic" letter-spacing="-1" fill="#fff">SAMSUNG</text></svg>');const rec:LogoRecord={id,name,canvas,tree:undefined};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();focusLogoById(id);await prepareMosaic(rec);updateUI();focusLogoById(id);toast('Samsung added to the tree')}catch(error){state.logos=state.logos.filter(l=>l.id!==id);state.scene?.setLogos(sceneLogos());updateUI();toast('Could not build the demo mosaic')}finally{state.busy=false;button.disabled=false;addButton.disabled=!(window as any).pendingLogoCanvas;if(lazyLogoQueue.length)void processLazyLogoQueue()}}
 async function addStressTestSet(){
   const button=$<HTMLButtonElement>('stressTestButton');
   if(state.busy||backgroundUpdating)return;
   const committedBefore=state.logos.filter(logo=>logo.stress).length;
-  if(committedBefore>=STRESS_LOGO_TOTAL){toast('Весь стресс-набор уже на дереве');return}
+  if(committedBefore>=STRESS_LOGO_TOTAL){toast('The full stress set is already on the tree');return}
   const requested=Number(($('candidateLimit') as HTMLInputElement).value);
   const candidates=state.candidates.filter(candidate=>candidate.bitmap&&candidate.product).slice(0,requested);
-  if(candidates.length<4){toast('Для теста нужно дождаться загрузки хотя бы четырёх фото из каталога');return}
+  if(candidates.length<4){toast('Wait for at least four catalog photos before running the test');return}
   window.clearTimeout(retuneTimer);rebuildQueued=false;state.busy=true;
   const controls=['addButton','addSamsungButton','candidateLimit','tileSize','uploadBox','logoFile'];
   for(const id of controls)($(id) as HTMLButtonElement|HTMLInputElement).disabled=true;
-  button.disabled=true;button.textContent='⏳ Добавляю логотипы…';
+  button.disabled=true;button.textContent='⏳ Adding logos…';
   try{
     const logos=await createStressLogoCanvases();
     const existing=new Set(state.logos.filter(logo=>logo.stress).map(logo=>logo.id));
@@ -125,13 +161,14 @@ async function addStressTestSet(){
       rec.tree=makePlaceholderTree(rec);state.logos.push(rec);
     }
     state.scene?.setLogos(sceneLogos(),false);
-    updateUI();button.textContent=`✓ Набор на дереве · мозаики загружаются по просмотру`;button.disabled=true;
-    setStatus(`На дереве ${state.logos.filter(logo=>logo.stress).length} тестовых логотипов · верхушка загружается первой`);
-    toast('Логотипы добавлены; остальные мозаики появятся при прокрутке или поиске');
+    focusLogoFromUrl();
+    updateUI();button.textContent=`✓ Logos added · mosaics load as you explore`;button.disabled=true;
+    setStatus(`On the tree: ${state.logos.filter(logo=>logo.stress).length} test logos · the crown loads first`);
+    toast('Logos added. Remaining mosaics load as you scroll or search');
   }catch(error){
     console.error(error);const completed=state.logos.filter(logo=>logo.stress).length;
-    button.textContent=completed?`↻ Добавить оставшиеся · ${completed}/${STRESS_LOGO_TOTAL}`:'↻ Повторить FPS-тест';
-    button.disabled=completed>=STRESS_LOGO_TOTAL;setStatus(`Не удалось подготовить тестовый набор (${completed}/${STRESS_LOGO_TOTAL})`,false);toast('Не удалось подготовить тестовые логотипы');
+    button.textContent=completed?`↻ Add remaining · ${completed}/${STRESS_LOGO_TOTAL}`:'↻ Retry FPS test';
+    button.disabled=completed>=STRESS_LOGO_TOTAL;setStatus(`Could not prepare the test set (${completed}/${STRESS_LOGO_TOTAL})`,false);toast('Could not prepare test logos');
   }finally{
     state.busy=false;
     for(const id of controls)($(id) as HTMLButtonElement|HTMLInputElement).disabled=false;
@@ -274,27 +311,27 @@ async function processLazyLogoQueue(){
     while(lazyLogoQueue.length){
       const batch=lazyLogoQueue.splice(0,6),stage=++lazyLogoStage;
       const first=state.logos.findIndex(logo=>logo.id===batch[0]),tier=Math.floor(Math.max(0,first)/3)+1,totalTiers=Math.ceil(state.logos.length/3);
-      showProcessing('Загружаю участок дерева…',`Этап ${stage} · уровень ${tier} из ${totalTiers} · ${batch.length} логотипов`,true);
+      showProcessing('Loading a tree section…',`Stage ${stage} · tier ${tier} of ${totalTiers} · ${batch.length} logos`,true);
       let completed=0;
       for(const id of batch){
         const record=state.logos.find(logo=>logo.id===id);
         if(!record?.tree?.placeholder){lazyLogoQueued.delete(id);continue}
         const candidates=(record.candidates||state.candidates).filter(candidate=>candidate.bitmap&&candidate.product)
           .slice(0,Number(($('candidateLimit') as HTMLInputElement).value));
-        if(candidates.length<4){lazyLogoQueued.delete(id);setStatus('Для участка нужно дождаться загрузки фото-кандидатов',false);continue}
+        if(candidates.length<4){lazyLogoQueued.delete(id);setStatus('Wait for candidate photos to load before this section',false);continue}
         try{
           const built=await buildMosaic(record,candidates,Number(($('tileSize') as HTMLInputElement).value),(row,total)=>{
-            if(row%8===1){$('loadingText').textContent=`Уровень ${tier} · ${record.name} · строка ${row}/${total}`}
+            if(row%8===1){$('loadingText').textContent=`Tier ${tier} · ${record.name} · row ${row}/${total}`}
           });
           record.tree=built.tree;record.stats=built.stats;record.candidates=candidates;
           lazyLogoQueued.delete(id);completed++;
           if(completed%2===0)await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-        }catch(error){console.error(error);lazyLogoQueued.delete(id);setStatus('Не удалось загрузить мозаику '+record.name,false)}
+        }catch(error){console.error(error);lazyLogoQueued.delete(id);setStatus('Could not load mosaic for '+record.name,false)}
       }
       state.scene?.setLogos(sceneLogos());
       updateUI();
       const loaded=state.logos.filter(logo=>logo.stress&&!logo.tree?.placeholder).length;
-      setStatus(`Дерево загружено по частям · ${loaded}/${state.logos.filter(logo=>logo.stress).length} мозаик · этап ${stage}`);
+      setStatus(`Tree loaded in sections · ${loaded}/${state.logos.filter(logo=>logo.stress).length} mosaics · stage ${stage}`);
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     }
   }finally{
@@ -303,21 +340,94 @@ async function processLazyLogoQueue(){
     else if(rebuildQueued&&!state.busy&&!backgroundUpdating){rebuildQueued=false;window.setTimeout(()=>void rebuildBuffered(),0)}
   }
 }
-function updateUI(){const logos=state.logos;const n=logos.filter(l=>!l.id.startsWith('demo-')).length;$('galleryCount').textContent=String(logos.length);$('branchCount').textContent=`${n} / 120`;const fee=999+n+Math.round(300*(n/120)**2),token=10+n+Math.round(900*(n/120)**2);$('feeValue').textContent=`$${(fee/100).toFixed(2)}`;$('feeDelta').textContent=n?'Следующее добавление': 'Стартовая цена';$('tokenValue').textContent=`$${(token/100).toFixed(2)}`;$('branchFill').style.width=`${Math.min(100,n/120*100)}%`;const gallery=$('logoGallery');gallery.replaceChildren();for(const [index,l] of logos.entries()){const row=document.createElement('button');row.className='logo-row';row.type='button';const subline=l.tree?.placeholder?'ожидает загрузки · выберите участок':l.stress?'мозаика · '+fmt(l.stats?.tiles||0)+' плиток':(l.id.startsWith('demo-')?'пример · лист ':'на дереве · ')+fmt(l.id.startsWith('demo-')?logos.length-index:(l.stats?.tiles||0))+(l.id.startsWith('demo-')?'':' плиток');row.innerHTML='<img class="logo-thumb" alt="" src="'+(l.galleryPreview||(l.galleryPreview=canvasPreviewData(l.canvas,72)))+'"><span><strong>'+escapeHtml(l.name)+'</strong><small>'+subline+'</small></span><span class="view-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.3"></circle><path d="m15.5 15.5 4.2 4.2M10.8 7.8v6M7.8 10.8h6"></path></svg></span>';row.setAttribute('aria-label','Найти '+l.name+' на дереве');row.onclick=()=>state.scene?.focusLogo(l.id);gallery.append(row)}$('searchInput').dispatchEvent(new Event('input'))}
+function renderPromoCards(anchors:Array<{id:string;x:number;y:number;side:number;zoom:number}>){
+  const overlay=$('promoOverlay'),wanted=new Set(anchors.map(anchor=>anchor.id));
+  for(const child of Array.from(overlay.children))if(!wanted.has((child as HTMLElement).dataset.logoId||''))child.remove();
+  for(const anchor of anchors){
+    const record=state.logos.find(logo=>logo.id===anchor.id);if(!record)continue;
+    const product=record.tree?.productsByCell.values().next().value as TreeProduct|undefined||record.candidates?.find(candidate=>candidate.product)?.product;
+    if(!product?.imageUrl)continue;
+    const key=anchor.id+'|'+product.key;
+    let card=overlay.querySelector<HTMLElement>(`[data-logo-id="${CSS.escape(anchor.id)}"]`);
+    if(!card||card.dataset.productKey!==key){
+      card?.remove();card=document.createElement('article');card.className='promo-card';card.dataset.logoId=anchor.id;card.dataset.productKey=key;
+      const image=document.createElement('img');image.src=product.imageUrl;image.alt=product.title;image.loading='lazy';image.decoding='async';
+      const badge=document.createElement('span');badge.className='promo-badge';badge.textContent='−30%';
+      const title=document.createElement('strong');title.textContent=product.title||'Featured product';
+      const price=document.createElement('p');price.className='promo-price';price.textContent=product.price?[product.price,product.currency].filter(Boolean).join(' '):'Featured product';
+      const buy=document.createElement('a');buy.className='promo-buy';buy.textContent='Buy';buy.href='https://www.google.com/search?q='+encodeURIComponent(product.title||record.name);buy.target='_blank';buy.rel='noopener noreferrer';buy.setAttribute('aria-label','Search Google for '+(product.title||record.name));
+      const demo=document.createElement('small');demo.className='promo-demo';demo.textContent='Demo promotion';card.append(image,badge,title,price,buy,demo);overlay.append(card);
+    }
+    const scale=Math.max(.52,Math.min(.95,anchor.zoom));
+    card.style.left=`${anchor.x+anchor.side*210*anchor.zoom}px`;card.style.top=`${anchor.y+18*anchor.zoom}px`;card.style.transform=`translate(-50%,-50%) scale(${scale})`;
+    const host=overlay.getBoundingClientRect();card.hidden=anchor.x < -220 || anchor.y < -230 || anchor.x > host.width+220 || anchor.y > host.height+230;
+  }
+}
+function updateUI(){
+  const logos=state.logos,count=logos.filter(logo=>!logo.id.startsWith('demo-')).length;
+  $('galleryCount').textContent=String(logos.length);$('branchCount').textContent=`${count} / 120`;
+  const fee=999+count+Math.round(300*(count/120)**2),token=10+count+Math.round(900*(count/120)**2);
+  $('feeValue').textContent=`$${(fee/100).toFixed(2)}`;$('feeDelta').textContent=count?'Next addition':'Starting price';$('tokenValue').textContent=`$${(token/100).toFixed(2)}`;$('branchFill').style.width=`${Math.min(100,count/120*100)}%`;
+  const gallery=$('logoGallery');gallery.replaceChildren();
+  for(const [index,logo] of logos.slice(0,galleryLimit).entries()){
+    const row=document.createElement('button');row.className='logo-row';row.type='button';
+    const subline=logo.tree?.placeholder?'Mosaic queued · focus to load':logo.stress?'Mosaic · '+fmt(logo.stats?.tiles||0)+' tiles':(logo.id.startsWith('demo-')?'Example · leaf ':'On tree · ')+fmt(logo.id.startsWith('demo-')?logos.length-index:(logo.stats?.tiles||0))+(logo.id.startsWith('demo-')?'':' tiles');
+    row.innerHTML='<img class="logo-thumb" alt="" src="'+(logo.galleryPreview||(logo.galleryPreview=canvasPreviewData(logo.canvas,72)))+'"><span><strong>'+escapeHtml(logo.name)+'</strong><small>'+subline+'</small></span><span class="view-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.3"></circle><path d="m15.5 15.5 4.2 4.2M10.8 7.8v6M7.8 10.8h6"></path></svg></span>';
+    row.setAttribute('aria-label','Focus '+logo.name+' on the tree');row.onclick=()=>focusLogoById(logo.id);gallery.append(row);
+  }
+  if(logos.length>galleryLimit){const more=document.createElement('button');more.type='button';more.className='search-more';more.textContent=`Show more · ${fmt(Math.min(10,logos.length-galleryLimit))}`;more.onclick=()=>{galleryLimit+=10;updateUI()};gallery.append(more)}
+  renderSearchResults();
+}
 function escapeHtml(s:string){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))}
-function recordStats(rec:LogoRecord){if(!rec.stats)return;$('candidateStat').textContent=fmt(rec.stats.candidate);$('tileStat').textContent=fmt(rec.stats.tiles);$('deltaStat').textContent=rec.stats.delta.toFixed(1)+' ΔE';$('repeatStat').textContent=rec.stats.repeat.toFixed(1)+'%';$('buildStat').textContent=Math.round(rec.stats.ms)+' мс'}
-async function prepareMosaic(rec:LogoRecord){const totalStarted=performance.now();const cap=Number(($('candidateLimit') as HTMLInputElement).value);const tile=Number(($('tileSize') as HTMLInputElement).value);const samples=targetSamples(rec.canvas);setStatus(`Подбираю до ${cap} подходящих фото по цветам…`);$('loadingOverlay').classList.remove('hidden');$('loadingText').textContent='Скачиваются только изображения выбранных кандидатов';try{const ranked=rankPalette(state.palettes,samples,cap);const enriched=await enrichCandidates(ranked,32);rec.candidates=enriched;state.candidates=enriched;state.loaded=enriched.filter(c=>c.bitmap).length;const result=await buildMosaic(rec,enriched,tile,(row,total)=>{if(row%8===1)$('loadingText').textContent='Рисую мозаику '+row+'/'+total+' строк'});rec.tree=result.tree;rec.stats={...result.stats,ms:performance.now()-totalStarted};recordStats(rec);state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));state.loaded=enriched.filter(c=>c.bitmap).length;setStatus(`${state.loaded}/${enriched.length} фото загружено · ${fmt(result.stats.tiles)} плиток · повтор ${result.stats.repeat.toFixed(1)}% · ${Math.round(performance.now()-totalStarted)} мс`);hideProcessing();void enrichCandidates(enriched,enriched.length).then(async()=>{if(!state.logos.some(x=>x.id===rec.id))return;rec.candidates=enriched;const refreshed=await buildMosaic(rec,enriched,Number(($('tileSize') as HTMLInputElement).value));rec.tree=refreshed.tree;rec.stats={...refreshed.stats,ms:rec.stats?.ms||refreshed.stats.ms};state.loaded=enriched.filter(c=>c.bitmap).length;state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));updateUI();recordStats(rec);setStatus(`${state.loaded}/${enriched.length} фото загружено · логотип обновлён`)}).catch(console.error);return result}catch(e){hideProcessing();setStatus('Не удалось построить мозаику',false);throw e}}
+function recordStats(rec:LogoRecord){if(!rec.stats)return;$('candidateStat').textContent=fmt(rec.stats.candidate);$('tileStat').textContent=fmt(rec.stats.tiles);$('deltaStat').textContent=rec.stats.delta.toFixed(1)+' ΔE';$('repeatStat').textContent=rec.stats.repeat.toFixed(1)+'%';$('buildStat').textContent=Math.round(rec.stats.ms)+' ms'}
+async function prepareMosaic(rec:LogoRecord){const totalStarted=performance.now();const cap=Number(($('candidateLimit') as HTMLInputElement).value);const tile=Number(($('tileSize') as HTMLInputElement).value);const samples=targetSamples(rec.canvas);setStatus(`Selecting up to ${cap} matching product photos by color…`);$('loadingOverlay').classList.remove('hidden');$('loadingText').textContent='Only selected candidate images are being downloaded';try{const ranked=rankPalette(state.palettes,samples,cap);const enriched=await enrichCandidates(ranked,32);rec.candidates=enriched;state.candidates=enriched;state.loaded=enriched.filter(c=>c.bitmap).length;const result=await buildMosaic(rec,enriched,tile,(row,total)=>{if(row%8===1)$('loadingText').textContent='Building mosaic '+row+'/'+total+' rows'});rec.tree=result.tree;rec.stats={...result.stats,ms:performance.now()-totalStarted};recordStats(rec);state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));state.loaded=enriched.filter(c=>c.bitmap).length;setStatus(`${state.loaded}/${enriched.length} photos loaded · ${fmt(result.stats.tiles)} tiles · repeats ${result.stats.repeat.toFixed(1)}% · ${Math.round(performance.now()-totalStarted)} ms`);hideProcessing();void enrichCandidates(enriched,enriched.length).then(async()=>{if(!state.logos.some(x=>x.id===rec.id))return;rec.candidates=enriched;const refreshed=await buildMosaic(rec,enriched,Number(($('tileSize') as HTMLInputElement).value));rec.tree=refreshed.tree;rec.stats={...refreshed.stats,ms:rec.stats?.ms||refreshed.stats.ms};state.loaded=enriched.filter(c=>c.bitmap).length;state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));updateUI();recordStats(rec);setStatus(`${state.loaded}/${enriched.length} photos loaded · logo updated`)}).catch(console.error);return result}catch(e){hideProcessing();setStatus('Could not build the mosaic',false);throw e}}
 function getProductAt(logo:TreeLogo,worldX:number,worldY:number):TreeProduct|undefined{const b=state.scene?.getLogoBounds(logo.id);if(!b)return;const u=(worldX-(b.x-b.width/2))/b.width,v=(worldY-(b.y-b.height/2))/b.height;if(u<0||u>1||v<0||v>1)return;const col=Math.min(logo.width-1,Math.floor(u*logo.width)),row=Math.min(logo.height-1,Math.floor(v*logo.height));return logo.productsByCell.get(row*logo.width+col)}
-function showProduct(p:TreeProduct){$('productTitle').textContent=p.title||'Товар';$('productMeta').textContent=[p.merchantId,p.category].filter(Boolean).join(' · ');const img=$<HTMLImageElement>('productImage');img.src=p.imageUrl;img.alt=p.title;$('productPrice').textContent=p.price?`${p.price} ${p.currency||''}`:'';const link=$<HTMLAnchorElement>('productLink');link.href=p.url||p.imageUrl;link.textContent='Добавить в корзину ↗';showModal('productModal')}
-function showBrand(rec:LogoRecord){if(!rec.tree)return;$('brandTitle').textContent=rec.name;$('brandSubtitle').textContent=`${fmt(rec.tree.productsByCell.size)} размещённых плиток · ${rec.stats?.candidate||0} фото-кандидатов`;$<HTMLImageElement>('brandMosaic').src=canvasData(rec.tree.mosaicCanvas);$('brandDescription').textContent=`${rec.stats?.tiles||0} занятых плиток. Среднее отличие цвета ${rec.stats?.delta.toFixed(1)} ΔE; повторы ${rec.stats?.repeat.toFixed(1)}%. Миниатюры 200×200 создаются из фотографий фида и хранятся на сервере.`;const unique=[...new Map([...rec.tree.productsByCell.values()].map(p=>[p.key,p])).values()];const wrap=$('brandProducts');wrap.replaceChildren();for(const p of unique.slice(0,80)){const card=document.createElement('button');card.className='product-tile';card.innerHTML=`<img decoding="async" src="${escapeHtml(p.imageUrl)}" alt=""><b>${escapeHtml(p.title)}</b><small>${escapeHtml(p.merchantId||'')}</small>`;card.onclick=()=>showProduct(p);wrap.append(card)}showModal('brandModal')}
+function showProduct(p:TreeProduct){$('productTitle').textContent=p.title||'Product';$('productMeta').textContent=[p.merchantId,p.category].filter(Boolean).join(' · ');const img=$<HTMLImageElement>('productImage');img.src=p.imageUrl;img.alt=p.title;$('productPrice').textContent=p.price?`${p.price} ${p.currency||''}`:'';const link=$<HTMLAnchorElement>('productLink');link.href=p.url||p.imageUrl;link.textContent='Add to cart ↗';showModal('productModal')}
+function showBrand(rec:LogoRecord){if(!rec.tree)return;$('brandTitle').textContent=rec.name;$('brandSubtitle').textContent=`${fmt(rec.tree.productsByCell.size)} placed tiles · ${rec.stats?.candidate||0} photo candidates`;$<HTMLImageElement>('brandMosaic').src=canvasData(rec.tree.mosaicCanvas);$('brandDescription').textContent=`${rec.stats?.tiles||0} occupied tiles. Average color difference ${rec.stats?.delta.toFixed(1)} ΔE; repeats ${rec.stats?.repeat.toFixed(1)}%. Product images up to 200 × 200 px come from the catalog feed.`;const unique=[...new Map([...rec.tree.productsByCell.values()].map(p=>[p.key,p])).values()];const wrap=$('brandProducts');wrap.replaceChildren();for(const p of unique.slice(0,80)){const card=document.createElement('button');card.className='product-tile';card.innerHTML=`<img decoding="async" src="${escapeHtml(p.imageUrl)}" alt=""><b>${escapeHtml(p.title)}</b><small>${escapeHtml(p.merchantId||'')}</small>`;card.onclick=()=>showProduct(p);wrap.append(card)}showModal('brandModal')}
 function positionTooltip(tip:HTMLElement,pointer:Phaser.Input.Pointer){const host=$('gameHost').getBoundingClientRect();const width=220,height=280;let left=host.left+pointer.x+14,top=host.top+pointer.y+14;if(left+width>innerWidth-8)left=host.left+pointer.x-width-14;if(top+height>innerHeight-8)top=host.top+pointer.y-height-14;tip.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';tip.style.top=Math.max(8,Math.min(innerHeight-height-8,top))+'px'}
-function connectScene(){const tip=$('tooltip');tip.onmouseenter=()=>window.clearTimeout(state.tooltipTimer);tip.onmouseleave=()=>tip.classList.remove('visible');tip.onclick=(event)=>{if((event.target as HTMLElement).closest('a'))return;const current=state.tooltipProduct;if(current)showProduct(current.product)};tip.onmouseleave=()=>{tip.classList.remove('visible');state.tooltipProduct=undefined};const treeScene=new TreeScene({hover:(logo,x,y,zoom,pointer,area)=>{if(area==='ring'){state.tooltipProduct=undefined;const key=logo.id+'|original';if(tip.dataset.previewKey!==key){tip.dataset.previewKey=key;tip.classList.remove('product-preview');tip.classList.add('logo-preview');tip.innerHTML='<img src="'+(logo.originalPreview||(logo.originalPreview=canvasPreviewData(logo.originalCanvas,400,.92)))+'" alt=""><strong>'+escapeHtml(logo.name)+'</strong><small>Нажмите рядом с логотипом, чтобы открыть витрину</small>'}positionTooltip(tip,pointer);tip.classList.add('visible');return}const p=getProductAt(logo,x,y);if(!p){state.tooltipProduct=undefined;tip.classList.remove('visible');return}state.tooltipProduct={logoId:logo.id,product:p};const key=logo.id+'|product|'+p.key;if(tip.dataset.previewKey!==key){tip.dataset.previewKey=key;tip.classList.remove('logo-preview');tip.classList.add('product-preview');let href='#';try{const url=new URL(p.url||p.imageUrl,location.href);if(url.protocol==='http:'||url.protocol==='https:')href=url.href}catch{}const price=p.price?[p.price,p.currency].filter(Boolean).join(' '):'';tip.innerHTML='<img src="'+escapeHtml(p.imageUrl)+'" alt=""><strong>'+escapeHtml(p.title)+'</strong><small>'+escapeHtml(p.merchantId||'')+'</small><p class="tooltip-price">'+escapeHtml(price)+'</p><a class="tooltip-action" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Добавить в корзину ↗</a>'}positionTooltip(tip,pointer);tip.classList.add('visible')},leave:()=>{window.clearTimeout(state.tooltipTimer);state.tooltipTimer=window.setTimeout(()=>tip.classList.remove('visible'),180)},activate:(logo,x,y,zoom,area)=>{if(logo.placeholder){requestOneLogo(logo.id);return}const rec=state.logos.find(l=>l.id===logo.id);if(area==='ring'){if(rec)showBrand(rec);return}const p=getProductAt(logo,x,y)||(state.tooltipProduct?.logoId===logo.id?state.tooltipProduct.product:undefined);if(p)showProduct(p);else if(rec)showBrand(rec)},requestVisible:requestVisibleLogos,requestLogo:requestOneLogo});state.scene=treeScene;state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—')},500)}
+function hoverPreviewsEnabled(pointer?:Phaser.Input.Pointer){return !pointer?.wasTouch&&window.matchMedia('(hover: hover) and (pointer: fine)').matches}
+function connectScene(){
+  const tip=$('tooltip');tip.onmouseenter=()=>window.clearTimeout(state.tooltipTimer);
+  tip.onclick=event=>{if((event.target as HTMLElement).closest('a'))return;const current=state.tooltipProduct;if(current)showProduct(current.product)};
+  tip.onmouseleave=()=>{tip.classList.remove('visible');state.tooltipProduct=undefined};
+  const treeScene=new TreeScene({
+    hover:(logo,x,y,_zoom,pointer,area)=>{
+      if(!hoverPreviewsEnabled(pointer)){window.clearTimeout(state.tooltipTimer);state.tooltipProduct=undefined;tip.classList.remove('visible');return}
+      if(area==='ring'){
+        state.tooltipProduct=undefined;const key=logo.id+'|original';
+        if(tip.dataset.previewKey!==key){tip.dataset.previewKey=key;tip.classList.remove('product-preview');tip.classList.add('logo-preview');tip.innerHTML='<img src="'+(logo.originalPreview||(logo.originalPreview=canvasPreviewData(logo.originalCanvas,400,.92)))+'" alt=""><strong>'+escapeHtml(logo.name)+'</strong><small>Click near the logo to open its product gallery</small>'}
+        positionTooltip(tip,pointer);tip.classList.add('visible');return;
+      }
+      const product=getProductAt(logo,x,y);if(!product){state.tooltipProduct=undefined;tip.classList.remove('visible');return}
+      state.tooltipProduct={logoId:logo.id,product};const key=logo.id+'|product|'+product.key;
+      if(tip.dataset.previewKey!==key){
+        tip.dataset.previewKey=key;tip.classList.remove('logo-preview');tip.classList.add('product-preview');let href='#';
+        try{const url=new URL(product.url||product.imageUrl,location.href);if(url.protocol==='http:'||url.protocol==='https:')href=url.href}catch{}
+        const price=product.price?[product.price,product.currency].filter(Boolean).join(' '):'';
+        tip.innerHTML='<img src="'+escapeHtml(product.imageUrl)+'" alt=""><strong>'+escapeHtml(product.title)+'</strong><small>'+escapeHtml(product.merchantId||'')+'</small><p class="tooltip-price">'+escapeHtml(price)+'</p><a class="tooltip-action" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Open product ↗</a>';
+      }
+      positionTooltip(tip,pointer);tip.classList.add('visible');
+    },
+    leave:()=>{window.clearTimeout(state.tooltipTimer);if(!hoverPreviewsEnabled()){state.tooltipProduct=undefined;tip.classList.remove('visible');return}state.tooltipTimer=window.setTimeout(()=>tip.classList.remove('visible'),180)},
+    activate:(logo,x,y,_zoom,area)=>{
+      if(logo.placeholder){requestOneLogo(logo.id);return}
+      const record=state.logos.find(item=>item.id===logo.id);
+      if(area==='ring'){if(record)showBrand(record);return}
+      const product=getProductAt(logo,x,y)||(state.tooltipProduct?.logoId===logo.id?state.tooltipProduct.product:undefined);
+      if(product)showProduct(product);else if(record)showBrand(record);
+    },
+    requestVisible:requestVisibleLogos,requestLogo:requestOneLogo,promoAnchors:renderPromoCards
+  });
+  state.scene=treeScene;
+  state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
+  window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—')},500);
+}
 function drawPreview(canvas:HTMLCanvasElement){const p=$<HTMLCanvasElement>('previewCanvas').getContext('2d')!;p.clearRect(0,0,280,150);const s=Math.min(260/canvas.width,132/canvas.height),w=canvas.width*s,h=canvas.height*s;p.drawImage(canvas,(280-w)/2,(150-h)/2,w,h)}
-async function handleUpload(file:File){if(!file.type.startsWith('image/'))throw Error('Выбери файл изображения');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.naturalWidth>8000||img.naturalHeight>8000)throw Error('Изображение слишком большое');const original=document.createElement('canvas');original.width=img.naturalWidth;original.height=img.naturalHeight;original.getContext('2d')!.drawImage(img,0,0);const canvas=trimLogoCanvas(original);(window as any).pendingLogoCanvas=canvas;drawPreview(canvas);$('fileName').textContent=`${file.name} · ${img.naturalWidth}×${img.naturalHeight}${canvas===original?'':` → ${canvas.width}×${canvas.height}`}`;$('uploadBox').classList.add('has-image');$('addButton').removeAttribute('disabled')}finally{URL.revokeObjectURL(url)}}
-function bindUI(){const tuneLabels=()=>{const cap=Number(($('candidateLimit') as HTMLInputElement).value),cell=Number(($('tileSize') as HTMLInputElement).value),gap=Number(($('tileGap') as HTMLInputElement).value),accent=Number(($('mosaicAccent') as HTMLInputElement).value),filter=($('mosaicFilter') as HTMLSelectElement).value;$('candidateValue').textContent=`${fmt(cap)} фото`;const estimated=Math.floor(1200/cell)*Math.floor(720/cell);$('tileValue').textContent=`${cell} px · ≈${fmt(estimated)} плиток`;$('tileGapValue').textContent=`${gap} px`;$('mosaicAccentValue').textContent=`${accent}%`;$('mosaicFilterValue').textContent=filter==='nearest'?'Чёткие пиксели':'Мягко'};tuneLabels();const retune=(needsCandidates=false)=>{rebuildNeedsNewCandidates=rebuildNeedsNewCandidates||needsCandidates;window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)};$('candidateLimit').addEventListener('input',()=>{tuneLabels();retune(true)});$('tileSize').addEventListener('input',()=>{tuneLabels();retune()});$('tileGap').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicAccent').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicFilter').addEventListener('change',()=>{tuneLabels();state.scene?.setMosaicFilter(($('mosaicFilter') as HTMLSelectElement).value as 'linear'|'nearest')});const file=$('logoFile') as HTMLInputElement;$('uploadBox').onclick=()=>file.click();file.onchange=()=>file.files?.[0]&&handleUpload(file.files[0]).catch(e=>toast(e.message));const box=$('uploadBox');box.ondragover=e=>{e.preventDefault();box.classList.add('dragging')};box.ondragleave=()=>box.classList.remove('dragging');box.ondrop=e=>{e.preventDefault();box.classList.remove('dragging');const f=e.dataTransfer?.files[0];if(f)handleUpload(f).catch(err=>toast(err.message))};$('addButton').onclick=async e=>{e.preventDefault();if(state.busy)return;const canvas=(window as any).pendingLogoCanvas as HTMLCanvasElement|undefined;const name=($('logoName') as HTMLInputElement).value.trim()||'Новый логотип';if(!canvas){toast('Сначала выберите изображение');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('Достигнут демо-лимит 120 логотипов');return}state.busy=true;($('addButton') as HTMLButtonElement).disabled=true;let recId='';try{recId=`logo-${crypto.randomUUID()}`;const rec:LogoRecord={id:recId,name,canvas};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();state.scene?.focusLogo(rec.id,false);await prepareMosaic(rec);updateUI();state.scene?.focusLogo(rec.id);toast('Логотип добавлен на дерево')}catch(err){state.logos=state.logos.filter(l=>l.id!==recId);state.scene?.setLogos(sceneLogos());updateUI();toast('Ошибка сборки фотомозаики')}finally{state.busy=false;($('addButton') as HTMLButtonElement).disabled=false;if(lazyLogoQueue.length)void processLazyLogoQueue()}};$('resetView').onclick=()=>state.scene?.resetView();$('searchInput').addEventListener('input',()=>{const q=($('searchInput') as HTMLInputElement).value.trim().toLowerCase(),wrap=$('searchResults');wrap.replaceChildren();if(!q){wrap.classList.remove('open');return}const found=state.logos.filter(l=>l.name.toLowerCase().includes(q)).slice(0,8);for(const l of found){const b=document.createElement('button');b.textContent=l.name;b.onclick=()=>{state.scene?.focusLogo(l.id);wrap.classList.remove('open')};wrap.append(b)}wrap.classList.toggle('open',found.length>0)});$('searchInput').onkeydown=e=>{if((e as KeyboardEvent).key==='Enter'){const first=$('searchResults').querySelector('button');if(first){e.preventDefault();(first as HTMLButtonElement).click()}}}}
+async function handleUpload(file:File){if(!file.type.startsWith('image/'))throw Error('Choose an image file');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.naturalWidth>8000||img.naturalHeight>8000)throw Error('Image is too large');const original=document.createElement('canvas');original.width=img.naturalWidth;original.height=img.naturalHeight;original.getContext('2d')!.drawImage(img,0,0);const canvas=trimLogoCanvas(original);(window as any).pendingLogoCanvas=canvas;drawPreview(canvas);$('fileName').textContent=`${file.name} · ${img.naturalWidth}×${img.naturalHeight}${canvas===original?'':` → ${canvas.width}×${canvas.height}`}`;$('uploadBox').classList.add('has-image');$('addButton').removeAttribute('disabled')}finally{URL.revokeObjectURL(url)}}
+function bindUI(){const tuneLabels=()=>{const cap=Number(($('candidateLimit') as HTMLInputElement).value),cell=Number(($('tileSize') as HTMLInputElement).value),gap=Number(($('tileGap') as HTMLInputElement).value),accent=Number(($('mosaicAccent') as HTMLInputElement).value),filter=($('mosaicFilter') as HTMLSelectElement).value;$('candidateValue').textContent=`${fmt(cap)} photos`;const estimated=Math.floor(1200/cell)*Math.floor(720/cell);$('tileValue').textContent=`${cell} px · ≈${fmt(estimated)} tiles`;$('tileGapValue').textContent=`${gap} px`;$('mosaicAccentValue').textContent=`${accent}%`;$('mosaicFilterValue').textContent=filter==='nearest'?'Crisp pixels':'Smooth'};tuneLabels();const retune=(needsCandidates=false)=>{rebuildNeedsNewCandidates=rebuildNeedsNewCandidates||needsCandidates;window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)};$('candidateLimit').addEventListener('input',()=>{tuneLabels();retune(true)});$('tileSize').addEventListener('input',()=>{tuneLabels();retune()});$('tileGap').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicAccent').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicFilter').addEventListener('change',()=>{tuneLabels();state.scene?.setMosaicFilter(($('mosaicFilter') as HTMLSelectElement).value as 'linear'|'nearest')});const file=$('logoFile') as HTMLInputElement;$('uploadBox').onclick=()=>file.click();file.onchange=()=>file.files?.[0]&&handleUpload(file.files[0]).catch(e=>toast(e.message));const box=$('uploadBox');box.ondragover=e=>{e.preventDefault();box.classList.add('dragging')};box.ondragleave=()=>box.classList.remove('dragging');box.ondrop=e=>{e.preventDefault();box.classList.remove('dragging');const f=e.dataTransfer?.files[0];if(f)handleUpload(f).catch(err=>toast(err.message))};$('addButton').onclick=async e=>{e.preventDefault();if(state.busy)return;const canvas=(window as any).pendingLogoCanvas as HTMLCanvasElement|undefined;const name=($('logoName') as HTMLInputElement).value.trim()||'New logo';if(!canvas){toast('Choose a logo image first');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('The 120-logo demo limit has been reached');return}state.busy=true;($('addButton') as HTMLButtonElement).disabled=true;let recId='';try{recId=`logo-${crypto.randomUUID()}`;const rec:LogoRecord={id:recId,name,canvas};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();focusLogoById(rec.id);await prepareMosaic(rec);updateUI();focusLogoById(rec.id);toast('Logo added to the tree')}catch(err){state.logos=state.logos.filter(l=>l.id!==recId);state.scene?.setLogos(sceneLogos());updateUI();toast('Could not build the photo mosaic')}finally{state.busy=false;($('addButton') as HTMLButtonElement).disabled=false;if(lazyLogoQueue.length)void processLazyLogoQueue()}};$('resetView').onclick=()=>{history.replaceState(null,'',location.pathname+(new URL(location.href).searchParams.has('stress')?'?stress=1':''));state.scene?.resetView()};const search=$<HTMLInputElement>('searchInput');search.addEventListener('input',()=>{searchResultLimit=10;renderSearchResults()});search.addEventListener('focus',()=>{searchResultLimit=10;renderSearchResults()});search.addEventListener('keydown',e=>{if((e as KeyboardEvent).key==='Enter'){const first=$('searchResults').querySelector('.search-result');if(first){e.preventDefault();(first as HTMLButtonElement).click()}}if((e as KeyboardEvent).key==='Escape'){$('searchResults').classList.remove('open');search.setAttribute('aria-expanded','false')}});document.addEventListener('pointerdown',event=>{if(!(event.target as HTMLElement).closest('.search-wrap')){$('searchResults').classList.remove('open');search.setAttribute('aria-expanded','false')}})}
 function bindRotationUI(){
   const select=$<HTMLSelectElement>('tileRotation'),output=$('tileRotationValue');
-  const updateLabel=()=>{output.textContent=select.value==='random'?'Случайный угол · не вверх ногами':'Ровно'};
+  const updateLabel=()=>{output.textContent=select.value==='random'?'Random angle · never upside down':'Upright'};
   select.addEventListener('change',()=>{updateLabel();window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)});
   updateLabel();
 }
@@ -329,11 +439,11 @@ async function rebuildBuffered(){
   if(!bufferedRecords.length)return;
   const loadedRecords=bufferedRecords.filter(logo=>logo.tree&&!logo.tree.placeholder);
   state.busy=true;
-  showProcessing('Обновляю участок дерева…','Текущий экран и ближайший буфер · дальние участки обновятся при просмотре',true);
+  showProcessing('Updating this tree section…','Current view and nearby buffer · distant sections update as you explore',true);
   try{
     const cap=Number(($('candidateLimit') as HTMLInputElement).value),cell=Number(($('tileSize') as HTMLInputElement).value);
     if(rebuildNeedsNewCandidates||!state.candidates.length){
-      setStatus('Подбираю до '+cap+' фото для видимого участка…');
+      setStatus('Selecting up to '+cap+' photos for the visible section…');
       const picks=rankPalette(state.palettes,bufferedRecords.flatMap(logo=>targetSamples(logo.canvas,300)),cap);
       state.candidates=await enrichCandidates(picks,cap);rebuildNeedsNewCandidates=false;
       for(const logo of state.logos)if(logo.tree?.placeholder||bufferedIds.has(logo.id))logo.candidates=undefined;
@@ -346,7 +456,7 @@ async function rebuildBuffered(){
     for(const [index,rec] of loadedRecords.entries()){
       const candidatePool=(rec.candidates||state.candidates).slice(0,cap);
       const built=await buildMosaic(rec,candidatePool,cell,(row,total)=>{
-        if(row%8===1)showProcessing('Обновляю участок дерева…',`${index+1}/${loadedRecords.length} · ${rec.name} · ${row}/${total} строк`,true);
+        if(row%8===1)showProcessing('Updating this tree section…',`${index+1}/${loadedRecords.length} · ${rec.name} · ${row}/${total} rows`,true);
       });
       rec.tree=built.tree;rec.stats=built.stats;rec.candidates=candidatePool;
       state.scene?.setLogos(sceneLogos());
@@ -357,8 +467,8 @@ async function rebuildBuffered(){
     updateUI();
     if(loadedRecords.length)recordStats(loadedRecords[0]);
     state.loaded=state.candidates.filter(c=>c.bitmap).length;
-    setStatus(`${loadedRecords.length} мозаик обновлено рядом с камерой · остальные обновятся при просмотре`);
-  }catch(e){setStatus('Ошибка обновления участка дерева',false);console.error(e)}
+    setStatus(`${loadedRecords.length} mosaics updated near the camera · the rest update as you explore`);
+  }catch(e){setStatus('Could not update this tree section',false);console.error(e)}
   finally{
     state.busy=false;hideProcessing();
     if(rebuildQueued&&!backgroundUpdating){rebuildQueued=false;window.setTimeout(()=>void rebuildBuffered(),0)}
@@ -369,43 +479,49 @@ async function start(){
   bindUI();bindRotationUI();connectScene();
   void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
   try{
-    await loadCatalog();state.busy=true;state.logos=await demoLogos();
-    showProcessing('Готовлю демо-логотипы…','Строю дерево и раскладываю фото-плитки');
+    // Draw the real crown and all six demo leaves before waiting on catalog work.
+    state.logos=await demoLogos();
+    for(const record of state.logos)record.tree=makePlaceholderTree(record);
+    state.scene?.setLogos(sceneLogos(),false);updateUI();state.scene?.resetView();focusLogoFromUrl();
+    showProcessing('Connecting to the catalog…','The tree is ready. Product mosaics will appear as photos load.',true);
+    await loadCatalog();state.busy=true;
+    showProcessing('Preparing product mosaics…','Matching catalog photos to the visible demo logos',true);
     const cap=Number(($('candidateLimit') as HTMLInputElement).value);
-    const shared=rankPalette(state.palettes,state.logos.flatMap(l=>targetSamples(l.canvas,400)),cap);
+    const shared=rankPalette(state.palettes,state.logos.flatMap(logo=>targetSamples(logo.canvas,400)),cap);
     const enriched=await enrichCandidates(shared,Math.min(32,cap));state.candidates=enriched;
-    for(const rec of state.logos){
-      rec.candidates=enriched;
-      const built=await buildMosaic(rec,enriched,Number(($('tileSize') as HTMLInputElement).value));
-      rec.tree=built.tree;rec.stats=built.stats;
+    for(const record of state.logos)record.candidates=enriched;
+    for(const record of state.logos){
+      const built=await buildMosaic(record,enriched,Number(($('tileSize') as HTMLInputElement).value));
+      record.tree=built.tree;record.stats=built.stats;
     }
-    state.scene?.setLogos(state.logos.map(l=>l.tree).filter((tree):tree is TreeLogo=>!!tree),false);
-    updateUI();recordStats(state.logos[0]);state.loaded=enriched.filter(c=>c.bitmap).length;
-    state.scene?.resetView();
-    setStatus(`${state.loaded}/${enriched.length} миниатюр загружено · 6 демо-логотипов · фото загружаются в фоне`);hideProcessing();
+    state.scene?.setLogos(sceneLogos(),false);updateUI();recordStats(state.logos[0]);state.loaded=enriched.filter(candidate=>candidate.bitmap).length;
+    state.scene?.resetView();focusLogoFromUrl();
+    setStatus(`${state.loaded}/${enriched.length} thumbnails loaded · 6 demo logos · product photos continue loading in the background`);hideProcessing();
     if(new URLSearchParams(location.search).get('stress')==='1'){
       state.busy=false;($('stressTestButton') as HTMLButtonElement).disabled=false;
       void addStressTestSet();return;
     }
     backgroundUpdating=true;
+    showProcessing('Loading more product photos…','The tree remains available while image detail improves',true);
     void (async()=>{
       try{
-        await enrichCandidates(enriched,enriched.length);state.loaded=enriched.filter(c=>c.bitmap).length;
-        for(const rec of state.logos){
-          const pool=rec.candidates||enriched;
-          const built=await buildMosaic(rec,pool,Number(($('tileSize') as HTMLInputElement).value));
-          rec.tree=built.tree;rec.stats=built.stats;
-          state.scene?.setLogos(state.logos.map(l=>l.tree).filter((tree):tree is TreeLogo=>!!tree));
+        await enrichCandidates(enriched,enriched.length);state.loaded=enriched.filter(candidate=>candidate.bitmap).length;
+        for(const record of state.logos){
+          const pool=record.candidates||enriched;
+          const built=await buildMosaic(record,pool,Number(($('tileSize') as HTMLInputElement).value));
+          record.tree=built.tree;record.stats=built.stats;
+          state.scene?.setLogos(sceneLogos());
         }
-        updateUI();recordStats(state.logos[0]);
-        setStatus(`${state.loaded}/${enriched.length} миниатюр загружено · мозаики обновлены`);
-      }catch(error){console.error(error);setStatus('Не удалось догрузить часть фото',false)}
+        updateUI();recordStats(state.logos[0]);setStatus(`${state.loaded}/${enriched.length} thumbnails loaded · mosaics updated`);
+      }catch(error){console.error(error);setStatus('Some product photos could not be loaded',false)}
       finally{
-        state.busy=false;backgroundUpdating=false;($('stressTestButton') as HTMLButtonElement).disabled=false;
+        state.busy=false;backgroundUpdating=false;($('stressTestButton') as HTMLButtonElement).disabled=false;hideProcessing();
         if(rebuildQueued&&!state.busy){rebuildQueued=false;window.setTimeout(()=>void rebuildBuffered(),0)}
       }
     })();
-  }catch(e){state.busy=false;hideProcessing();$('connectionDot').style.background='#d88b62';$('connectionText').textContent='Нет связи с каталогом';setStatus('Проверьте Logotree API',false);console.error(e)}
+  }catch(error){
+    state.busy=false;hideProcessing();$('connectionDot').style.background='#d88b62';$('connectionText').textContent='Catalog unavailable';setStatus('Check the Logotree API',false);console.error(error);
+  }
 }
 ($('addSamsungButton') as HTMLButtonElement).addEventListener('click',()=>void addSamsungDebug());
 ($('stressTestButton') as HTMLButtonElement).addEventListener('click',()=>void addStressTestSet());

@@ -48,6 +48,7 @@ export interface TreeCallbacks {
   activate: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, area: 'ring' | 'tile') => void;
   requestVisible: (logoIds: string[]) => void;
   requestLogo: (logoId: string) => void;
+  promoAnchors: (anchors: Array<{id:string;x:number;y:number;side:number;zoom:number}>) => void;
 }
 
 function drawDashedCornerMarks(graphics: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number): void {
@@ -94,6 +95,7 @@ export class TreeScene extends Phaser.Scene {
   private positions = new Map<string, { x: number; y: number; width: number; height: number; focusX?: number; focusY?: number; focusWidth?: number; focusHeight?: number }>();
   private positionsByY: Array<{id:string;y:number;top:number;bottom:number}> = [];
   private logoById = new Map<string, TreeLogo>();
+  private logoIndexById = new Map<string, number>();
   private panning: { x: number; y: number; scrollX: number; scrollY: number } | null = null;
   private activeTouches = new Map<number, Phaser.Input.Pointer>();
   private pinchDistance = 0;
@@ -104,13 +106,19 @@ export class TreeScene extends Phaser.Scene {
   private focusedLogoId: string | null = null;
   private focusGeneration = 0;
   private lastVisibleLogoSignature = '';
+  private layoutSignature = '';
+  private layoutRevision = 0;
+  private treeRasterCache = new Map<string, { textureKey: string; usedAt: number }>();
+  private treeRasterClock = 0;
+  private renderWindowTop = 0;
+  private renderWindowBottom = 0;
+  private renderedDetailBand = -1;
   private lastTreeRootY: number | null = null;
   private lastTreeRootX: number | null = null;
   private cullingElapsed = 0;
   private demandSignature = '';
   private logoTextureCanvases = new Map<string, HTMLCanvasElement>();
   private mosaicFilterMode = Phaser.Textures.FilterMode.NEAREST;
-  private treeLayerTextureKey = 'tree-raster-layer';
   private detailTextureCache = new Map<string, { textureKey: string; bytes: number; usedAt: number }>();
   private detailLogoTokens = new WeakMap<TreeLogo, number>();
   private nextDetailLogoToken = 1;
@@ -118,6 +126,7 @@ export class TreeScene extends Phaser.Scene {
   private detailCacheBytes = 0;
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
+  private promoElapsed = 0;
 
   constructor(callbacks: TreeCallbacks) {
     super('LogotreeScene');
@@ -220,11 +229,30 @@ export class TreeScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.logos.length) return;
     this.cullingElapsed += delta;
-    if (this.cullingElapsed < 180) return;
-    this.cullingElapsed = 0;
-    const signature = `${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;
-    if (signature !== this.lastVisibleLogoSignature) this.drawTree(false);
-    this.emitVisibleDemand();
+    const camera=this.cameras.main,top=camera.getWorldPoint(0,0).y,bottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
+    const span=Math.max(1,bottom-top);
+    if(this.cullingElapsed>=120){
+      this.cullingElapsed=0;
+      const margin=span*.85;
+      const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight);
+      if(outside||this.detailBand()!==this.renderedDetailBand)this.drawTree(false);
+      this.emitVisibleDemand();
+    }
+    this.promoElapsed+=delta;
+    if(this.promoElapsed>=50){this.promoElapsed=0;this.emitPromoAnchors()}
+  }
+
+  private emitPromoAnchors():void{
+    const camera=this.cameras.main,zoom=camera.zoom;
+    const anchors=this.positionsByY.slice(0,5).map(item=>{
+      const position=this.positions.get(item.id),index=this.logoIndexById.get(item.id);
+      if(!position||index===undefined)return null;
+      const tier=Math.floor(index/LOGOS_PER_TIER),slot=index%LOGOS_PER_TIER;
+      const tierSide=Math.sin((tier+1)*2.399963229728653)>0?1:-1;
+      const side=slot===1?-tierSide:tierSide;
+      return{id:item.id,x:(position.x-camera.scrollX)*zoom,y:(position.y-camera.scrollY)*zoom,side,zoom};
+    }).filter((item):item is {id:string;x:number;y:number;side:number;zoom:number}=>!!item);
+    this.callbacks.promoAnchors(anchors);
   }
 
   private visibleLogoSignature(): string {
@@ -253,12 +281,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private visibleDetailSignature(): string {
-    const band=this.detailBand();
-    if(!band)return 'detail-0';
-    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
-    const spanX=Math.max(1,bottomRight.x-topLeft.x),spanY=Math.max(1,bottomRight.y-topLeft.y);
-    const centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
-    return `${band}:${Math.floor(centerX/(spanX*.5))}:${Math.floor(centerY/(spanY*.5))}:${Math.round(Math.log2(camera.zoom)*2)}`;
+    return `detail-${this.detailBand()}`;
   }
 
   private detailLogoToken(logo: TreeLogo): number {
@@ -398,16 +421,17 @@ export class TreeScene extends Phaser.Scene {
     const topLeft = camera.getWorldPoint(0, 0);
     const bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
     const centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
-    const candidates=this.positionsInYRange(topLeft.y-(bottomRight.y-topLeft.y)*.7,bottomRight.y+(bottomRight.y-topLeft.y)*.7).map(item => {
+    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y;
+    const candidates=this.positionsInYRange(topLeft.y-spanY*.9,bottomRight.y+spanY*.9).map(item => {
       const p = this.positions.get(item.id),logo=this.logoById.get(item.id);
       if (!p||!logo) return null;
       const x = p.x, y = p.y;
-      const padX = p.width * .5 + 24, padY = p.height * .5 + 24;
-      if(x+padX<topLeft.x||x-padX>bottomRight.x||y+padY<topLeft.y||y-padY>bottomRight.y)return null;
+      const logoPadX = p.width * .5 + 24, logoPadY = p.height * .5 + 24;
+      if(x+logoPadX<topLeft.x-spanX*.45||x-logoPadX>bottomRight.x+spanX*.45||y+logoPadY<topLeft.y-spanY*.9||y-logoPadY>bottomRight.y+spanY*.9)return null;
       return {id:logo.id,distance:(x-centerX)**2+(y-centerY)**2};
     }).filter((item):item is {id:string;distance:number}=>!!item)
       .sort((a,b)=>a.distance-b.distance);
-    return candidates.map(item=>item.id);
+    return candidates.slice(0,MAX_BUFFERED_LOGOS).map(item=>item.id);
   }
 
   private positionsInYRange(top:number,bottom:number):Array<{id:string;y:number;top:number;bottom:number}>{
@@ -432,6 +456,13 @@ export class TreeScene extends Phaser.Scene {
   setLogos(logos: TreeLogo[], preserveView = true): void {
     this.logos = logos;
     this.logoById=new Map(logos.map(logo=>[logo.id,logo]));
+    this.logoIndexById=new Map(logos.map((logo,index)=>[logo.id,index]));
+    const nextLayout=this.logos.map(logo=>`${logo.id}:${(logo.width?logo.height/logo.width:0).toFixed(4)}`).join('|');
+    if(nextLayout!==this.layoutSignature){
+      this.layoutSignature=nextLayout;this.layoutRevision++;
+      for(const entry of this.treeRasterCache.values())if(this.textures.exists(entry.textureKey))this.textures.remove(entry.textureKey);
+      this.treeRasterCache.clear();
+    }
     if(this.focusedLogoId&&!logos.some(logo=>logo.id===this.focusedLogoId))this.focusedLogoId=null;
     if (this.sys.isActive()) { this.drawTree(!preserveView); this.emitVisibleDemand(true); }
   }
@@ -442,6 +473,8 @@ export class TreeScene extends Phaser.Scene {
       if(!this.textures.exists(key))this.textures.addCanvas(key,canvas);
       return{key,width:canvas.width,height:canvas.height,facesRight:BIRD_FACES_RIGHT[index% BIRD_FACES_RIGHT.length]};
     });
+    for(const entry of this.treeRasterCache.values())if(this.textures.exists(entry.textureKey))this.textures.remove(entry.textureKey);
+    this.treeRasterCache.clear();
     if(this.sys.isActive())this.drawTree(false);
   }
 
@@ -455,20 +488,16 @@ export class TreeScene extends Phaser.Scene {
   focusLogo(id: string, requestMosaic = true): void {
     this.focusedLogoId=id;
     const generation = ++this.focusGeneration;
-    let attempts = 0;
+    this.drawTree(false);
     const applyFocus = () => {
       if (!this.sys.isActive() || generation !== this.focusGeneration || this.focusedLogoId !== id) return;
-      let pos = this.positions.get(id);
-      if (!pos && attempts++ < 2) {
-        this.drawTree(false);
-        pos = this.positions.get(id);
-      }
+      const pos = this.positions.get(id);
       if (!pos) return;
       const camera = this.cameras.main;
       camera.setZoom(Phaser.Math.Clamp(0.78, this.fitZoom, 40));
-      // Center the actual logo so search and gallery selection land on the
-      // mosaic itself instead of the midpoint between the leaf and trunk.
-      camera.centerOn(pos.x, pos.y);
+      // Aim at the logo, then nudge it above center so its leaf and branch are
+      // both visible in the focused view.
+      camera.centerOn(pos.x, pos.y - Math.min(pos.height*.15,48));
       this.drawTree(false);
       if (requestMosaic && this.logoById.get(id)?.placeholder) this.callbacks.requestLogo(id);
       this.emitVisibleDemand(true);
@@ -529,7 +558,6 @@ export class TreeScene extends Phaser.Scene {
     const previousCenter = camera.getWorldPoint(this.scale.width / 2, this.scale.height / 2);
     this.children.removeAll(true);
     this.activeDetailTextureKeys.clear();
-    if(this.textures.exists(this.treeLayerTextureKey))this.textures.remove(this.treeLayerTextureKey);
     // Three leaves share each branching tier. New tiers extend the crown upward
     // without turning every logo into another rung on a tall straight pole.
     const tierCount = Math.max(1, Math.ceil(this.logos.length / LOGOS_PER_TIER));
@@ -567,6 +595,7 @@ export class TreeScene extends Phaser.Scene {
       color: number,
       offset = 0
     ) => {
+      if(!bakeTree)return;
       const left: Phaser.Math.Vector2[] = [], right: Phaser.Math.Vector2[] = [];
       for (let i=0;i<points.length;i++) {
         const before=points[Math.max(0,i-1)], after=points[Math.min(points.length-1,i+1)];
@@ -592,15 +621,8 @@ export class TreeScene extends Phaser.Scene {
       const scaled=Phaser.Math.Clamp(depth/TIER_PITCH,0,Math.max(0,trunkSegments.length-.000001)),index=Math.floor(scaled),local=scaled-index;
       const segment=trunkSegments[index];return cubicPoint(segment.start,segment.c1,segment.c2,segment.end,local);
     };
-    const trunkPoints: Array<Point & {t:number}> = [];
-    trunkSegments.forEach((segment,index)=>{
-      for(let step=0;step<=24;step++){
-        if(index&&step===0)continue;
-        const local=step/24;
-        trunkPoints.push({...cubicPoint(segment.start,segment.c1,segment.c2,segment.end,local),t:(index+local)/tierCount});
-      }
-    });
     this.positions.clear();
+    this.positionsByY.length = 0;
     this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
     camera.setBounds(0,0,this.worldWidth,this.worldHeight);
     if(resetCamera){
@@ -619,13 +641,33 @@ export class TreeScene extends Phaser.Scene {
     this.lastTreeRootX=trunkRoot.x;
 
     const viewTop=camera.getWorldPoint(0,0).y,viewBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
-    const renderPadding=Math.min((viewBottom-viewTop)*.85,1400);
-    const renderHeight=Math.min(4096,viewBottom-viewTop+renderPadding*2);
-    const renderTop=Math.max(0,Math.min(this.worldHeight-renderHeight,(viewTop+viewBottom-renderHeight)/2));
+    const viewportSpan=Math.max(1,viewBottom-viewTop);
+    const renderHeight=Math.min(this.worldHeight,Math.max(2400,Math.ceil(viewportSpan*3/600)*600));
+    const renderStep=renderHeight*.5;
+    const renderTop=Math.max(0,Math.min(this.worldHeight-renderHeight,Math.floor(Math.max(0,(viewTop+viewBottom-renderHeight)/2)/renderStep)*renderStep));
     const renderBottom=Math.min(this.worldHeight,renderTop+renderHeight);
+    this.renderWindowTop=renderTop;
+    this.renderWindowBottom=renderBottom;
+    this.renderedDetailBand=this.detailBand();
+    const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
+    const rasterKey=`${this.layoutRevision}:${rasterWidth}:${Math.round(renderTop)}:${rasterHeight}`;
+    const cachedRaster=this.treeRasterCache.get(rasterKey);
+    const bakeTree=!cachedRaster;
+    const textureKey=cachedRaster?.textureKey||`tree-raster-${this.layoutRevision}-${Math.round(renderTop)}-${rasterHeight}-${this.treeRasterClock+1}`;
+    if(cachedRaster)cachedRaster.usedAt=++this.treeRasterClock;
     rasterOriginX=0;rasterOriginY=renderTop;
     const inRenderWindow=(y:number,pad=0)=>y+pad>=renderTop&&y-pad<=renderBottom;
-    const visibleTrunkPoints=trunkPoints.filter(point=>inRenderWindow(point.y,150));
+    const firstTrunkSegment=Math.max(0,Math.floor((trunkRoot.y-renderBottom-150)/TIER_PITCH)-1);
+    const lastTrunkSegment=Math.min(trunkSegments.length-1,Math.ceil((trunkRoot.y-renderTop+150)/TIER_PITCH));
+    const visibleTrunkPoints:Array<Point & {t:number}>=[];
+    if(bakeTree)for(let index=firstTrunkSegment;index<=lastTrunkSegment;index++){
+      const segment=trunkSegments[index];
+      for(let step=0;step<=24;step++){
+        if(index>firstTrunkSegment&&step===0)continue;
+        const local=step/24;
+        visibleTrunkPoints.push({...cubicPoint(segment.start,segment.c1,segment.c2,segment.end,local),t:(index+local)/tierCount});
+      }
+    }
 
     type LogoLayout={logo:TreeLogo;index:number;side:number;attach:Point;width:number;height:number;x:number;y:number};
     const logoLayouts:LogoLayout[]=this.logos.map((logo,index)=>{
@@ -654,12 +696,14 @@ export class TreeScene extends Phaser.Scene {
       p0: Point,p1: Point,p2: Point,p3: Point,
       base: number,tip: number
     ) => {
+      if(!bakeTree)return;
       const points=sampleCurve(p0,p1,p2,p3,48);
       drawRibbon(target,points,t=>tip+(base-tip)*Math.pow(1-t,1.2),0x70432f);
       drawRibbon(target,points,t=>Math.max(.3,(tip+(base-tip)*Math.pow(1-t,1.2))*.64),0xa26742);
       drawRibbon(target,points,t=>Math.max(.2,(tip+(base-tip)*Math.pow(1-t,1.2))*.13),0xd39a60,-base*.16);
     };
     const drawLeaf=(x:number,y:number,angle:number,size:number)=>{
+      if(!bakeTree)return;
       x-=rasterOriginX;y-=rasterOriginY;
       const origin={x:0,y:0},tip={x:-22,y:-4};
       const upper=sampleCurve(origin,{x:-5,y:-10},{x:-17,y:-14},tip,8);
@@ -680,6 +724,7 @@ export class TreeScene extends Phaser.Scene {
           .setFlipX(sprite.facesRight!==(direction>0)).setDepth(2.2);
         return;
       }
+      if(!bakeTree)return;
       const plumage=[0xf2b705,0xe889b1,0x52a9c2,0x4b4a54,0x70a84a,0x80658d,0xf08a22,0x8d735f][index%8];
       const wing=[0xe48b16,0xd86691,0x3789aa,0x303039,0x438a3b,0x684f7b,0xd85b19,0x685444][index%8];
       const beak=[0xed7b18,0xc84f3c,0xe14a32,0xe0a72d,0xe95e25,0xe58b23,0xd94429,0xd48b32][index%8];
@@ -712,7 +757,7 @@ export class TreeScene extends Phaser.Scene {
       [0,2,.07,.025,.11,.065,.18,.07,9,.55],
       [0,4,-.065,.02,-.15,.035,-.21,.06,7,.45]
     ];
-    if(inRenderWindow(rootY,260))for(const [sx,sy,c1x,c1y,c2x,c2y,ex,ey,base,tip] of roots){
+    if(bakeTree&&inRenderWindow(rootY,260))for(const [sx,sy,c1x,c1y,c2x,c2y,ex,ey,base,tip] of roots){
       drawOrganicCurve(tree,
         {x:centerX+sx,y:rootY+sy},
         {x:centerX+treeWidth*c1x,y:rootY+treeWidth*c1y},
@@ -720,7 +765,9 @@ export class TreeScene extends Phaser.Scene {
         {x:centerX+treeWidth*ex,y:rootY+treeWidth*ey},base,tip);
     }
 
-    for(let tier=0;tier<tierCount;tier++){
+    const firstVisibleTier=Math.max(0,Math.floor((trunkRoot.y-renderBottom-260)/TIER_PITCH)-1);
+    const lastVisibleTier=Math.min(tierCount-1,Math.ceil((trunkRoot.y-renderTop+260)/TIER_PITCH)+1);
+    if(bakeTree)for(let tier=firstVisibleTier;tier<=lastVisibleTier;tier++){
       const depth=tier*TIER_PITCH+TIER_PITCH*.5,p=trunkAtDepth(depth);
       if(!inRenderWindow(p.y,260))continue;
       const wave=Math.sin(tier*1.71+.4),side=(tier%5===1||tier%7===4)?-1:Math.sign(Math.sin((tier+1)*2.399963229728653))||1;
@@ -905,12 +952,20 @@ export class TreeScene extends Phaser.Scene {
         this.logoTextureCanvases.delete(id);
       }
     }
-    // Bake the visible tree section once. Product mosaics stay separate images,
-    // so they remain sharp and interactive when the user zooms in.
-    const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
-    tree.generateTexture(this.treeLayerTextureKey,rasterWidth,rasterHeight);
+    // Cache the branch artwork for this prepared window. Product mosaics remain
+    // separate textures so they stay sharp and interactive when the user zooms.
+    if(bakeTree){
+      tree.generateTexture(textureKey,rasterWidth,rasterHeight);
+      this.treeRasterCache.set(rasterKey,{textureKey,usedAt:++this.treeRasterClock});
+      while(this.treeRasterCache.size>3){
+        const [oldestKey,oldest]=[...this.treeRasterCache.entries()].sort((a,b)=>a[1].usedAt-b[1].usedAt)[0];
+        if(oldestKey===rasterKey)break;
+        this.treeRasterCache.delete(oldestKey);
+        if(this.textures.exists(oldest.textureKey))this.textures.remove(oldest.textureKey);
+      }
+    }
     tree.destroy();
-    this.add.image(this.worldWidth/2,(renderTop+renderBottom)/2,this.treeLayerTextureKey)
+    this.add.image(this.worldWidth/2,(renderTop+renderBottom)/2,textureKey)
       .setDisplaySize(rasterWidth,rasterHeight).setDepth(1);
     this.evictDetailTextures();
     this.lastVisibleLogoSignature=`${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;

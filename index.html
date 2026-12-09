@@ -1,77 +1,80 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#f5f7f1" />
-  <title>Логодерево — Phaser 2 · дерево-мозаика</title>
+  <title>Logo Tree — Phaser 2 · product mosaic</title>
 </head>
 <body>
   <header class="topbar">
     <div class="brand-mark">✦</div>
-    <div><strong>Логодерево</strong><small>Тест фотомозаики · Phaser + TypeScript</small></div>
-    <div class="top-status"><i id="connectionDot"></i><span id="connectionText">Подключение к каталогу…</span></div>
+    <div><strong>Logo Tree</strong><small>Product mosaic demo · Phaser + TypeScript</small></div>
+    <div class="top-status"><i id="connectionDot"></i><span id="connectionText">Connecting to catalog…</span></div>
   </header>
   <main class="workspace">
     <aside class="sidebar">
       <section class="panel upload-panel">
-        <div class="section-heading"><h1>Добавить логотип</h1><span class="tag">тест</span></div>
+        <div class="section-heading"><h1>Add a logo</h1><span class="tag">demo</span></div>
         <form id="uploadForm">
-          <label for="logoName">Название компании</label>
-          <input id="logoName" maxlength="70" placeholder="Например, Green Market" autocomplete="off" />
-          <label>Файл логотипа</label>
+          <label for="logoName">Company name</label>
+          <input id="logoName" maxlength="70" placeholder="For example, Green Market" autocomplete="off" />
+          <label>Logo file</label>
           <input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
           <button id="uploadBox" class="upload-box" type="button">
-            <span class="upload-icon">↥</span><strong>Загрузите файл логотипа</strong>
-            <small>Перетащите сюда или нажмите, чтобы выбрать<br>PNG, JPG, WEBP или SVG</small>
+            <span class="upload-icon">↥</span><strong>Upload a logo file</strong>
+            <small>Drag a file here or click to choose<br>PNG, JPG, WEBP, or SVG</small>
             <canvas id="previewCanvas" width="280" height="150"></canvas>
             <span id="fileName" class="file-name"></span>
           </button>
-          <div class="controls-grid">
-            <div class="slider-control"><label for="candidateLimit">Фото-кандидатов</label><output id="candidateValue">400 фото</output><input id="candidateLimit" type="range" min="100" max="1000" step="50" value="400"></div>
-            <div class="slider-control"><label for="tileSize">Размер плитки</label><output id="tileValue">10 px · ≈8 640 плиток</output><input id="tileSize" type="range" min="8" max="24" step="1" value="10"></div>
-            <div class="slider-control"><label for="tileGap">Зазор между фото</label><output id="tileGapValue">0 px</output><input id="tileGap" type="range" min="0" max="8" step="1" value="0"></div>
-            <div class="slider-control"><label for="mosaicAccent">Цветовой акцент логотипа</label><output id="mosaicAccentValue">200%</output><input id="mosaicAccent" type="range" min="0" max="200" step="10" value="200"></div>
-            <div class="slider-control"><label for="mosaicFilter">Резкость при масштабе</label><output id="mosaicFilterValue">Чёткие пиксели</output><select id="mosaicFilter"><option value="linear">Плавное сглаживание</option><option value="nearest" selected>Чёткие пиксели</option></select></div>
-            <div class="slider-control"><label for="tileRotation">Поворот фото в плитках</label><output id="tileRotationValue">Ровно</output><select id="tileRotation"><option value="upright" selected>Ровно</option><option value="random">Случайный угол · не вверх ногами</option></select></div>
-          </div>
-          <button id="addButton" class="primary-button" disabled>＋ Добавить на дерево</button>
-          <button id="addSamsungButton" class="secondary-button debug-button" type="button">＋ Быстро добавить Samsung · debug</button>
-          <button id="stressTestButton" class="secondary-button stress-button" type="button" disabled>＋ Загрузить 130 логотипов · FPS-тест</button>
-          <p class="stress-note">30 логотипов с вашего листа и 100 тестовых знаков. Дерево растёт партиями по 10, фото и плитки настраиваются ползунками.</p>
+          <details class="fine-tuning">
+            <summary>Fine tuning</summary>
+            <div class="controls-grid">
+              <div class="slider-control"><label for="candidateLimit">Product photo candidates</label><output id="candidateValue">400 photos</output><input id="candidateLimit" type="range" min="100" max="1000" step="50" value="400"></div>
+              <div class="slider-control"><label for="tileSize">Tile size</label><output id="tileValue">10 px · ≈8,640 tiles</output><input id="tileSize" type="range" min="8" max="24" step="1" value="10"></div>
+              <div class="slider-control"><label for="tileGap">Gap between photos</label><output id="tileGapValue">0 px</output><input id="tileGap" type="range" min="0" max="8" step="1" value="0"></div>
+              <div class="slider-control"><label for="mosaicAccent">Logo color boost</label><output id="mosaicAccentValue">200%</output><input id="mosaicAccent" type="range" min="0" max="200" step="10" value="200"></div>
+              <div class="slider-control"><label for="mosaicFilter">Zoom sharpness</label><output id="mosaicFilterValue">Crisp pixels</output><select id="mosaicFilter"><option value="linear">Smooth</option><option value="nearest" selected>Crisp pixels</option></select></div>
+              <div class="slider-control"><label for="tileRotation">Product tile rotation</label><output id="tileRotationValue">Upright</output><select id="tileRotation"><option value="upright" selected>Upright</option><option value="random">Random angle · never upside down</option></select></div>
+            </div>
+          </details>
+          <button id="addButton" class="primary-button" disabled>＋ Add to tree</button>
+          <button id="addSamsungButton" class="secondary-button debug-button" type="button">＋ Quick add Samsung · debug</button>
+          <button id="stressTestButton" class="secondary-button stress-button" type="button" disabled>＋ Load 130 logos · FPS test</button>
+          <p class="stress-note">30 logos from the sample sheet and 100 test marks. The tree grows in batches of 10; photos and tiles load as you explore.</p>
         </form>
-        <p class="privacy-note">Пустые поля по краям логотипа автоматически обрезаются; белые и почти белые клетки остаются без фотографий товаров. Цветные части собираются из плиток. Логотип обрабатывается в браузере и не отправляется на сервер.</p>
+        <p class="privacy-note">Empty logo margins are trimmed automatically. White and near-white cells stay blank while colored areas are built from product photos. Logos are processed in your browser and are not sent to the server.</p>
         <div class="economy-card" id="economyCard">
-          <div class="section-heading"><strong>Экономика дерева</strong><span class="tag">демо</span></div>
-          <small>Стоимость следующего добавления</small>
-          <div class="price-row"><b id="feeValue">$9.99</b><small id="feeDelta">Стартовая цена</small></div>
-          <div class="token-row"><span><b>LGT · Logo Growth Token</b><small>Демо-курс, не денежный актив</small></span><strong id="tokenValue">$0.10</strong></div>
-          <div class="meter-label"><span>Логотипы на дереве</span><span id="branchCount">0 / 120</span></div><div class="meter"><i id="branchFill"></i></div>
-          <small class="economy-foot">Демо-формула. Реальные платежи и токены не подключены.</small>
+          <div class="section-heading"><strong>Tree economics</strong><span class="tag">demo</span></div>
+          <small>Next logo addition</small>
+          <div class="price-row"><b id="feeValue">$9.99</b><small id="feeDelta">Starting price</small></div>
+          <div class="token-row"><span><b>LGT · Logo Growth Token</b><small>Demo rate · not a financial asset</small></span><strong id="tokenValue">$0.10</strong></div>
+          <div class="meter-label"><span>Logos on the tree</span><span id="branchCount">0 / 120</span></div><div class="meter"><i id="branchFill"></i></div>
+          <small class="economy-foot">Demo formula. Real payments and tokens are not connected.</small>
         </div>
       </section>
       <section class="panel gallery-panel">
-        <div class="section-heading"><h2>Логотипы на дереве</h2><span id="galleryCount" class="tag">0</span></div>
+        <div class="section-heading"><h2>Logos on the tree</h2><span id="galleryCount" class="tag">0</span></div>
         <div id="logoGallery" class="logo-gallery"></div>
       </section>
       <section class="panel test-panel">
-        <div class="section-heading"><h2>Параметры теста</h2><span class="tag">живые</span></div>
-        <dl><dt>Уникальных палитр в БД</dt><dd id="paletteCount">—</dd><dt>Кандидатов для логотипа</dt><dd id="candidateStat">—</dd><dt>Плиток в мозаике</dt><dd id="tileStat">—</dd><dt>Среднее отличие цвета</dt><dd id="deltaStat">—</dd><dt>Повтор плиток</dt><dd id="repeatStat">—</dd><dt>Сборка логотипа</dt><dd id="buildStat">—</dd></dl>
+        <div class="section-heading"><h2>Test metrics</h2><span class="tag">live</span></div>
+        <dl><dt>Unique catalog palettes</dt><dd id="paletteCount">—</dd><dt>Logo photo candidates</dt><dd id="candidateStat">—</dd><dt>Mosaic tiles</dt><dd id="tileStat">—</dd><dt>Average color difference</dt><dd id="deltaStat">—</dd><dt>Repeated tiles</dt><dd id="repeatStat">—</dd><dt>Logo build time</dt><dd id="buildStat">—</dd></dl>
       </section>
     </aside>
     <section class="tree-panel panel">
       <div class="tree-toolbar">
-        <div><h2>Ваше дерево</h2><p>Наведите на логотип для товара · нажмите, чтобы рассмотреть · колесо меняет масштаб</p></div>
-        <div class="tree-tools"><div class="search-wrap"><input id="searchInput" placeholder="Найти логотип по названию" autocomplete="off" /><div id="searchResults" class="search-results"></div></div><button id="resetView" class="secondary-button">↥ К началу дерева</button></div>
+        <div><h2>Your tree</h2><p>Hover over a product tile · click to inspect · use the wheel to zoom</p></div>
+        <div class="tree-tools"><div class="search-wrap"><input id="searchInput" placeholder="Find a company" autocomplete="off" aria-expanded="false" /><div id="searchResults" class="search-results"></div></div><button id="resetView" class="secondary-button">↥ Tree top</button></div>
       </div>
-      <div id="gameHost" class="game-host"><div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite"><span class="spinner"></span><strong>Загружаем палитры товаров…</strong><small id="loadingText">Цвета из каталога, без загрузки всех изображений</small></div></div>
-      <div class="tree-status"><i id="statusDot"></i><span id="statusText">Ожидание палитр…</span></div>
-      <div class="tree-help"><span><kbd>Колесо / pinch</kbd> масштаб</span><span><kbd>Перетаскивание / 1 палец</kbd> двигать</span><span><kbd>Enter</kbd> в поиске</span><span id="fpsStat" aria-live="off">FPS —</span><span id="zoomStat" aria-live="off">Zoom —</span><span id="engineStat">Phaser 4 · TypeScript</span></div>
+      <div id="gameHost" class="game-host"><div id="promoOverlay" class="promo-overlay" aria-label="Featured product promotions"></div><div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite"><span class="spinner"></span><strong>Loading product palettes…</strong><small id="loadingText">Reading catalog colors without loading every image</small></div></div>
+      <div class="tree-status"><i id="statusDot"></i><span id="statusText">Waiting for product palettes…</span></div>
+      <div class="tree-help"><span><kbd>Wheel / pinch</kbd> zoom</span><span><kbd>Drag / one finger</kbd> pan</span><span><kbd>Enter</kbd> search</span><span id="fpsStat" aria-live="off">FPS —</span><span id="zoomStat" aria-live="off">Zoom —</span><span id="engineStat">Phaser 4 · TypeScript</span></div>
     </section>
   </main>
   <div id="tooltip" class="tooltip"></div>
-  <div id="brandModal" class="modal" aria-hidden="true"><div class="modal-card"><button class="close-button" data-close="brandModal">×</button><div class="modal-title"><h2 id="brandTitle"></h2><p id="brandSubtitle">Мозаика и отдельные фотографии товаров</p></div><div class="mosaic-detail"><img id="brandMosaic" alt="Мозаика логотипа"><div><strong>Плитки внутри мозаики</strong><p id="brandDescription">Фотографии товара повторяются, если каталог меньше требуемого числа плиток. Вспомогательный оттенок помогает сохранить читаемость логотипа.</p></div></div><h3>Фото товаров для этого логотипа</h3><div id="brandProducts" class="products-grid"></div><p class="modal-note">Оригинальные ссылки фида. Миниатюра показывается в размере 200 × 200 px.</p></div></div>
-  <div id="productModal" class="modal" aria-hidden="true"><div class="modal-card product-card"><button class="close-button" data-close="productModal">×</button><div class="modal-title"><h2 id="productTitle"></h2><p id="productMeta"></p></div><div class="product-detail"><img id="productImage" alt="Фото товара"><div><strong>Товар из фида</strong><p id="productPrice"></p><a id="productLink" target="_blank" rel="noopener noreferrer">Добавить в корзину ↗</a></div></div></div></div>
+  <div id="brandModal" class="modal" aria-hidden="true"><div class="modal-card"><button class="close-button" data-close="brandModal">×</button><div class="modal-title"><h2 id="brandTitle"></h2><p id="brandSubtitle">Logo mosaic and product photos</p></div><div class="mosaic-detail"><img id="brandMosaic" alt="Logo mosaic"><div><strong>Photos inside the mosaic</strong><p id="brandDescription">Product photos repeat when the catalog has fewer images than the mosaic needs. A subtle color tint helps keep the logo recognizable.</p></div></div><h3>Products used in this logo</h3><div id="brandProducts" class="products-grid"></div><p class="modal-note">Original feed images. Product previews are shown at up to 200 × 200 px.</p></div></div>
+  <div id="productModal" class="modal" aria-hidden="true"><div class="modal-card product-card"><button class="close-button" data-close="productModal">×</button><div class="modal-title"><h2 id="productTitle"></h2><p id="productMeta"></p></div><div class="product-detail"><img id="productImage" alt="Product"><div><strong>Catalog product</strong><p id="productPrice"></p><a id="productLink" target="_blank" rel="noopener noreferrer">Open product ↗</a></div></div></div></div>
   <div id="toast" class="toast"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
