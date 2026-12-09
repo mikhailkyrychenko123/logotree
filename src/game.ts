@@ -576,22 +576,22 @@ export class TreeScene extends Phaser.Scene {
 
   focusLogo(id: string, requestMosaic = true): void {
     this.focusedLogoId=id;
-    const generation = ++this.focusGeneration;
+    ++this.focusGeneration;
     this.drawTree(false);
-    const applyFocus = () => {
-      if (!this.sys.isActive() || !this.cameras?.main || generation !== this.focusGeneration || this.focusedLogoId !== id) return;
-      const pos = this.positions.get(id);
-      if (!pos) return;
-      const camera = this.cameras.main;
-      camera.setZoom(Phaser.Math.Clamp(0.78, this.fitZoom, 40));
-      // Aim at the logo, then nudge it above center so its leaf and branch are
-      // both visible in the focused view.
-      camera.centerOn(pos.x, pos.y - Math.min(pos.height*.15,48));
-      this.drawTree(false);
-      if (requestMosaic && this.logoById.get(id)?.placeholder) this.callbacks.requestLogo(id);
-      this.emitVisibleDemand(true);
-    };
-    requestAnimationFrame(applyFocus);
+    if (!this.sys.isActive() || !this.cameras?.main) return;
+    const pos = this.positions.get(id);
+    if (!pos) return;
+    const camera = this.cameras.main;
+    const targetY=pos.y-Math.min(pos.height*.15,48);
+    camera.setZoom(Phaser.Math.Clamp(0.78, this.fitZoom, 40));
+    // Aim at the logo, then nudge it above center so its leaf and branch are
+    // both visible in the focused view. Re-center after the redraw because
+    // drawTree restores the old viewport while rebuilding its culling window.
+    camera.centerOn(pos.x,targetY);
+    this.drawTree(false);
+    camera.centerOn(pos.x,targetY);
+    if (requestMosaic && this.logoById.get(id)?.placeholder) this.callbacks.requestLogo(id);
+    this.emitVisibleDemand(true);
   }
 
   resetView(): void {
