@@ -136,6 +136,10 @@ export class TreeScene extends Phaser.Scene {
   private detailCacheBytes = 0;
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
+  private treeDrawCount = 0;
+  private treeRasterBakeCount = 0;
+  private lastDrawMs = 0;
+  private lastRasterBakeMs = 0;
 
   constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full') {
     super('LogotreeScene');
@@ -244,7 +248,7 @@ export class TreeScene extends Phaser.Scene {
     const span=Math.max(1,bottom-top);
     if(this.cullingElapsed>=120){
       this.cullingElapsed=0;
-      const margin=span*.85;
+      const margin=span*.2;
       const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight);
       const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand;
       const previousLogos=this.logos;
@@ -559,7 +563,11 @@ export class TreeScene extends Phaser.Scene {
       logoImageBytes:imageBytes,
       detailTextureCount:this.detailTextureCache.size,
       detailBytes:this.detailCacheBytes,
-      activeDetailCount:this.activeDetailTextureKeys.size
+      activeDetailCount:this.activeDetailTextureKeys.size,
+      treeDrawCount:this.treeDrawCount,
+      treeRasterBakeCount:this.treeRasterBakeCount,
+      lastDrawMs:this.lastDrawMs,
+      lastRasterBakeMs:this.lastRasterBakeMs
     };
   }
 
@@ -601,6 +609,8 @@ export class TreeScene extends Phaser.Scene {
 
   private drawTree(resetCamera: boolean): void {
     if (!this.sys.isActive() || !this.cameras?.main) return;
+    const drawStarted=performance.now();
+    this.treeDrawCount++;
     const camera = this.cameras.main;
     const previousZoom = camera.zoom;
     const previousCenter = camera.getWorldPoint(this.scale.width / 2, this.scale.height / 2);
@@ -635,6 +645,7 @@ export class TreeScene extends Phaser.Scene {
       else{camera.setZoom(Phaser.Math.Clamp(previousZoom,this.fitZoom,40));camera.centerOn(previousCenter.x,previousCenter.y)}
       this.lastTreeRootY=trunkRootY;
       this.lastTreeRootX=centerX;
+      this.lastDrawMs=performance.now()-drawStarted;
       return;
     }
 
@@ -1055,7 +1066,10 @@ export class TreeScene extends Phaser.Scene {
     // Cache the branch artwork for this prepared window. Product mosaics remain
     // separate textures so they stay sharp and interactive when the user zooms.
     if(bakeTree){
+      const bakeStarted=performance.now();
       tree.generateTexture(textureKey,rasterWidth,rasterHeight);
+      this.treeRasterBakeCount++;
+      this.lastRasterBakeMs=performance.now()-bakeStarted;
       this.treeRasterCache.set(rasterKey,{textureKey,bytes:rasterWidth*rasterHeight*4,usedAt:++this.treeRasterClock});
       while(this.treeRasterCache.size>3){
         const [oldestKey,oldest]=[...this.treeRasterCache.entries()].sort((a,b)=>a[1].usedAt-b[1].usedAt)[0];
@@ -1069,5 +1083,6 @@ export class TreeScene extends Phaser.Scene {
       .setDisplaySize(rasterWidth,rasterHeight).setDepth(1);
     this.evictDetailTextures();
     this.lastVisibleLogoSignature=`${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;
+    this.lastDrawMs=performance.now()-drawStarted;
   }
 }

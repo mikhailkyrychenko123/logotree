@@ -76,6 +76,7 @@ function refreshDiagnosticStats(){
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
     `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
+    `tree draw ${scene?.treeDrawCount??0} · raster bake ${scene?.treeRasterBakeCount??0} · last ${scene?.lastDrawMs?.toFixed(1)??'0.0'} ms / bake ${scene?.lastRasterBakeMs?.toFixed(1)??'0.0'} ms`,
     `JS heap ${heap?`${mb(heap.usedJSHeapSize)} / ${mb(heap.jsHeapSizeLimit)} MiB`:'unavailable'}`,
     `Phaser textures ${scene?.phaserTextures??'—'} · tree ${scene?.rasterCount??0} / ~${mb(scene?.rasterBytes||0)} MiB · logos ${scene?.logoImageCount??0} / ~${mb(scene?.logoImageBytes||0)} MiB · detail ${scene?.detailTextureCount??0} / ~${mb(scene?.detailBytes||0)} MiB`
   ].join(' | ');
@@ -625,10 +626,22 @@ function flushServerLayerReleases(){
 }
 function retainVisibleLogos(ids:string[]){
   retainedLogoIds=new Set(ids);
+  let releasedMappings=false;
   for(const [id,saved] of serverMosaicStates){
     saved.retained=retainedLogoIds.has(id);
     if(saved.retained)pendingServerReleases.delete(id);
-    else{saved.wantedLayer=undefined;serverLayerQueue.delete(id);pendingServerReleases.add(id)}
+    else{
+      saved.wantedLayer=undefined;serverLayerQueue.delete(id);pendingServerReleases.add(id);
+      if(saved.mapping){
+        saved.mapping=undefined;releasedMappings=true;
+        const record=state.logos.find(logo=>logo.id===id);
+        if(record){
+          record.tree?.productsByCell.clear();
+          if(record.tree){record.tree.tileTintColors=undefined;record.tree.tileTintAlpha=undefined}
+          record.stats=undefined;
+        }
+      }
+    }
   }
   if(pendingServerReleases.size&&!pendingServerReleaseTimer)pendingServerReleaseTimer=window.setTimeout(flushServerLayerReleases,450);
   const queue=lazyLogoQueue.filter(id=>retainedLogoIds.has(id));
@@ -641,6 +654,7 @@ function retainVisibleLogos(ids:string[]){
     if(!testMosaicServer&&record.tree&&!record.tree.placeholder){record.tree=makePlaceholderTree(record);changed=true}
   }
   if(changed)state.scene?.setLogos(sceneLogos());
+  if(releasedMappings)syncServerProductDemand();
   trimAssetCache([],retainedLogoIds);
 }
 function enqueueLazyLogo(id:string,priority=false){
