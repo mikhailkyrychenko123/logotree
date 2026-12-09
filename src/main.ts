@@ -79,7 +79,7 @@ function refreshDiagnosticStats(){
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
     `tree draw ${scene?.treeDrawCount??0} · raster bake ${scene?.treeRasterBakeCount??0} · last ${scene?.lastDrawMs?.toFixed(1)??'0.0'} ms / bake ${scene?.lastRasterBakeMs?.toFixed(1)??'0.0'} ms`,
     `JS heap ${heap?`${mb(heap.usedJSHeapSize)} / ${mb(heap.jsHeapSizeLimit)} MiB`:'unavailable'}`,
-    `Phaser textures ${scene?.phaserTextures??'—'} · tree ${scene?.rasterCount??0} / ~${mb(scene?.rasterBytes||0)} MiB · logos ${scene?.logoImageCount??0} / ~${mb(scene?.logoImageBytes||0)} MiB · detail ${scene?.detailTextureCount??0} / ~${mb(scene?.detailBytes||0)} MiB`
+    `Phaser textures ${scene?.phaserTextures??'—'} · tree tiles ${scene?.activeRasterCount??0} active / ${scene?.rasterCount??0} cached · ~${mb(scene?.rasterBytes||0)} MiB GPU · ${scene?.rasterPersistentCount??0} WebP / ~${mb(scene?.rasterPersistentBytes||0)} MiB saved · hits ${scene?.rasterCacheHitCount??0} · restores ${scene?.rasterRestoreCount??0} · logos ${scene?.logoImageCount??0} / ~${mb(scene?.logoImageBytes||0)} MiB · detail ${scene?.detailTextureCount??0} / ~${mb(scene?.detailBytes||0)} MiB`
   ].join(' | ');
 }
 function isProductAssetWanted(key:string){

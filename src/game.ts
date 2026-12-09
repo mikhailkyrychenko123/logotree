@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 const LOGOS_PER_TIER = 3;
 const TIER_PITCH = 520;
-const TREE_CHUNK_COUNT = 24;
+const TREE_RASTER_TILE_SIZE = 1024;
 const MAX_BUFFERED_LOGOS = 24;
 const DETAIL_CHUNK_CELLS = 4;
 const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
@@ -57,6 +57,104 @@ export interface TreeCallbacks {
   requestLogo: (logoId: string) => void;
   retainVisible: (logoIds: string[]) => void;
   requestProducts: (products: TreeProduct[]) => void;
+}
+
+interface StoredTreeRasterTile {
+  key: string;
+  layout: string;
+  worldWidth: number;
+  worldHeight: number;
+  x: number;
+  y: number;
+  density: number;
+  blob: Blob;
+  bytes: number;
+}
+
+function treeLayoutCacheKey(logos: TreeLogo[]): string {
+  let hash = 2166136261,hash2=0x9e3779b9;
+  const parts = logos.map(logo => {
+    let minX = logo.width, minY = logo.height, maxX = -1, maxY = -1;
+    const cells = logo.shapeCells;
+    if (cells) {
+      for (let index = 0; index < cells.length; index++) if (cells[index]) {
+        const x = index % logo.width, y = Math.floor(index / logo.width);
+        minX = Math.min(minX, x); minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+      }
+    } else {
+      for (const index of logo.productsByCell.keys()) {
+        const x = index % logo.width, y = Math.floor(index / logo.width);
+        minX = Math.min(minX, x); minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+      }
+    }
+    const bounds = maxX < 0 ? 'empty' : `${minX},${minY},${maxX},${maxY}`;
+    return `${logo.id}:${logo.width}x${logo.height}:${bounds}`;
+  });
+  const source = `tree-v2|${parts.join('|')}`;
+  for (let index = 0; index < source.length; index++) {
+    hash ^= source.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+    hash2 ^= source.charCodeAt(index)+0x9e3779b9+(hash2<<6)+(hash2>>>2);
+    hash2=Math.imul(hash2,0x85ebca6b);
+  }
+  return `${(hash >>> 0).toString(16).padStart(8, '0')}${(hash2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function openTreeRasterDatabase(): Promise<IDBDatabase | null> {
+  if (!('indexedDB' in window)) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const request = indexedDB.open('logotree-tree-tiles-v1', 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('tiles')) {
+        const store = db.createObjectStore('tiles', { keyPath: 'key' });
+        store.createIndex('layout', 'layout', { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+    request.onblocked = () => resolve(null);
+  });
+}
+
+function loadStoredTreeRasterTiles(layout: string): Promise<StoredTreeRasterTile[]> {
+  return openTreeRasterDatabase().then(db => {
+    if (!db) return [];
+    return new Promise<StoredTreeRasterTile[]>(resolve => {
+      const request = db.transaction('tiles', 'readonly').objectStore('tiles').index('layout').getAll(layout);
+      request.onsuccess = () => resolve(request.result as StoredTreeRasterTile[]);
+      request.onerror = () => resolve([]);
+      db.onversionchange = () => db.close();
+    }).finally(() => db.close());
+  });
+}
+
+function saveStoredTreeRasterTile(tile: StoredTreeRasterTile): void {
+  void openTreeRasterDatabase().then(db => {
+    if (!db) return;
+    const transaction = db.transaction('tiles', 'readwrite');
+    transaction.objectStore('tiles').put(tile);
+    transaction.oncomplete = () => db.close();
+    transaction.onerror = () => db.close();
+  });
+}
+
+function pruneStoredTreeRasterTiles(layout:string,width:number,height:number):void{
+  void openTreeRasterDatabase().then(db=>{
+    if(!db)return;
+    const transaction=db.transaction('tiles','readwrite'),request=transaction.objectStore('tiles').openCursor();
+    request.onsuccess=()=>{
+      const cursor=request.result;
+      if(!cursor)return;
+      const tile=cursor.value as StoredTreeRasterTile;
+      if(tile.layout!==layout||tile.worldWidth!==width||tile.worldHeight!==height)cursor.delete();
+      cursor.continue();
+    };
+    transaction.oncomplete=()=>db.close();
+    transaction.onerror=()=>db.close();
+  });
 }
 
 function drawDashedCornerMarks(graphics: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number): void {
@@ -117,10 +215,25 @@ export class TreeScene extends Phaser.Scene {
   private lastVisibleLogoSignature = '';
   private layoutSignature = '';
   private layoutRevision = 0;
-  private treeRasterCache = new Map<string, { textureKey: string; bytes: number; usedAt: number }>();
+  private treeRasterCache = new Map<string, { textureKey: string; bytes: number; usedAt: number; x: number; y: number; density: number }>();
   private treeRasterClock = 0;
+  private treeRasterBlobs = new Map<string, StoredTreeRasterTile>();
+  private activeTreeRasterTextureKeys = new Set<string>();
+  private pendingTreeRasterRestores = new Set<string>();
+  private pendingTreeRasterWrites = new Set<string>();
+  private treeRasterStorageReady = false;
+  private treeRasterLayoutKey = '';
+  private treeRasterHydrationToken = 0;
+  private treeRasterPrebuildToken = 0;
+  private treeRasterPrebuildTimer = 0;
+  private treeRasterPersistentBytes = 0;
+  private treeRasterRestoreCount = 0;
+  private treeRasterCacheHitCount = 0;
+  private renderedTreeRasterDensity = 1;
   private renderWindowTop = 0;
   private renderWindowBottom = 0;
+  private renderWindowLeft = 0;
+  private renderWindowRight = 0;
   private renderedDetailBand = -1;
   private renderedMosaicBand = -1;
   private lastTreeRootY: number | null = null;
@@ -244,14 +357,15 @@ export class TreeScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.logos.length || this.diagnosticMode === 'empty') return;
     this.cullingElapsed += delta;
-    const camera=this.cameras.main,top=camera.getWorldPoint(0,0).y,bottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
-    const span=Math.max(1,bottom-top);
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const top=topLeft.y,bottom=bottomRight.y,span=Math.max(1,bottom-top),spanX=Math.max(1,bottomRight.x-topLeft.x);
     if(this.cullingElapsed>=120){
       this.cullingElapsed=0;
       this.evictDetailTextures();
-      const margin=span*.2;
-      const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight);
-      const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand;
+      const margin=span*.2,marginX=spanX*.2;
+      const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight)
+        ||(topLeft.x-marginX<this.renderWindowLeft&&this.renderWindowLeft>0)||(bottomRight.x+marginX>this.renderWindowRight&&this.renderWindowRight<this.worldWidth);
+      const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand||this.treeRasterDensity()!==this.renderedTreeRasterDensity;
       const previousLogos=this.logos;
       this.emitVisibleDemand();
       // If retention replaced off-screen mosaics, its callback already drew
@@ -266,11 +380,11 @@ export class TreeScene extends Phaser.Scene {
 
   private visibleChunkSignature(): string {
     if(!this.worldHeight)return'';
-    const camera=this.cameras.main,top=camera.getWorldPoint(0,0).y,bottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
-    const padding=(bottom-top)*.9,chunkHeight=this.worldHeight/TREE_CHUNK_COUNT;
-    const first=Phaser.Math.Clamp(Math.floor(Math.max(0,top-padding)/chunkHeight),0,TREE_CHUNK_COUNT-1);
-    const last=Phaser.Math.Clamp(Math.floor(Math.min(this.worldHeight,bottom+padding)/chunkHeight),0,TREE_CHUNK_COUNT-1);
-    return `${first}-${last}`;
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const padX=(bottomRight.x-topLeft.x)*.25,padY=(bottomRight.y-topLeft.y)*.25;
+    const firstX=Math.floor(Math.max(0,topLeft.x-padX)/TREE_RASTER_TILE_SIZE),lastX=Math.floor(Math.min(this.worldWidth-1,bottomRight.x+padX)/TREE_RASTER_TILE_SIZE);
+    const firstY=Math.floor(Math.max(0,topLeft.y-padY)/TREE_RASTER_TILE_SIZE),lastY=Math.floor(Math.min(this.worldHeight-1,bottomRight.y+padY)/TREE_RASTER_TILE_SIZE);
+    return `${firstX}-${lastX}:${firstY}-${lastY}`;
   }
 
   private detailBand(): number {
@@ -548,12 +662,8 @@ export class TreeScene extends Phaser.Scene {
     this.logos = logos;
     this.logoById=new Map(logos.map(logo=>[logo.id,logo]));
     this.logoIndexById=new Map(logos.map((logo,index)=>[logo.id,index]));
-    const nextLayout=this.logos.map(logo=>`${logo.id}:${(logo.width?logo.height/logo.width:0).toFixed(4)}`).join('|');
-    if(nextLayout!==this.layoutSignature){
-      this.layoutSignature=nextLayout;this.layoutRevision++;
-      for(const entry of this.treeRasterCache.values())if(this.textures.exists(entry.textureKey))this.textures.remove(entry.textureKey);
-      this.treeRasterCache.clear();
-    }
+    const nextLayout=`${treeLayoutCacheKey(this.logos)}-${this.birdSprites.length?'birds':'no-birds'}`;
+    this.switchTreeRasterLayout(nextLayout);
     if(this.focusedLogoId&&!logos.some(logo=>logo.id===this.focusedLogoId))this.focusedLogoId=null;
     if (this.sys.isActive()) { this.drawTree(!preserveView); this.emitVisibleDemand(true); }
   }
@@ -564,9 +674,21 @@ export class TreeScene extends Phaser.Scene {
       if(!this.textures.exists(key))this.textures.addCanvas(key,canvas);
       return{key,width:canvas.width,height:canvas.height,facesRight:BIRD_FACES_RIGHT[index% BIRD_FACES_RIGHT.length]};
     });
+    this.switchTreeRasterLayout(`${treeLayoutCacheKey(this.logos)}-${this.birdSprites.length?'birds':'no-birds'}`);
+    if(this.sys.isActive())this.drawTree(false);
+  }
+
+  private switchTreeRasterLayout(nextLayout:string):void{
+    if(nextLayout===this.layoutSignature)return;
+    this.layoutSignature=nextLayout;this.layoutRevision++;
     for(const entry of this.treeRasterCache.values())if(this.textures.exists(entry.textureKey))this.textures.remove(entry.textureKey);
     this.treeRasterCache.clear();
-    if(this.sys.isActive())this.drawTree(false);
+    this.treeRasterBlobs.clear();
+    this.treeRasterPersistentBytes=0;
+    this.treeRasterStorageReady=false;
+    this.treeRasterLayoutKey=nextLayout;
+    this.hydrateTreeRasterTiles(nextLayout);
+    this.scheduleTreeRasterPrebuild();
   }
 
   private clearFocusForClick(id: string): void {
@@ -622,6 +744,11 @@ export class TreeScene extends Phaser.Scene {
       phaserTextures:Object.keys(this.textures.list).length,
       rasterCount:raster.length,
       rasterBytes:raster.reduce((sum,item)=>sum+item.bytes,0),
+      rasterPersistentCount:this.treeRasterBlobs.size,
+      rasterPersistentBytes:this.treeRasterPersistentBytes,
+      rasterRestoreCount:this.treeRasterRestoreCount,
+      rasterCacheHitCount:this.treeRasterCacheHitCount,
+      activeRasterCount:this.activeTreeRasterTextureKeys.size,
       logoImageCount:images.size,
       logoImageBytes:imageBytes,
       detailTextureCount:this.detailTextureCache.size,
@@ -658,6 +785,130 @@ export class TreeScene extends Phaser.Scene {
       .map(item=>item.id);
   }
 
+  private treeRasterDensity(): number {
+    return this.cameras.main.zoom >= 2 && this.worldWidth * 2 <= 8192 ? 2 : 1;
+  }
+
+  private treeRasterTileKey(layout: string, density: number, x: number, y: number): string {
+    return `${layout}:${Math.ceil(this.worldWidth)}x${Math.ceil(this.worldHeight)}:${density}:${x}:${y}`;
+  }
+
+  private activeTreeRasterTiles(density: number): Array<{x:number;y:number;left:number;top:number;width:number;height:number}> {
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y;
+    const bufferFactor=density===2?.08:.3;
+    const left=Math.max(0,topLeft.x-spanX*bufferFactor),right=Math.min(this.worldWidth,bottomRight.x+spanX*bufferFactor);
+    const top=Math.max(0,topLeft.y-spanY*bufferFactor),bottom=Math.min(this.worldHeight,bottomRight.y+spanY*bufferFactor);
+    const firstX=Math.max(0,Math.floor(left/TREE_RASTER_TILE_SIZE)),lastX=Math.max(0,Math.floor(Math.max(0,right-.01)/TREE_RASTER_TILE_SIZE));
+    const firstY=Math.max(0,Math.floor(top/TREE_RASTER_TILE_SIZE)),lastY=Math.max(0,Math.floor(Math.max(0,bottom-.01)/TREE_RASTER_TILE_SIZE));
+    const tiles:Array<{x:number;y:number;left:number;top:number;width:number;height:number}> = [];
+    for(let y=firstY;y<=lastY;y++)for(let x=firstX;x<=lastX;x++){
+      const tileLeft=x*TREE_RASTER_TILE_SIZE,tileTop=y*TREE_RASTER_TILE_SIZE;
+      tiles.push({x,y,left:tileLeft,top:tileTop,width:Math.min(TREE_RASTER_TILE_SIZE,this.worldWidth-tileLeft),height:Math.min(TREE_RASTER_TILE_SIZE,this.worldHeight-tileTop)});
+    }
+    return tiles;
+  }
+
+  private hydrateTreeRasterTiles(layout: string): void {
+    const token=++this.treeRasterHydrationToken;
+    this.treeRasterBlobs.clear();
+    this.treeRasterPersistentBytes=0;
+    loadStoredTreeRasterTiles(layout).then(records=>{
+      if(token!==this.treeRasterHydrationToken||layout!==this.treeRasterLayoutKey)return;
+      for(const record of records){
+        if(record.layout!==layout||record.bytes<=0||!(record.blob instanceof Blob))continue;
+        this.treeRasterBlobs.set(record.key,record);
+        this.treeRasterPersistentBytes+=record.bytes;
+      }
+      this.treeRasterStorageReady=true;
+      if(this.sys.isActive())this.drawTree(false);
+      this.scheduleTreeRasterPrebuild();
+    }).catch(()=>{
+      if(token!==this.treeRasterHydrationToken)return;
+      this.treeRasterStorageReady=true;
+      if(this.sys.isActive())this.drawTree(false);
+    });
+  }
+
+  private cacheTreeRasterCanvas(layout:string,density:number,x:number,y:number,canvas:HTMLCanvasElement,persist:boolean):string {
+    const key=this.treeRasterTileKey(layout,density,x,y),textureKey=`tree-tile-${layout}-${density}-${x}-${y}`;
+    if(this.textures.exists(textureKey))this.textures.remove(textureKey);
+    const texture=this.textures.addCanvas(textureKey,canvas);
+    texture?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if(texture)(texture as Phaser.Textures.CanvasTexture).refresh();
+    this.treeRasterCache.set(key,{textureKey,bytes:canvas.width*canvas.height*4,usedAt:++this.treeRasterClock,x,y,density});
+    if(persist)this.persistTreeRasterCanvas(layout,density,x,y,canvas);
+    return key;
+  }
+
+  private persistTreeRasterCanvas(layout:string,density:number,x:number,y:number,canvas:HTMLCanvasElement):void{
+    const key=this.treeRasterTileKey(layout,density,x,y);
+    if(this.treeRasterBlobs.has(key)||this.pendingTreeRasterWrites.has(key))return;
+    const worldWidth=Math.ceil(this.worldWidth),worldHeight=Math.ceil(this.worldHeight);
+    this.pendingTreeRasterWrites.add(key);
+    canvas.toBlob(blob=>{
+      this.pendingTreeRasterWrites.delete(key);
+      if(!blob||layout!==this.treeRasterLayoutKey)return;
+      const record:StoredTreeRasterTile={key,layout,worldWidth,worldHeight,x,y,density,blob,bytes:blob.size};
+      this.treeRasterBlobs.set(key,record);
+      this.treeRasterPersistentBytes+=blob.size;
+      saveStoredTreeRasterTile(record);
+    },'image/webp',.9);
+  }
+
+  private restoreTreeRasterTile(record:StoredTreeRasterTile): void {
+    if(this.treeRasterCache.has(record.key)||this.pendingTreeRasterRestores.has(record.key))return;
+    this.pendingTreeRasterRestores.add(record.key);
+    const layout=record.layout;
+    createImageBitmap(record.blob).then(bitmap=>{
+      if(layout!==this.treeRasterLayoutKey){bitmap.close();return}
+      const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+      const context=canvas.getContext('2d');
+      if(context)context.drawImage(bitmap,0,0);
+      bitmap.close();
+      if(context){
+        this.cacheTreeRasterCanvas(layout,record.density,record.x,record.y,canvas,false);
+        this.treeRasterRestoreCount++;
+      }
+    }).catch(()=>undefined).finally(()=>{
+      this.pendingTreeRasterRestores.delete(record.key);
+      if(layout===this.treeRasterLayoutKey&&this.sys.isActive())window.setTimeout(()=>this.drawTree(false),30);
+    });
+  }
+
+  private prebuildTreeRasterTiles(token:number): void {
+    if(token!==this.treeRasterPrebuildToken||!this.treeRasterStorageReady||!this.sys.isActive()||!this.logos.length)return;
+    if(this.diagnosticMode!=='full'&&this.diagnosticMode!=='tree')return;
+    const densities=[1,...(this.worldWidth*2<=8192?[2]:[])];
+    const xCount=Math.ceil(this.worldWidth/TREE_RASTER_TILE_SIZE),yCount=Math.ceil(this.worldHeight/TREE_RASTER_TILE_SIZE);
+    for(const density of densities)for(let y=0;y<yCount;y++){
+      const stripComplete=Array.from({length:xCount},(_,x)=>this.treeRasterTileKey(this.treeRasterLayoutKey,density,x,y))
+        .every(key=>this.treeRasterBlobs.has(key)||this.pendingTreeRasterWrites.has(key));
+      if(stripComplete)continue;
+      this.drawTree(false,true,y*TREE_RASTER_TILE_SIZE,density);
+      window.setTimeout(()=>this.prebuildTreeRasterTiles(token),45);
+      return;
+    }
+    const width=Math.ceil(this.worldWidth),height=Math.ceil(this.worldHeight);
+    for(const [key,tile] of this.treeRasterBlobs)if(tile.layout!==this.treeRasterLayoutKey||tile.worldWidth!==width||tile.worldHeight!==height)this.treeRasterBlobs.delete(key);
+    this.treeRasterPersistentBytes=[...this.treeRasterBlobs.values()].reduce((sum,tile)=>sum+tile.bytes,0);
+    pruneStoredTreeRasterTiles(this.treeRasterLayoutKey,width,height);
+  }
+
+  private scheduleTreeRasterPrebuild(): void {
+    this.treeRasterPrebuildToken++;
+    const token=this.treeRasterPrebuildToken;
+    window.clearTimeout(this.treeRasterPrebuildTimer);
+    this.treeRasterPrebuildTimer=window.setTimeout(()=>this.prebuildTreeRasterTiles(token),800);
+  }
+
+  private pruneTreeRasterCache(keep:Set<string>): void {
+    for(const [key,entry] of [...this.treeRasterCache])if(!keep.has(key)){
+      if(this.textures.exists(entry.textureKey))this.textures.remove(entry.textureKey);
+      this.treeRasterCache.delete(key);
+    }
+  }
+
   setMosaicFilter(mode:'linear'|'nearest'):void{
     this.mosaicFilterMode=mode==='nearest'?Phaser.Textures.FilterMode.NEAREST:Phaser.Textures.FilterMode.LINEAR;
     for(const id of this.logoTextureSources.keys()){
@@ -673,15 +924,18 @@ export class TreeScene extends Phaser.Scene {
     return this.positions.get(id);
   }
 
-  private drawTree(resetCamera: boolean): void {
+  private drawTree(resetCamera: boolean, bakeOnly = false, tileTopOverride?: number, tileDensityOverride?: number): void {
     if (!this.sys.isActive() || !this.cameras?.main) return;
     const drawStarted=performance.now();
     this.treeDrawCount++;
     const camera = this.cameras.main;
     const previousZoom = camera.zoom;
     const previousCenter = camera.getWorldPoint(this.scale.width / 2, this.scale.height / 2);
-    this.children.removeAll(true);
-    this.activeDetailTextureKeys.clear();
+    if(!bakeOnly){
+      this.children.removeAll(true);
+      this.activeDetailTextureKeys.clear();
+      this.activeTreeRasterTextureKeys.clear();
+    }
     // Three leaves share each branching tier. New tiers extend the crown upward
     // without turning every logo into another rung on a tall straight pole.
     const tierCount = Math.max(1, Math.ceil(this.logos.length / LOGOS_PER_TIER));
@@ -706,6 +960,8 @@ export class TreeScene extends Phaser.Scene {
       this.positionsByY.length=0;
       this.renderWindowTop=0;
       this.renderWindowBottom=this.worldHeight;
+      this.renderWindowLeft=0;
+      this.renderWindowRight=this.worldWidth;
       camera.setBounds(0,0,this.worldWidth,this.worldHeight);
       if(resetCamera){camera.setZoom(this.defaultViewportZoom());camera.centerOn(centerX,Math.min(600,this.worldHeight/2))}
       else{camera.setZoom(Phaser.Math.Clamp(previousZoom,this.fitZoom,40));camera.centerOn(previousCenter.x,previousCenter.y)}
@@ -780,27 +1036,45 @@ export class TreeScene extends Phaser.Scene {
 
     const viewTop=camera.getWorldPoint(0,0).y,viewBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
     const viewportSpan=Math.max(1,viewBottom-viewTop);
-    const renderHeight=Math.min(this.worldHeight,Math.max(2400,Math.ceil(viewportSpan*3/600)*600));
-    // Keep the snap distance smaller than the unused buffer around the viewport.
-    // Half-height steps can place the viewport past a window edge; then update()
-    // sees `outside` on every culling tick, even without further camera movement.
-    const renderStep=renderHeight*.25;
-    const renderTop=Math.max(0,Math.min(this.worldHeight-renderHeight,Math.floor(Math.max(0,(viewTop+viewBottom-renderHeight)/2)/renderStep)*renderStep));
-    const renderBottom=Math.min(this.worldHeight,renderTop+renderHeight);
-    this.renderWindowTop=renderTop;
-    this.renderWindowBottom=renderBottom;
-    this.renderedDetailBand=this.detailBand();
-    this.renderedMosaicBand=this.mosaicBand();
+    const drawTreeGeometry=bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree';
+    const drawLogoImages=!bakeOnly&&(this.diagnosticMode==='full'||this.diagnosticMode==='logos'||this.diagnosticMode==='products');
+    const density=tileDensityOverride||this.treeRasterDensity();
+    const activeTiles=!bakeOnly&&drawTreeGeometry?this.activeTreeRasterTiles(density):[];
+    const rows=[...new Set(activeTiles.map(tile=>tile.y))].sort((a,b)=>Math.abs(a*TREE_RASTER_TILE_SIZE+TREE_RASTER_TILE_SIZE/2-(viewTop+viewBottom)/2)-Math.abs(b*TREE_RASTER_TILE_SIZE+TREE_RASTER_TILE_SIZE/2-(viewTop+viewBottom)/2));
+    if(!bakeOnly&&drawTreeGeometry)for(const tile of activeTiles){
+      const preferred=this.treeRasterTileKey(this.treeRasterLayoutKey,density,tile.x,tile.y);
+      const fallback=density===2?this.treeRasterTileKey(this.treeRasterLayoutKey,1,tile.x,tile.y):'';
+      const record=this.treeRasterBlobs.get(preferred)||this.treeRasterBlobs.get(fallback);
+      if(record&&!this.treeRasterCache.has(record.key))this.restoreTreeRasterTile(record);
+    }
+    let rowToBake:number|null=tileTopOverride===undefined?null:Math.floor(tileTopOverride/TREE_RASTER_TILE_SIZE);
+    if(!bakeOnly&&drawTreeGeometry&&this.treeRasterStorageReady){
+      rowToBake=rows.find(y=>activeTiles.filter(tile=>tile.y===y).some(tile=>{
+        const key=this.treeRasterTileKey(this.treeRasterLayoutKey,density,tile.x,tile.y);
+        return !this.treeRasterCache.has(key)&&!this.treeRasterBlobs.has(key)&&!this.pendingTreeRasterWrites.has(key)&&!this.pendingTreeRasterRestores.has(key);
+      }))??null;
+    }
+    if(bakeOnly&&tileTopOverride===undefined)return;
+    const renderTop=tileTopOverride===undefined
+      ?(rowToBake===null?(rows[0]??Math.floor(((viewTop+viewBottom)/2)/TREE_RASTER_TILE_SIZE))*TREE_RASTER_TILE_SIZE:rowToBake*TREE_RASTER_TILE_SIZE)
+      :Math.max(0,Math.floor(tileTopOverride/TREE_RASTER_TILE_SIZE)*TREE_RASTER_TILE_SIZE);
+    const renderBottom=Math.min(this.worldHeight,renderTop+TREE_RASTER_TILE_SIZE);
+    if(!bakeOnly){
+      this.renderWindowTop=activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.top))):0;
+      this.renderWindowBottom=activeTiles.length?Math.min(this.worldHeight,Math.max(...activeTiles.map(tile=>tile.top+tile.height))):this.worldHeight;
+      this.renderWindowLeft=activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.left))):0;
+      this.renderWindowRight=activeTiles.length?Math.min(this.worldWidth,Math.max(...activeTiles.map(tile=>tile.left+tile.width))):this.worldWidth;
+      this.renderedDetailBand=this.detailBand();
+      this.renderedMosaicBand=this.mosaicBand();
+      this.renderedTreeRasterDensity=density;
+    }
     const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
-    const rasterKey=`${this.layoutRevision}:${rasterWidth}:${Math.round(renderTop)}:${rasterHeight}`;
-    const cachedRaster=this.treeRasterCache.get(rasterKey);
-    const drawTreeGeometry=this.diagnosticMode==='full'||this.diagnosticMode==='tree';
-    const drawLogoImages=this.diagnosticMode==='full'||this.diagnosticMode==='logos'||this.diagnosticMode==='products';
-    const bakeTree=drawTreeGeometry&&!cachedRaster;
-    const textureKey=cachedRaster?.textureKey||`tree-raster-${this.layoutRevision}-${Math.round(renderTop)}-${rasterHeight}-${this.treeRasterClock+1}`;
-    if(cachedRaster)cachedRaster.usedAt=++this.treeRasterClock;
+    const textureKey=`tree-strip-${this.treeRasterLayoutKey}-${density}-${Math.floor(renderTop/TREE_RASTER_TILE_SIZE)}-${this.treeRasterClock+1}`;
+    const bakeTree=drawTreeGeometry&&(bakeOnly||rowToBake!==null);
     rasterOriginX=0;rasterOriginY=renderTop;
     const inRenderWindow=(y:number,pad=0)=>y+pad>=renderTop&&y-pad<=renderBottom;
+    const displayTop=camera.getWorldPoint(0,0).y,displayBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
+    const inDisplayWindow=(y:number,pad=0)=>y+pad>=displayTop-viewportSpan*.2&&y-pad<=displayBottom+viewportSpan*.2;
     const firstTrunkSegment=Math.max(0,Math.floor((trunkRoot.y-renderBottom-150)/TIER_PITCH)-1);
     const lastTrunkSegment=Math.min(trunkSegments.length-1,Math.ceil((trunkRoot.y-renderTop+150)/TIER_PITCH));
     const visibleTrunkPoints:Array<Point & {t:number}>=[];
@@ -834,7 +1108,7 @@ export class TreeScene extends Phaser.Scene {
     this.positionsByY.sort((a,b)=>a.top-b.top);
     const visibleIds=new Set(this.visibleLogoIds());
     const usedLogoTextureSources=new Set<string>();
-    const tree=this.add.graphics().setDepth(1);
+    const tree=bakeOnly?this.make.graphics({x:0,y:0},false):this.add.graphics().setDepth(1);
 
     const drawOrganicCurve = (
       target: Phaser.GameObjects.Graphics,
@@ -863,6 +1137,7 @@ export class TreeScene extends Phaser.Scene {
     };
     const drawBird=(x:number,branchY:number,direction:number,index:number)=>{
       if(this.birdSprites.length){
+        if(bakeOnly||!inDisplayWindow(branchY,160))return;
         const spriteIndex=(index*7)%this.birdSprites.length,sprite=this.birdSprites[spriteIndex];
         const scale=116/Math.max(sprite.width,sprite.height);
         this.add.image(x,branchY,sprite.key).setOrigin(.5,1).setDisplaySize(sprite.width*scale,sprite.height*scale)
@@ -971,8 +1246,10 @@ export class TreeScene extends Phaser.Scene {
         if(this.diagnosticMode==='products')this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
         return;
       }
-      const branchInRenderWindow=inRenderWindow((attach.y+y)/2,Math.abs(attach.y-y)/2+height/2+260);
-      if(!logoOnScreen&&!branchInRenderWindow)return;
+      const branchCenterY=(attach.y+y)/2,branchPad=Math.abs(attach.y-y)/2+height/2+260;
+      const branchInRenderWindow=inRenderWindow(branchCenterY,branchPad);
+      const branchInDisplayWindow=inDisplayWindow(branchCenterY,branchPad);
+      if(!logoOnScreen&&!branchInRenderWindow&&!branchInDisplayWindow)return;
       const occupiedCells=logo.shapeCells
         ? new Set(Array.from(logo.shapeCells,(occupied,cell)=>occupied?cell:-1).filter(cell=>cell>=0))
         : new Set(logo.productsByCell.keys());
@@ -1105,31 +1382,53 @@ export class TreeScene extends Phaser.Scene {
 
     });
 
-    for(const [sourceId] of this.logoTextureSources){
+    if(!bakeOnly)for(const [sourceId] of this.logoTextureSources){
       if(!usedLogoTextureSources.has(sourceId)){
         const key=`logo-mosaic-${sourceId}`;
         if(this.textures.exists(key))this.textures.remove(key);
         this.logoTextureSources.delete(sourceId);
       }
     }
-    // Cache the branch artwork for this prepared window. Product mosaics remain
-    // separate textures so they stay sharp and interactive when the user zooms.
+    // Tree geometry is baked once into fixed world-space strips, then saved as
+    // individually addressable WebP tiles. Logo layers remain separate images.
     if(bakeTree){
       const bakeStarted=performance.now();
-      tree.generateTexture(textureKey,rasterWidth,rasterHeight);
+      tree.setScale(density).generateTexture(textureKey,rasterWidth*density,rasterHeight*density);
       this.treeRasterBakeCount++;
       this.lastRasterBakeMs=performance.now()-bakeStarted;
-      this.treeRasterCache.set(rasterKey,{textureKey,bytes:rasterWidth*rasterHeight*4,usedAt:++this.treeRasterClock});
-      while(this.treeRasterCache.size>3){
-        const [oldestKey,oldest]=[...this.treeRasterCache.entries()].sort((a,b)=>a[1].usedAt-b[1].usedAt)[0];
-        if(oldestKey===rasterKey)break;
-        this.treeRasterCache.delete(oldestKey);
-        if(this.textures.exists(oldest.textureKey))this.textures.remove(oldest.textureKey);
+      const strip=this.textures.get(textureKey).getSourceImage();
+      const source=strip instanceof HTMLCanvasElement?strip:null;
+      const tileY=Math.floor(renderTop/TREE_RASTER_TILE_SIZE);
+      const activeTileXs=new Set(activeTiles.filter(tile=>tile.y===tileY).map(tile=>tile.x));
+      if(source)for(let x=0;x<Math.ceil(this.worldWidth/TREE_RASTER_TILE_SIZE);x++){
+        const worldX=x*TREE_RASTER_TILE_SIZE,worldTileWidth=Math.min(TREE_RASTER_TILE_SIZE,this.worldWidth-worldX);
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.ceil(worldTileWidth*density));
+        canvas.height=Math.max(1,Math.ceil(rasterHeight*density));
+        const context=canvas.getContext('2d');
+        if(!context)continue;
+        context.drawImage(source,worldX*density,0,canvas.width,canvas.height,0,0,canvas.width,canvas.height);
+        if(!bakeOnly&&activeTileXs.has(x))this.cacheTreeRasterCanvas(this.treeRasterLayoutKey,density,x,tileY,canvas,true);
+        else this.persistTreeRasterCanvas(this.treeRasterLayoutKey,density,x,tileY,canvas);
       }
+      if(this.textures.exists(textureKey))this.textures.remove(textureKey);
     }
     tree.destroy();
-    if(drawTreeGeometry)this.add.image(this.worldWidth/2,(renderTop+renderBottom)/2,textureKey)
-      .setDisplaySize(rasterWidth,rasterHeight).setDepth(1);
+    if(bakeOnly){this.lastDrawMs=performance.now()-drawStarted;return}
+    const keepTreeKeys=new Set<string>();
+    if(drawTreeGeometry)for(const tile of activeTiles){
+      let entry=this.treeRasterCache.get(this.treeRasterTileKey(this.treeRasterLayoutKey,density,tile.x,tile.y));
+      if(!entry&&density===2)entry=this.treeRasterCache.get(this.treeRasterTileKey(this.treeRasterLayoutKey,1,tile.x,tile.y));
+      if(!entry||!this.textures.exists(entry.textureKey))continue;
+      entry.usedAt=++this.treeRasterClock;
+      if(!(bakeTree&&rowToBake===tile.y&&entry.density===density))this.treeRasterCacheHitCount++;
+      keepTreeKeys.add(this.treeRasterTileKey(this.treeRasterLayoutKey,entry.density,tile.x,tile.y));
+      this.activeTreeRasterTextureKeys.add(entry.textureKey);
+      this.add.image(tile.left+tile.width/2,tile.top+tile.height/2,entry.textureKey)
+        .setDisplaySize(tile.width,tile.height).setDepth(1);
+    }
+    this.pruneTreeRasterCache(keepTreeKeys);
+    this.scheduleTreeRasterPrebuild();
     this.evictDetailTextures();
     this.lastVisibleLogoSignature=`${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;
     this.lastDrawMs=performance.now()-drawStarted;
