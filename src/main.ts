@@ -11,7 +11,7 @@ type MosaicBuild = { tree:TreeLogo; stats:NonNullable<LogoRecord['stats']>; save
 type StoredProduct = Omit<TreeProduct,'bitmap'>;
 type MosaicMapping = {version:number;width:number;height:number;cellSize:number;tileGapRatio:number;tileRotationSeed:number;randomTileRotation:boolean;tileTintColors:string;tileTintAlpha:string;products:StoredProduct[];cells:Array<[number,number]>;stats:NonNullable<LogoRecord['stats']>};
 type ServerMosaicItem = {id:string;layers:Record<'overview'|'intermediate'|'detail',{url:string;bytes:number}>;mappingUrl?:string};
-type LoadedServerMosaic = {overview:HTMLImageElement;intermediate:HTMLImageElement;detail:HTMLImageElement;mapping:MosaicMapping};
+type LoadedServerMosaic = {overview:HTMLImageElement;intermediate:HTMLImageElement;detail:HTMLImageElement;mapping?:MosaicMapping};
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
 const colorCache=new Map<string,[number,number,number]>();
@@ -145,10 +145,15 @@ async function loadServerMosaic(id:string):Promise<LoadedServerMosaic|undefined>
   if(!loadedServerMosaics.has(id))loadedServerMosaics.set(id,(async()=>{
     try{
       const manifest=await getServerMosaicManifest(),item=manifest.get(id);
-      if(!item?.mappingUrl||!item.layers?.overview||!item.layers?.intermediate||!item.layers?.detail)return;
-      const [overview,intermediate,detail,mappingResponse]=await Promise.all([
-        loadServerImage(item.layers.overview.url),loadServerImage(item.layers.intermediate.url),loadServerImage(item.layers.detail.url),fetch(item.mappingUrl,{cache:'force-cache'})
+      if(!item?.layers?.overview||!item.layers?.intermediate||!item.layers?.detail)return;
+      const [overview,intermediate,detail]=await Promise.all([
+        loadServerImage(item.layers.overview.url),loadServerImage(item.layers.intermediate.url),loadServerImage(item.layers.detail.url)
       ]);
+      // The three prebuilt WebP zoom layers are sufficient for normal viewing.
+      // Product-cell mappings are only needed for loading original product photos
+      // at the deepest zoom and can be added independently later.
+      if(!item.mappingUrl)return{overview,intermediate,detail};
+      const mappingResponse=await fetch(item.mappingUrl,{cache:'force-cache'});
       if(!mappingResponse.ok)throw new Error(`Saved mosaic mapping unavailable (${mappingResponse.status})`);
       const mapping=await mappingResponse.json() as MosaicMapping;
       if(mapping.version!==1||mapping.width<1||mapping.height<1||mapping.products.length>1000||mapping.cells.length>mapping.width*mapping.height)return;
@@ -158,7 +163,14 @@ async function loadServerMosaic(id:string):Promise<LoadedServerMosaic|undefined>
   return loadedServerMosaics.get(id);
 }
 function makeTreeFromServerMosaic(record:LogoRecord,saved:LoadedServerMosaic):TreeLogo{
-  const mapping=saved.mapping,bitmaps=new Map<string,ImageBitmap>();
+  const mapping=saved.mapping;
+  if(!mapping){
+    const width=Math.max(1,Math.round(saved.detail.naturalWidth/DETAIL_PIXELS_PER_CELL));
+    const height=Math.max(1,Math.round(saved.detail.naturalHeight/DETAIL_PIXELS_PER_CELL));
+    const shape=makePlaceholderTree(record,width,height);
+    return{...shape,mosaicImage:saved.overview,intermediateImage:saved.intermediate,detailImage:saved.detail,placeholder:false};
+  }
+  const bitmaps=new Map<string,ImageBitmap>();
   for(const candidate of state.candidates)if(candidate.bitmap)bitmaps.set(candidate.key,candidate.bitmap);
   for(const [key,entry] of assetCache)if(entry.bitmap)bitmaps.set(key,entry.bitmap);
   const products=mapping.products.map(product=>({...product,bitmap:bitmaps.get(product.key)} as TreeProduct));
@@ -288,7 +300,7 @@ async function addStressTestSet(){
   if(committedBefore>=STRESS_LOGO_TOTAL){toast('The full stress set is already on the tree');return}
   const requested=Number(($('candidateLimit') as HTMLInputElement).value);
   const candidates=state.candidates.filter(candidate=>candidate.bitmap&&candidate.product).slice(0,requested);
-  if(candidates.length<4){toast('Wait for at least four catalog photos before running the test');return}
+  if(candidates.length<4&&!testMosaicServer){toast('Wait for at least four catalog photos before running the test');return}
   window.clearTimeout(retuneTimer);rebuildQueued=false;state.busy=true;
   const controls=['addButton','addSamsungButton','candidateLimit','tileSize','uploadBox','logoFile'];
   for(const id of controls)($(id) as HTMLButtonElement|HTMLInputElement).disabled=true;
@@ -483,8 +495,8 @@ async function exportAllStressMosaics(){
     if(!exportStressMosaics&&lazyLogoQueue.length&&!lazyLogoWorker)void processLazyLogoQueue();
   }
 }
-function makePlaceholderTree(rec:LogoRecord):TreeLogo{
-  const width=40,height=24,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+function makePlaceholderTree(rec:LogoRecord,width=40,height=24):TreeLogo{
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
   const context=canvas.getContext('2d',{willReadFrequently:true})!;
   const scale=Math.min((width-4)/rec.canvas.width,(height-4)/rec.canvas.height),drawW=rec.canvas.width*scale,drawH=rec.canvas.height*scale;
   context.drawImage(rec.canvas,(width-drawW)/2,(height-drawH)/2,drawW,drawH);
@@ -520,7 +532,7 @@ function enqueueLazyLogo(id:string,priority=false){
   const record=state.logos.find(logo=>logo.id===id);
   if(!record?.tree?.placeholder||lazyLogoQueued.has(id)||lazyLogoFailed.has(id))return;
   const available=(record.candidates||state.candidates).reduce((count,candidate)=>count+(candidate.bitmap&&candidate.product?1:0),0);
-  if(available<4)return;
+  if(!testMosaicServer&&available<4)return;
   lazyLogoQueued.add(id);
   if(priority)lazyLogoQueue.unshift(id);else lazyLogoQueue.push(id);
   if(!lazyLogoWorker&&!state.busy&&!backgroundUpdating)void processLazyLogoQueue();
@@ -541,8 +553,8 @@ async function processLazyLogoQueue(){
         if(!record?.tree?.placeholder||!retainedLogoIds.has(id)){lazyLogoQueued.delete(id);continue}
         try{
           const saved=await loadServerMosaic(id);
-          let tree:TreeLogo,stats:NonNullable<LogoRecord['stats']>,candidates:Candidate[]|undefined;
-          if(saved){tree=makeTreeFromServerMosaic(record,saved);stats=saved.mapping.stats}
+          let tree:TreeLogo,stats:NonNullable<LogoRecord['stats']>|undefined,candidates:Candidate[]|undefined;
+          if(saved){tree=makeTreeFromServerMosaic(record,saved);stats=saved.mapping?.stats}
           else{
             candidates=(record.candidates||state.candidates).filter(candidate=>candidate.bitmap&&candidate.product)
               .slice(0,Number(($('candidateLimit') as HTMLInputElement).value));
@@ -553,7 +565,7 @@ async function processLazyLogoQueue(){
             tree=built.tree;stats=built.stats;
           }
           if(!retainedLogoIds.has(id)){record.candidates=undefined;lazyLogoQueued.delete(id);continue}
-          record.tree=tree;record.stats=stats;record.candidates=candidates;
+          record.tree=tree;if(stats)record.stats=stats;record.candidates=candidates;
           lazyLogoQueued.delete(id);completed++;
         }catch(error){console.error(error);lazyLogoQueued.delete(id);lazyLogoFailed.add(id);setStatus('Could not load mosaic for '+record.name,false)}
       }
@@ -711,6 +723,19 @@ async function start(){
     showProcessing('Connecting to the catalog…','The tree is ready. Product mosaics will appear as photos load.',true);
     await loadCatalog();
     if(exportStressMosaics){state.busy=false;await exportAllStressMosaics();return}
+    if(testMosaicServer){
+      const saved=await Promise.all(state.logos.map(record=>loadServerMosaic(record.id)));
+      if(saved.length&&saved.every((item):item is LoadedServerMosaic=>!!item)){
+        for(const [index,record] of state.logos.entries()){
+          record.tree=makeTreeFromServerMosaic(record,saved[index]);
+          if(saved[index].mapping)record.stats=saved[index].mapping.stats;
+        }
+        state.scene?.setLogos(sceneLogos(),false);updateUI();state.scene?.resetView();focusLogoFromUrl();
+        state.busy=false;setStatus(`Loaded ${saved.length} saved logos · WebP zoom layers ready`);hideProcessing();
+        if(new URLSearchParams(location.search).get('stress')==='1')void addStressTestSet();
+        return;
+      }
+    }
     state.busy=true;
     showProcessing('Preparing product mosaics…','Matching catalog photos to the visible demo logos',true);
     const cap=Number(($('candidateLimit') as HTMLInputElement).value);
