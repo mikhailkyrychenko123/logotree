@@ -85,7 +85,7 @@ function refreshDiagnosticStats(){
     `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
     `fine tune ${($('candidateLimit') as HTMLInputElement).value} photo candidates · ${($('tileSize') as HTMLInputElement).value} px · mosaics ${localMosaicBuild?'generated in browser':'server cache'}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
-    `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued`,
+    `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued | local mosaics ${lazyLogoQueue.length} queued · ${lazyLogoWorker?'working':'idle'} · ${retainedLogoIds.size} retained · ${lazyLogoFailed.size} failed`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
     `tree draw ${scene?.treeDrawCount??0} · raster bake ${scene?.treeRasterBakeCount??0} · last ${scene?.lastDrawMs?.toFixed(1)??'0.0'} ms / bake ${scene?.lastRasterBakeMs?.toFixed(1)??'0.0'} ms`,
     `tree SVG ${scene?.treeSvgReady?'ready':'building'} · ${(scene?.treeSvgBytes??0).toLocaleString()} bytes · worker ${(scene?.treeSvgBuildMs??0).toFixed(1)} ms`,
@@ -932,10 +932,10 @@ async function start(){
       for(const record of state.logos)record.candidates=state.candidates;
       state.loaded=state.candidates.filter(candidate=>candidate.bitmap&&candidate.product).length;
       state.busy=false;
-      state.scene?.setLogos(sceneLogos());
       updateUI();
       setStatus(`${state.logos.length} test logos · ${state.loaded}/${cap} product photos ready · visible mosaics load on demand`);
       hideProcessing();
+      state.scene?.setLogos(sceneLogos());
       if(lazyLogoQueue.length&&!lazyLogoWorker)void processLazyLogoQueue();
       return;
     }
