@@ -50,6 +50,7 @@ export interface TreeCallbacks {
   activate: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, area: 'ring' | 'tile') => void;
   requestVisible: (logoIds: string[]) => void;
   requestMosaicAssets: (logoIds: string[], layerBand: number, productDetail: boolean) => void;
+  requestMosaicMapping: (logoId: string) => void;
   requestLogo: (logoId: string) => void;
   retainVisible: (logoIds: string[]) => void;
   requestProducts: (products: TreeProduct[]) => void;
@@ -973,7 +974,10 @@ export class TreeScene extends Phaser.Scene {
       image.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile')});
       image.on('pointerout',()=>this.callbacks.leave());
       image.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,world.x,world.y,this.cameras.main.zoom,'tile')});
-      if(this.detailBand()>0)this.addHighQualityLogoChunks(logo,x,y,width,height);
+      if(this.detailBand()>0){
+        this.callbacks.requestMosaicMapping(logo.id);
+        this.addHighQualityLogoChunks(logo,x,y,width,height);
+      }
 
     });
 

@@ -212,7 +212,6 @@ function requestServerMosaicAssets(ids:string[],band:number,requestProducts:bool
   for(const id of ids){
     const saved=getServerMosaicState(id);saved.retained=true;saved.wantedLayer=layer;saved.wantsProducts=requestProducts;pendingServerReleases.delete(id);
     if(saved.currentLayer!==layer&&!saved.loadingLayer)serverLayerQueue.set(id,layer);
-    if(requestProducts)requestServerMosaicMapping(id);
   }
   syncServerProductDemand();
   if(serverLayerQueue.size&&!serverLayerWorker)void processServerLayerQueue();
@@ -717,7 +716,7 @@ function connectScene(){
       const product=getProductAt(logo,x,y)||(state.tooltipProduct?.logoId===logo.id?state.tooltipProduct.product:undefined);
       if(product)showProduct(product);else if(record)showBrand(record);
     },
-    requestVisible:requestVisibleLogos,requestMosaicAssets:requestServerMosaicAssets,requestLogo:requestOneLogo,retainVisible:retainVisibleLogos,requestProducts:requestProductBitmaps
+    requestVisible:requestVisibleLogos,requestMosaicAssets:requestServerMosaicAssets,requestMosaicMapping:requestServerMosaicMapping,requestLogo:requestOneLogo,retainVisible:retainVisibleLogos,requestProducts:requestProductBitmaps
   });
   state.scene=treeScene;
   state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
