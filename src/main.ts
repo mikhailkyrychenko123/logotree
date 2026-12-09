@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TreeScene, type ThirdLayerMode, type TreeDiagnosticMode, type TreeLogo, type TreeProduct } from './game';
+import { TreeScene, type ThirdLayerMode, type TreeDiagnosticMode, type TreeLogo, type TreeProduct, type TreeRenderMode } from './game';
 import { createStressLogoCanvases, STRESS_LOGO_TOTAL } from './stress-logos';
 import './style.css';
 
@@ -19,6 +19,7 @@ const diagnosticEnabled=diagnosticParams.has('diag');
 const diagnosticValue=diagnosticParams.get('diag');
 const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'||diagnosticValue==='products'?diagnosticValue:'full';
 const thirdLayerMode:ThirdLayerMode=diagnosticParams.get('layer3')==='products'?'products':'webp';
+const treeRenderMode:TreeRenderMode=diagnosticParams.get('tree')==='svg'?'svg':'tiles';
 const requestedHoverMode=diagnosticParams.get('hover');
 const initialHoverMode: 'default'|'threshold'|'off'=requestedHoverMode==='default'||requestedHoverMode==='off'||requestedHoverMode==='threshold'?requestedHoverMode:'threshold';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
@@ -76,11 +77,12 @@ function refreshDiagnosticStats(){
   const mb=(bytes:number)=>(bytes/1024/1024).toFixed(1);
   const heap=(performance as Performance&{memory?:{usedJSHeapSize:number;jsHeapSizeLimit:number}}).memory;
   panel.textContent=[
-    `mode ${scene?.mode||diagnosticMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
+    `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
     `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
     `tree draw ${scene?.treeDrawCount??0} · raster bake ${scene?.treeRasterBakeCount??0} · last ${scene?.lastDrawMs?.toFixed(1)??'0.0'} ms / bake ${scene?.lastRasterBakeMs?.toFixed(1)??'0.0'} ms`,
+    `tree SVG ${scene?.treeSvgReady?'ready':'building'} · ${(scene?.treeSvgBytes??0).toLocaleString()} bytes · worker ${(scene?.treeSvgBuildMs??0).toFixed(1)} ms`,
     `JS heap ${heap?`${mb(heap.usedJSHeapSize)} / ${mb(heap.jsHeapSizeLimit)} MiB`:'unavailable'}`,
     `Phaser textures ${scene?.phaserTextures??'—'} · tree tiles ${scene?.activeRasterCount??0} active / ${scene?.rasterCount??0} cached · ~${mb(scene?.rasterBytes||0)} MiB GPU · ${scene?.rasterPersistentCount??0} WebP / ~${mb(scene?.rasterPersistentBytes||0)} MiB saved · hits ${scene?.rasterCacheHitCount??0} · restores ${scene?.rasterRestoreCount??0} · logos ${scene?.logoImageCount??0} / ~${mb(scene?.logoImageBytes||0)} MiB · detail ${scene?.detailTextureCount??0} / ~${mb(scene?.detailBytes||0)} MiB`
   ].join(' | ');
@@ -822,10 +824,10 @@ function connectScene(){
       if(product)showProduct(product);else if(record)showBrand(record);
     },
     requestVisible:requestVisibleLogos,requestMosaicAssets:requestServerMosaicAssets,requestMosaicMapping:requestServerMosaicMapping,requestLogo:requestOneLogo,retainVisible:retainVisibleLogos,requestProducts:requestProductBitmaps
-  },diagnosticMode,thirdLayerMode);
+  },diagnosticMode,thirdLayerMode,treeRenderMode);
   state.scene=treeScene;
   if(diagnosticEnabled)$('diagStats').removeAttribute('hidden');
-  state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
+  state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:treeRenderMode==='svg',antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
   window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—');refreshDiagnosticStats()},500);
 }
 function drawPreview(canvas:HTMLCanvasElement){const p=$<HTMLCanvasElement>('previewCanvas').getContext('2d')!;p.clearRect(0,0,280,150);const s=Math.min(260/canvas.width,132/canvas.height),w=canvas.width*s,h=canvas.height*s;p.drawImage(canvas,(280-w)/2,(150-h)/2,w,h)}

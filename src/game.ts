@@ -11,6 +11,7 @@ const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
 
 export type TreeDiagnosticMode = 'full' | 'empty' | 'tree' | 'logos' | 'products';
 export type ThirdLayerMode = 'webp' | 'products';
+export type TreeRenderMode = 'tiles' | 'svg';
 
 export interface TreeProduct {
   key: string;
@@ -72,6 +73,14 @@ interface StoredTreeRasterTile {
   bytes: number;
 }
 
+interface StoredTreeSvg {
+  layout: string;
+  worldWidth: number;
+  worldHeight: number;
+  blob: Blob;
+  bytes: number;
+}
+
 function treeLayoutCacheKey(logos: TreeLogo[]): string {
   let hash = 2166136261,hash2=0x9e3779b9;
   const parts = logos.map(logo => {
@@ -106,17 +115,40 @@ function treeLayoutCacheKey(logos: TreeLogo[]): string {
 function openTreeRasterDatabase(): Promise<IDBDatabase | null> {
   if (!('indexedDB' in window)) return Promise.resolve(null);
   return new Promise(resolve => {
-    const request = indexedDB.open('logotree-tree-tiles-v1', 1);
+    const request = indexedDB.open('logotree-tree-tiles-v1', 2);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains('tiles')) {
         const store = db.createObjectStore('tiles', { keyPath: 'key' });
         store.createIndex('layout', 'layout', { unique: false });
       }
+      if (!db.objectStoreNames.contains('fullTrees')) db.createObjectStore('fullTrees', { keyPath: 'layout' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => resolve(null);
     request.onblocked = () => resolve(null);
+  });
+}
+
+function loadStoredTreeSvg(layout: string): Promise<StoredTreeSvg | null> {
+  return openTreeRasterDatabase().then(db => {
+    if (!db) return null;
+    return new Promise<StoredTreeSvg | null>(resolve => {
+      const request = db.transaction('fullTrees', 'readonly').objectStore('fullTrees').get(layout);
+      request.onsuccess = () => resolve((request.result as StoredTreeSvg | undefined) || null);
+      request.onerror = () => resolve(null);
+      db.onversionchange = () => db.close();
+    }).finally(() => db.close());
+  });
+}
+
+function saveStoredTreeSvg(svg: StoredTreeSvg): void {
+  void openTreeRasterDatabase().then(db => {
+    if (!db) return;
+    const transaction = db.transaction('fullTrees', 'readwrite');
+    transaction.objectStore('fullTrees').put(svg);
+    transaction.oncomplete = () => db.close();
+    transaction.onerror = () => db.close();
   });
 }
 
@@ -201,6 +233,7 @@ export class TreeScene extends Phaser.Scene {
   private callbacks: TreeCallbacks;
   private diagnosticMode: TreeDiagnosticMode;
   private thirdLayerMode: ThirdLayerMode;
+  private treeRenderMode: TreeRenderMode;
   private positions = new Map<string, { x: number; y: number; width: number; height: number; focusX?: number; focusY?: number; focusWidth?: number; focusHeight?: number }>();
   private positionsByY: Array<{id:string;y:number;top:number;bottom:number}> = [];
   private logoById = new Map<string, TreeLogo>();
@@ -228,6 +261,19 @@ export class TreeScene extends Phaser.Scene {
   private treeRasterHydrationToken = 0;
   private treeRasterPrebuildToken = 0;
   private treeRasterPrebuildTimer = 0;
+  private treeSvgWorker?: Worker;
+  private treeSvgImage?: HTMLImageElement;
+  private treeSvgObjectUrl = '';
+  private treeSvgStored?: StoredTreeSvg | null;
+  private treeSvgCacheReady = false;
+  private treeSvgLayoutKey = '';
+  private treeSvgRequestSignature = '';
+  private treeSvgDisplayedSignature = '';
+  private treeSvgToken = 0;
+  private treeSvgDisplayWidth = 0;
+  private treeSvgDisplayHeight = 0;
+  private treeSvgBytes = 0;
+  private treeSvgBuildMs = 0;
   private treeRasterPersistentBytes = 0;
   private treeRasterRestoreCount = 0;
   private treeRasterCacheHitCount = 0;
@@ -256,17 +302,49 @@ export class TreeScene extends Phaser.Scene {
   private lastDrawMs = 0;
   private lastRasterBakeMs = 0;
 
-  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full', thirdLayerMode: ThirdLayerMode = 'webp') {
+  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full', thirdLayerMode: ThirdLayerMode = 'webp', treeRenderMode: TreeRenderMode = 'tiles') {
     super('LogotreeScene');
     this.callbacks = callbacks;
     this.diagnosticMode = diagnosticMode;
     this.thirdLayerMode = thirdLayerMode;
+    this.treeRenderMode = treeRenderMode;
   }
 
   preload(): void {
   }
 
   create(): void {
+    if (this.treeRenderMode === 'svg') {
+      const host = document.getElementById('gameHost');
+      const canvas = host?.querySelector('canvas');
+      if (host) {
+        const image = document.createElement('img');
+        image.className = 'tree-svg-layer';
+        image.alt = '';
+        image.draggable = false;
+        image.decoding = 'async';
+        image.style.display = 'none';
+        if (canvas) host.insertBefore(image, canvas); else host.prepend(image);
+        this.treeSvgImage = image;
+      }
+      try {
+        this.treeSvgWorker = new Worker(new URL('./tree-svg-worker.ts', import.meta.url), { type: 'module' });
+        this.treeSvgWorker.onmessage = (event: MessageEvent<{token:number;layout:string;width:number;height:number;svg:string;buildMs:number}>) => {
+          const result = event.data;
+          const signature = `${result.layout}:${Math.ceil(result.width)}x${Math.ceil(result.height)}`;
+          if (result.token !== this.treeSvgToken || result.layout !== this.treeSvgLayoutKey || signature !== this.treeSvgRequestSignature) return;
+          const blob = new Blob([result.svg], { type: 'image/svg+xml' });
+          this.treeSvgBuildMs = result.buildMs;
+          this.treeSvgBytes = blob.size;
+          const record: StoredTreeSvg = { layout: result.layout, worldWidth: Math.ceil(result.width), worldHeight: Math.ceil(result.height), blob, bytes: blob.size };
+          this.treeSvgStored = record;
+          this.showTreeSvg(blob, signature, record.worldWidth, record.worldHeight);
+          saveStoredTreeSvg(record);
+        };
+      } catch (error) {
+        console.warn('SVG tree worker is unavailable', error);
+      }
+    }
     this.input.mouse?.disableContextMenu();
     this.input.addPointer(1);
     this.input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown[], _dx: number, dy: number) => {
@@ -359,6 +437,7 @@ export class TreeScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (!this.logos.length || this.diagnosticMode === 'empty') return;
+    if (this.treeRenderMode === 'svg') this.updateTreeSvgViewport();
     this.cullingElapsed += delta;
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const top=topLeft.y,bottom=bottomRight.y,span=Math.max(1,bottom-top),spanX=Math.max(1,bottomRight.x-topLeft.x);
@@ -684,6 +763,25 @@ export class TreeScene extends Phaser.Scene {
   private switchTreeRasterLayout(nextLayout:string):void{
     if(nextLayout===this.layoutSignature)return;
     this.layoutSignature=nextLayout;this.layoutRevision++;
+    if (this.treeRenderMode === 'svg') {
+      this.treeSvgLayoutKey = nextLayout;
+      this.treeSvgRequestSignature = '';
+      this.treeSvgCacheReady = false;
+      this.treeSvgStored = null;
+      const token = ++this.treeSvgToken;
+      void loadStoredTreeSvg(nextLayout).then(record => {
+        if (token !== this.treeSvgToken || nextLayout !== this.treeSvgLayoutKey) return;
+        this.treeSvgStored = record;
+        this.treeSvgCacheReady = true;
+        if (this.sys.isActive()) this.drawTree(false);
+      }).catch(() => {
+        if (token !== this.treeSvgToken || nextLayout !== this.treeSvgLayoutKey) return;
+        this.treeSvgStored = null;
+        this.treeSvgCacheReady = true;
+        if (this.sys.isActive()) this.drawTree(false);
+      });
+      return;
+    }
     for(const entry of this.treeRasterCache.values())if(this.textures.exists(entry.textureKey))this.textures.remove(entry.textureKey);
     this.treeRasterCache.clear();
     this.treeRasterBlobs.clear();
@@ -745,6 +843,10 @@ export class TreeScene extends Phaser.Scene {
     return {
       mode:this.diagnosticMode,
       thirdLayer:this.thirdLayerMode,
+      treeRenderer:this.treeRenderMode,
+      treeSvgBytes:this.treeSvgBytes,
+      treeSvgBuildMs:this.treeSvgBuildMs,
+      treeSvgReady:!!this.treeSvgDisplayedSignature,
       phaserTextures:Object.keys(this.textures.list).length,
       rasterCount:raster.length,
       rasterBytes:raster.reduce((sum,item)=>sum+item.bytes,0),
@@ -881,7 +983,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private prebuildTreeRasterTiles(token:number): void {
-    if(token!==this.treeRasterPrebuildToken||!this.treeRasterStorageReady||!this.sys.isActive()||!this.logos.length)return;
+    if(this.treeRenderMode==='svg'||token!==this.treeRasterPrebuildToken||!this.treeRasterStorageReady||!this.sys.isActive()||!this.logos.length)return;
     if(this.diagnosticMode!=='full'&&this.diagnosticMode!=='tree')return;
     const densities=[1,...(this.worldWidth*2<=8192?[2]:[])];
     const xCount=Math.ceil(this.worldWidth/TREE_RASTER_TILE_SIZE),yCount=Math.ceil(this.worldHeight/TREE_RASTER_TILE_SIZE);
@@ -900,10 +1002,75 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private scheduleTreeRasterPrebuild(): void {
+    if(this.treeRenderMode==='svg')return;
     this.treeRasterPrebuildToken++;
     const token=this.treeRasterPrebuildToken;
     window.clearTimeout(this.treeRasterPrebuildTimer);
     this.treeRasterPrebuildTimer=window.setTimeout(()=>this.prebuildTreeRasterTiles(token),800);
+  }
+
+  private showTreeSvg(blob: Blob, signature: string, width: number, height: number): void {
+    const image = this.treeSvgImage;
+    if (!image) return;
+    const nextUrl = URL.createObjectURL(blob);
+    const previousUrl = this.treeSvgObjectUrl;
+    image.onload = () => {
+      this.treeSvgObjectUrl = nextUrl;
+      this.treeSvgDisplayWidth = width;
+      this.treeSvgDisplayHeight = height;
+      this.treeSvgDisplayedSignature = signature;
+      image.style.width = `${width}px`;
+      image.style.height = `${height}px`;
+      image.style.display = 'block';
+      if (previousUrl && previousUrl !== nextUrl) URL.revokeObjectURL(previousUrl);
+      this.updateTreeSvgViewport();
+    };
+    image.onerror = () => URL.revokeObjectURL(nextUrl);
+    image.src = nextUrl;
+  }
+
+  private updateTreeSvgViewport(): void {
+    const image = this.treeSvgImage;
+    if (!image || !this.cameras?.main || !this.treeSvgDisplayWidth || !this.treeSvgDisplayHeight) return;
+    const camera = this.cameras.main, topLeft = camera.getWorldPoint(0, 0), zoom = camera.zoom;
+    image.style.transform = `translate3d(${-topLeft.x * zoom}px,${-topLeft.y * zoom}px,0) scale(${zoom})`;
+  }
+
+  private ensureTreeSvg(logoLayouts: Array<{logo:TreeLogo;index:number;side:number;attach:{x:number;y:number};width:number;height:number;x:number;y:number}>, tierCount:number, treeWidth:number): void {
+    if (this.treeRenderMode !== 'svg' || !this.treeSvgCacheReady || !this.treeSvgWorker) return;
+    const width = Math.ceil(this.worldWidth), height = Math.ceil(this.worldHeight);
+    const signature = `${this.treeSvgLayoutKey}:${width}x${height}`;
+    if (signature === this.treeSvgDisplayedSignature || signature === this.treeSvgRequestSignature) return;
+    const cached = this.treeSvgStored;
+    if (cached && cached.layout === this.treeSvgLayoutKey && cached.worldWidth === width && cached.worldHeight === height) {
+      this.treeSvgBytes = cached.bytes;
+      this.treeSvgBuildMs = 0;
+      this.showTreeSvg(cached.blob, signature, width, height);
+      return;
+    }
+    const logos = logoLayouts.map(({logo,index,side,attach,width:logoWidth,height:logoHeight,x,y}) => {
+      let minX=logo.width,minY=logo.height,maxX=-1,maxY=-1;
+      const cells=logo.shapeCells;
+      if(cells){
+        for(let cell=0;cell<cells.length;cell++)if(cells[cell]){
+          const cx=cell%logo.width,cy=Math.floor(cell/logo.width);minX=Math.min(minX,cx);minY=Math.min(minY,cy);maxX=Math.max(maxX,cx);maxY=Math.max(maxY,cy);
+        }
+      }else{
+        for(const cell of logo.productsByCell.keys()){
+          const cx=cell%logo.width,cy=Math.floor(cell/logo.width);minX=Math.min(minX,cx);minY=Math.min(minY,cy);maxX=Math.max(maxX,cx);maxY=Math.max(maxY,cy);
+        }
+      }
+      if(maxX<0){minX=0;minY=0;maxX=logo.width-1;maxY=logo.height-1}
+      const margin=logo.stress?5:9,stepX=logoWidth/logo.width,stepY=logoHeight/logo.height;
+      const left=x-(logoWidth+2*margin*stepX)/2,top=y-(logoHeight+2*margin*stepY)/2;
+      const leafLeft=minX-margin,leafRight=maxX+1+margin,leafTop=minY-margin,leafBottom=maxY+1+margin;
+      const leafCenterY=(leafTop+leafBottom)/2;
+      const edge={x:left+((side<0?leafRight:leafLeft)+margin)*stepX,y:top+(leafCenterY+margin)*stepY};
+      return {index,side,attach,edge};
+    });
+    const token=++this.treeSvgToken;
+    this.treeSvgRequestSignature=signature;
+    this.treeSvgWorker.postMessage({token,layout:this.treeSvgLayoutKey,width,height,treeWidth,tierCount,logos});
   }
 
   private pruneTreeRasterCache(keep:Set<string>): void {
@@ -1043,7 +1210,7 @@ export class TreeScene extends Phaser.Scene {
     const drawTreeGeometry=bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree';
     const drawLogoImages=!bakeOnly&&(this.diagnosticMode==='full'||this.diagnosticMode==='logos'||this.diagnosticMode==='products');
     const density=tileDensityOverride||this.treeRasterDensity();
-    const activeTiles=!bakeOnly&&drawTreeGeometry?this.activeTreeRasterTiles(density):[];
+    const activeTiles=!bakeOnly&&drawTreeGeometry&&this.treeRenderMode==='tiles'?this.activeTreeRasterTiles(density):[];
     const rows=[...new Set(activeTiles.map(tile=>tile.y))].sort((a,b)=>Math.abs(a*TREE_RASTER_TILE_SIZE+TREE_RASTER_TILE_SIZE/2-(viewTop+viewBottom)/2)-Math.abs(b*TREE_RASTER_TILE_SIZE+TREE_RASTER_TILE_SIZE/2-(viewTop+viewBottom)/2));
     if(!bakeOnly&&drawTreeGeometry)for(const tile of activeTiles){
       const preferred=this.treeRasterTileKey(this.treeRasterLayoutKey,density,tile.x,tile.y);
@@ -1052,7 +1219,7 @@ export class TreeScene extends Phaser.Scene {
       if(record&&!this.treeRasterCache.has(record.key))this.restoreTreeRasterTile(record);
     }
     let rowToBake:number|null=tileTopOverride===undefined?null:Math.floor(tileTopOverride/TREE_RASTER_TILE_SIZE);
-    if(!bakeOnly&&drawTreeGeometry&&this.treeRasterStorageReady){
+    if(!bakeOnly&&drawTreeGeometry&&this.treeRenderMode==='tiles'&&this.treeRasterStorageReady){
       rowToBake=rows.find(y=>activeTiles.filter(tile=>tile.y===y).some(tile=>{
         const key=this.treeRasterTileKey(this.treeRasterLayoutKey,density,tile.x,tile.y);
         return !this.treeRasterCache.has(key)&&!this.treeRasterBlobs.has(key)&&!this.pendingTreeRasterWrites.has(key)&&!this.pendingTreeRasterRestores.has(key);
@@ -1110,6 +1277,7 @@ export class TreeScene extends Phaser.Scene {
       return {logo,index,side,attach,width,height,x,y};
     });
     this.positionsByY.sort((a,b)=>a.top-b.top);
+    this.ensureTreeSvg(logoLayouts,tierCount,treeWidth);
     const visibleIds=new Set(this.visibleLogoIds());
     const usedLogoTextureSources=new Set<string>();
     const tree=bakeOnly?this.make.graphics({x:0,y:0},false):this.add.graphics().setDepth(1);
