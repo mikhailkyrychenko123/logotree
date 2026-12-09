@@ -234,6 +234,7 @@ export class TreeScene extends Phaser.Scene {
   private diagnosticMode: TreeDiagnosticMode;
   private thirdLayerMode: ThirdLayerMode;
   private treeRenderMode: TreeRenderMode;
+  private productZoomStart?: number;
   private positions = new Map<string, { x: number; y: number; width: number; height: number; focusX?: number; focusY?: number; focusWidth?: number; focusHeight?: number }>();
   private positionsByY: Array<{id:string;y:number;top:number;bottom:number}> = [];
   private logoById = new Map<string, TreeLogo>();
@@ -284,6 +285,7 @@ export class TreeScene extends Phaser.Scene {
   private renderWindowRight = 0;
   private renderedDetailBand = -1;
   private renderedMosaicBand = -1;
+  private renderedOriginalLogoMode = false;
   private lastTreeRootY: number | null = null;
   private lastTreeRootX: number | null = null;
   private cullingElapsed = 0;
@@ -302,12 +304,13 @@ export class TreeScene extends Phaser.Scene {
   private lastDrawMs = 0;
   private lastRasterBakeMs = 0;
 
-  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full', thirdLayerMode: ThirdLayerMode = 'webp', treeRenderMode: TreeRenderMode = 'tiles') {
+  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full', thirdLayerMode: ThirdLayerMode = 'webp', treeRenderMode: TreeRenderMode = 'tiles', productZoomStart?: number) {
     super('LogotreeScene');
     this.callbacks = callbacks;
     this.diagnosticMode = diagnosticMode;
     this.thirdLayerMode = thirdLayerMode;
     this.treeRenderMode = treeRenderMode;
+    this.productZoomStart = diagnosticMode === 'products' && Number.isFinite(productZoomStart) ? productZoomStart : undefined;
   }
 
   preload(): void {
@@ -447,7 +450,7 @@ export class TreeScene extends Phaser.Scene {
       const margin=span*.2,marginX=spanX*.2;
       const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight)
         ||(topLeft.x-marginX<this.renderWindowLeft&&this.renderWindowLeft>0)||(bottomRight.x+marginX>this.renderWindowRight&&this.renderWindowRight<this.worldWidth);
-      const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand||this.treeRasterDensity()!==this.renderedTreeRasterDensity;
+      const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand||this.usesOriginalLogoImages()!==this.renderedOriginalLogoMode||this.treeRasterDensity()!==this.renderedTreeRasterDensity;
       const previousLogos=this.logos;
       this.emitVisibleDemand();
       // If retention replaced off-screen mosaics, its callback already drew
@@ -474,6 +477,7 @@ export class TreeScene extends Phaser.Scene {
     const logo=this.logos.find(item=>item.width>0);
     if(!logo)return 0;
     const cellWorld=250/logo.width,cellScreen=cellWorld*zoom;
+    if(this.productZoomStart!==undefined&&zoom>=this.productZoomStart)return Math.max(1,cellScreen<8?0:cellScreen<56?1:cellScreen<112?2:cellScreen<200?3:4);
     if(cellScreen<8)return 0;
     if(cellScreen<56)return 1;
     if(cellScreen<112)return 2;
@@ -490,6 +494,16 @@ export class TreeScene extends Phaser.Scene {
     if(cellScreen>=6)return this.thirdLayerMode==='products'||this.diagnosticMode==='products'?1:2;
     if(cellScreen>=3)return 1;
     return 0;
+  }
+
+  private usesOriginalLogoImages(): boolean {
+    return this.productZoomStart !== undefined && this.cameras.main.zoom < this.productZoomStart;
+  }
+
+  private productDetailActive(): boolean {
+    return this.thirdLayerMode === 'products'
+      && this.detailBand() > 0
+      && (this.productZoomStart === undefined || this.cameras.main.zoom >= this.productZoomStart);
   }
 
   private visibleDetailSignature(): string {
@@ -664,6 +678,38 @@ export class TreeScene extends Phaser.Scene {
     });
   }
 
+  private enableBrandGalleryHitZone(logo: TreeLogo, x: number, y: number, width: number, height: number, includeLogo: boolean): void {
+    const marginX = Math.max(width * .08, 14 / this.cameras.main.zoom);
+    const marginY = Math.max(height * .12, 14 / this.cameras.main.zoom);
+    const zoneWidth = width + marginX * 2, zoneHeight = height + marginY * 2;
+    const zone = this.add.zone(x, y, zoneWidth, zoneHeight).setDepth(3.1);
+    const zoneArea = new Phaser.Geom.Rectangle(0, 0, zoneWidth, zoneHeight);
+    const logoArea = new Phaser.Geom.Rectangle(marginX, marginY, width, height);
+    zone.setInteractive(zoneArea, (area: Phaser.Geom.Rectangle, localX: number, localY: number) => {
+      if (!Phaser.Geom.Rectangle.Contains(area, localX, localY)) return false;
+      if (includeLogo || !Phaser.Geom.Rectangle.Contains(logoArea, localX, localY)) return true;
+      const gridX = (localX - marginX) / width * logo.width;
+      const gridY = (localY - marginY) / height * logo.height;
+      const column = Math.floor(gridX), row = Math.floor(gridY);
+      return !logo.productsByCell.has(row * logo.width + column);
+    });
+    zone.on('pointerover', (pointer: Phaser.Input.Pointer) => {
+      const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      this.callbacks.hover(logo, world.x, world.y, this.cameras.main.zoom, pointer, 'ring');
+    });
+    zone.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      this.callbacks.hover(logo, world.x, world.y, this.cameras.main.zoom, pointer, 'ring');
+    });
+    zone.on('pointerout', () => this.callbacks.leave());
+    zone.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (this.dragMoved) return;
+      this.clearFocusForClick(logo.id);
+      const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      this.callbacks.activate(logo, world.x, world.y, this.cameras.main.zoom, 'ring');
+    });
+  }
+
   private enableProductInteractions(
     image: Phaser.GameObjects.Image,
     logo: TreeLogo,
@@ -730,8 +776,9 @@ export class TreeScene extends Phaser.Scene {
     const bufferedChanged=bufferedSignature!==this.bufferedSignature;
     if(bufferedChanged){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(bufferedIds)}
     const span=bottomRight.y-topLeft.y,pad=span*1.25;
-    const layerBand=this.mosaicBand(),productDetail=this.thirdLayerMode==='products'&&this.detailBand()>0;
-    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}`;
+    const layerBand=this.mosaicBand(),productDetail=this.productDetailActive();
+    const originalLogos=this.usesOriginalLogoImages();
+    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}:${originalLogos?1:0}`;
     if(!force&&!bufferedChanged&&stageKey===this.demandSignature)return;
     this.demandSignature=stageKey;
     this.callbacks.requestMosaicAssets(bufferedIds,layerBand,productDetail);
@@ -1237,6 +1284,7 @@ export class TreeScene extends Phaser.Scene {
       this.renderWindowRight=activeTiles.length?Math.min(this.worldWidth,Math.max(...activeTiles.map(tile=>tile.left+tile.width))):this.worldWidth;
       this.renderedDetailBand=this.detailBand();
       this.renderedMosaicBand=this.mosaicBand();
+      this.renderedOriginalLogoMode=this.usesOriginalLogoImages();
       this.renderedTreeRasterDensity=density;
     }
     const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
@@ -1401,9 +1449,10 @@ export class TreeScene extends Phaser.Scene {
         const band=this.mosaicBand();
         const useDetail=band>=2&&!!logo.detailImage;
         const useIntermediate=band>=1&&!!logo.intermediateImage;
-        if(this.detailBand()>0)this.callbacks.requestMosaicMapping(logo.id);
-        const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
-        const sourceId=`${logo.id}|${useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
+        const showOriginal=this.usesOriginalLogoImages();
+        if(this.productDetailActive())this.callbacks.requestMosaicMapping(logo.id);
+        const displaySource=showOriginal?logo.originalCanvas:useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
+        const sourceId=`${logo.id}|${showOriginal?'original':useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
         usedLogoTextureSources.add(sourceId);
         const textureKey=`logo-mosaic-${sourceId}`;
         if(!this.textures.exists(textureKey)||this.logoTextureSources.get(sourceId)!==displaySource){
@@ -1414,8 +1463,17 @@ export class TreeScene extends Phaser.Scene {
           if(!isImage)(texture as Phaser.Textures.CanvasTexture|null)?.refresh();
           this.logoTextureSources.set(sourceId,displaySource);
         }
-        const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
-        if(this.diagnosticMode==='products')this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
+        const originalScale=showOriginal?Math.min(width/Math.max(1,displaySource.width),height/Math.max(1,displaySource.height)):1;
+        const displayWidth=showOriginal?displaySource.width*originalScale:width;
+        const displayHeight=showOriginal?displaySource.height*originalScale:height;
+        const image=this.add.image(x,y,textureKey).setDisplaySize(displayWidth,displayHeight).setDepth(3);
+        if(this.diagnosticMode==='products'){
+          if(showOriginal)this.enableBrandGalleryHitZone(logo,x,y,displayWidth,displayHeight,true);
+          else{
+            this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
+            this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
+          }
+        }
         return;
       }
       const branchCenterY=(attach.y+y)/2,branchPad=Math.abs(attach.y-y)/2+height/2+260;
