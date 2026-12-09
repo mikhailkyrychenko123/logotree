@@ -48,7 +48,6 @@ export interface TreeCallbacks {
   activate: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, area: 'ring' | 'tile') => void;
   requestVisible: (logoIds: string[]) => void;
   requestLogo: (logoId: string) => void;
-  promoAnchors: (anchors: Array<{id:string;x:number;y:number;side:number;zoom:number}>) => void;
 }
 
 function drawDashedCornerMarks(graphics: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number): void {
@@ -126,7 +125,6 @@ export class TreeScene extends Phaser.Scene {
   private detailCacheBytes = 0;
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
-  private promoElapsed = 0;
 
   constructor(callbacks: TreeCallbacks) {
     super('LogotreeScene');
@@ -238,21 +236,6 @@ export class TreeScene extends Phaser.Scene {
       if(outside||this.detailBand()!==this.renderedDetailBand)this.drawTree(false);
       this.emitVisibleDemand();
     }
-    this.promoElapsed+=delta;
-    if(this.promoElapsed>=50){this.promoElapsed=0;this.emitPromoAnchors()}
-  }
-
-  private emitPromoAnchors():void{
-    const camera=this.cameras.main,zoom=camera.zoom;
-    const anchors=this.positionsByY.slice(0,5).map(item=>{
-      const position=this.positions.get(item.id),index=this.logoIndexById.get(item.id);
-      if(!position||index===undefined)return null;
-      const tier=Math.floor(index/LOGOS_PER_TIER),slot=index%LOGOS_PER_TIER;
-      const tierSide=Math.sin((tier+1)*2.399963229728653)>0?1:-1;
-      const side=slot===1?-tierSide:tierSide;
-      return{id:item.id,x:(position.x-camera.scrollX)*zoom,y:(position.y-camera.scrollY)*zoom,side,zoom};
-    }).filter((item):item is {id:string;x:number;y:number;side:number;zoom:number}=>!!item);
-    this.callbacks.promoAnchors(anchors);
   }
 
   private visibleLogoSignature(): string {

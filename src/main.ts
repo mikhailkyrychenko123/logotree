@@ -20,7 +20,7 @@ let lazyLogoWorker=false;
 let lazyLogoStage=0;
 let searchResultLimit=10;
 let galleryLimit=10;
-let productTileHoverMode:'default'|'threshold'|'off'='default';
+let productTileHoverMode:'default'|'threshold'|'off'='threshold';
 const fmt=(n:number)=>new Intl.NumberFormat('en-US').format(n);
 function rgbLab(rgb:[number,number,number]):[number,number,number]{const k=rgb.join(',');const old=colorCache.get(k);if(old)return old;const lin=rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});let x=(lin[0]*.4124+lin[1]*.3576+lin[2]*.1805)/.95047,y=lin[0]*.2126+lin[1]*.7152+lin[2]*.0722,z=(lin[0]*.0193+lin[1]*.1192+lin[2]*.9505)/1.08883;const f=(v:number)=>v>.008856?Math.cbrt(v):7.787*v+16/116;const L=116*f(y)-16,a=500*(f(x)-f(y)),b=200*(f(y)-f(z));const out:[number,number,number]=[L,a,b];colorCache.set(k,out);return out}
 const dist=(a:[number,number,number],b:[number,number,number])=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
@@ -341,29 +341,6 @@ async function processLazyLogoQueue(){
     else if(rebuildQueued&&!state.busy&&!backgroundUpdating){rebuildQueued=false;window.setTimeout(()=>void rebuildBuffered(),0)}
   }
 }
-function renderPromoCards(anchors:Array<{id:string;x:number;y:number;side:number;zoom:number}>){
-  const overlay=$('promoOverlay'),wanted=new Set(anchors.map(anchor=>anchor.id));
-  for(const child of Array.from(overlay.children))if(!wanted.has((child as HTMLElement).dataset.logoId||''))child.remove();
-  for(const anchor of anchors){
-    const record=state.logos.find(logo=>logo.id===anchor.id);if(!record)continue;
-    const product=record.tree?.productsByCell.values().next().value as TreeProduct|undefined||record.candidates?.find(candidate=>candidate.product)?.product;
-    if(!product?.imageUrl)continue;
-    const key=anchor.id+'|'+product.key;
-    let card=overlay.querySelector<HTMLElement>(`[data-logo-id="${CSS.escape(anchor.id)}"]`);
-    if(!card||card.dataset.productKey!==key){
-      card?.remove();card=document.createElement('article');card.className='promo-card';card.dataset.logoId=anchor.id;card.dataset.productKey=key;
-      const image=document.createElement('img');image.src=product.imageUrl;image.alt=product.title;image.loading='lazy';image.decoding='async';
-      const badge=document.createElement('span');badge.className='promo-badge';badge.textContent='−30%';
-      const title=document.createElement('strong');title.textContent=product.title||'Featured product';
-      const price=document.createElement('p');price.className='promo-price';price.textContent=product.price?[product.price,product.currency].filter(Boolean).join(' '):'Featured product';
-      const buy=document.createElement('a');buy.className='promo-buy';buy.textContent='Buy';buy.href='https://www.google.com/search?q='+encodeURIComponent(product.title||record.name);buy.target='_blank';buy.rel='noopener noreferrer';buy.setAttribute('aria-label','Search Google for '+(product.title||record.name));
-      const demo=document.createElement('small');demo.className='promo-demo';demo.textContent='Demo promotion';card.append(image,badge,title,price,buy,demo);overlay.append(card);
-    }
-    const scale=Math.max(.52,Math.min(.95,anchor.zoom));
-    card.style.left=`${anchor.x+anchor.side*210*anchor.zoom}px`;card.style.top=`${anchor.y+18*anchor.zoom}px`;card.style.transform=`translate(-50%,-50%) scale(${scale})`;
-    const host=overlay.getBoundingClientRect();card.hidden=anchor.x < -220 || anchor.y < -230 || anchor.x > host.width+220 || anchor.y > host.height+230;
-  }
-}
 function updateUI(){
   const logos=state.logos,count=logos.filter(logo=>!logo.id.startsWith('demo-')).length;
   $('galleryCount').textContent=String(logos.length);$('branchCount').textContent=`${count} / 120`;
@@ -418,7 +395,7 @@ function connectScene(){
       const product=getProductAt(logo,x,y)||(state.tooltipProduct?.logoId===logo.id?state.tooltipProduct.product:undefined);
       if(product)showProduct(product);else if(record)showBrand(record);
     },
-    requestVisible:requestVisibleLogos,requestLogo:requestOneLogo,promoAnchors:renderPromoCards
+    requestVisible:requestVisibleLogos,requestLogo:requestOneLogo
   });
   state.scene=treeScene;
   state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});

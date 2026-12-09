@@ -36,7 +36,7 @@
               <div class="slider-control"><label for="mosaicAccent">Logo color boost</label><output id="mosaicAccentValue">200%</output><input id="mosaicAccent" type="range" min="0" max="200" step="10" value="200"></div>
               <div class="slider-control"><label for="mosaicFilter">Zoom sharpness</label><output id="mosaicFilterValue">Crisp pixels</output><select id="mosaicFilter"><option value="linear">Smooth</option><option value="nearest" selected>Crisp pixels</option></select></div>
               <div class="slider-control"><label for="tileRotation">Product tile rotation</label><output id="tileRotationValue">Upright</output><select id="tileRotation"><option value="upright" selected>Upright</option><option value="random">Random angle · never upside down</option></select></div>
-              <div class="slider-control"><label for="productHoverMode">Product image hover</label><output id="productHoverValue">Default</output><select id="productHoverMode"><option value="default" selected>Default</option><option value="threshold">Off below 1.6×</option><option value="off">Off on product tiles</option></select><small>Logo preview stays enabled in every mode.</small></div>
+              <div class="slider-control"><label for="productHoverMode">Product image hover</label><output id="productHoverValue">Off below 1.6×</output><select id="productHoverMode"><option value="default">Default</option><option value="threshold" selected>Off below 1.6×</option><option value="off">Off on product tiles</option></select><small>Logo preview stays enabled in every mode.</small></div>
             </div>
           </details>
           <button id="addButton" class="primary-button" disabled>＋ Add to tree</button>
@@ -68,7 +68,7 @@
         <div><h2>Your tree</h2><p>Hover over a product tile · click to inspect · use the wheel to zoom</p></div>
         <div class="tree-tools"><div class="search-wrap"><input id="searchInput" placeholder="Find a company" autocomplete="off" aria-expanded="false" /><div id="searchResults" class="search-results"></div></div><button id="resetView" class="secondary-button">↥ Tree top</button></div>
       </div>
-      <div id="gameHost" class="game-host"><div id="promoOverlay" class="promo-overlay" aria-label="Featured product promotions"></div><div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite"><span class="spinner"></span><strong>Loading product palettes…</strong><small id="loadingText">Reading catalog colors without loading every image</small></div></div>
+      <div id="gameHost" class="game-host"><div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite"><span class="spinner"></span><strong>Loading product palettes…</strong><small id="loadingText">Reading catalog colors without loading every image</small></div></div>
       <div class="tree-status"><i id="statusDot"></i><span id="statusText">Waiting for product palettes…</span></div>
       <div class="tree-help"><span><kbd>Wheel / pinch</kbd> zoom</span><span><kbd>Drag / one finger</kbd> pan</span><span><kbd>Enter</kbd> search</span><span id="fpsStat" aria-live="off">FPS —</span><span id="zoomStat" aria-live="off">Zoom —</span><span id="engineStat">Phaser 4 · TypeScript</span></div>
     </section>
