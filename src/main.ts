@@ -17,7 +17,7 @@ const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T
 const diagnosticParams=new URLSearchParams(location.search);
 const diagnosticEnabled=diagnosticParams.has('diag');
 const diagnosticValue=diagnosticParams.get('diag');
-const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'?diagnosticValue:'full';
+const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'||diagnosticValue==='products'?diagnosticValue:'full';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
 const colorCache=new Map<string,[number,number,number]>();
 const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
@@ -837,7 +837,7 @@ async function rebuildBuffered(){
 }
 async function start(){
   bindUI();bindRotationUI();bindProductHoverUI();connectScene();
-  void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
+  if(diagnosticMode==='full'||diagnosticMode==='tree')void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
   try{
     // The export-only route skips the six-logo preview and prepares exactly the 130 test logos.
     state.logos=exportStressMosaics

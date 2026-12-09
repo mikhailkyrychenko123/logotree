@@ -6,9 +6,10 @@ const TREE_CHUNK_COUNT = 24;
 const MAX_BUFFERED_LOGOS = 24;
 const DETAIL_CHUNK_CELLS = 4;
 const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+const DETAIL_CACHE_IDLE_MS = 1200;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
 
-export type TreeDiagnosticMode = 'full' | 'empty' | 'tree' | 'logos';
+export type TreeDiagnosticMode = 'full' | 'empty' | 'tree' | 'logos' | 'products';
 
 export interface TreeProduct {
   key: string;
@@ -132,7 +133,6 @@ export class TreeScene extends Phaser.Scene {
   private detailTextureCache = new Map<string, { textureKey: string; bytes: number; usedAt: number }>();
   private detailLogoTokens = new WeakMap<TreeLogo, number>();
   private nextDetailLogoToken = 1;
-  private detailCacheClock = 0;
   private detailCacheBytes = 0;
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
@@ -248,6 +248,7 @@ export class TreeScene extends Phaser.Scene {
     const span=Math.max(1,bottom-top);
     if(this.cullingElapsed>=120){
       this.cullingElapsed=0;
+      this.evictDetailTextures();
       const margin=span*.2;
       const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight);
       const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand;
@@ -321,7 +322,7 @@ export class TreeScene extends Phaser.Scene {
     const cacheId = `${token}:${chunkX}:${chunkY}`;
     const cached = this.detailTextureCache.get(cacheId);
     if (cached) {
-      cached.usedAt = ++this.detailCacheClock;
+      cached.usedAt = performance.now();
       return { textureKey: cached.textureKey, width, height };
     }
 
@@ -384,18 +385,19 @@ export class TreeScene extends Phaser.Scene {
     texture.setFilter(this.mosaicFilterMode);
     texture.refresh();
     const bytes = width * height * 4;
-    this.detailTextureCache.set(cacheId, { textureKey, bytes, usedAt: ++this.detailCacheClock });
+    this.detailTextureCache.set(cacheId, { textureKey, bytes, usedAt: performance.now() });
     this.detailCacheBytes += bytes;
     return { textureKey, width, height };
   }
 
   private evictDetailTextures(): void {
-    if (this.detailCacheBytes <= DETAIL_CACHE_MAX_BYTES) return;
+    const now = performance.now();
     const candidates = [...this.detailTextureCache.entries()]
-      .filter(([, entry]) => !this.activeDetailTextureKeys.has(entry.textureKey))
+      .filter(([, entry]) => !this.activeDetailTextureKeys.has(entry.textureKey)
+        && (now - entry.usedAt >= DETAIL_CACHE_IDLE_MS || this.detailCacheBytes > DETAIL_CACHE_MAX_BYTES))
       .sort((a, b) => a[1].usedAt - b[1].usedAt);
     for (const [cacheId, entry] of candidates) {
-      if (this.detailCacheBytes <= DETAIL_CACHE_MAX_BYTES) break;
+      if (this.detailCacheBytes <= DETAIL_CACHE_MAX_BYTES && now - entry.usedAt < DETAIL_CACHE_IDLE_MS) break;
       if (this.textures.exists(entry.textureKey)) this.textures.remove(entry.textureKey);
       this.detailTextureCache.delete(cacheId);
       this.detailCacheBytes -= entry.bytes;
@@ -428,9 +430,68 @@ export class TreeScene extends Phaser.Scene {
         const detail = this.getOrCreateDetailChunk(logo, chunkX, chunkY, stepX, stepY);
         if (!detail) continue;
         this.activeDetailTextureKeys.add(detail.textureKey);
-        this.add.image(chunkLeft + chunkWidth / 2, chunkTop + chunkHeight / 2, detail.textureKey)
+        const detailImage=this.add.image(chunkLeft + chunkWidth / 2, chunkTop + chunkHeight / 2, detail.textureKey)
           .setDisplaySize(chunkWidth, chunkHeight).setDepth(3.2);
+        const cellsWide=Math.min(DETAIL_CHUNK_CELLS,logo.width-chunkX*DETAIL_CHUNK_CELLS);
+        const cellsHigh=Math.min(DETAIL_CHUNK_CELLS,logo.height-chunkY*DETAIL_CHUNK_CELLS);
+        const hitArea=new Phaser.Geom.Rectangle(0,0,detail.width,detail.height);
+        detailImage.setInteractive(hitArea,(area:Phaser.Geom.Rectangle,lx:number,ly:number)=>{
+          if(!Phaser.Geom.Rectangle.Contains(area,lx,ly))return false;
+          const gridX=chunkX*DETAIL_CHUNK_CELLS+lx/detail.width*cellsWide;
+          const gridY=chunkY*DETAIL_CHUNK_CELLS+ly/detail.height*cellsHigh;
+          const cx=Math.floor(gridX),cy=Math.floor(gridY),withinX=gridX-cx,withinY=gridY-cy;
+          if(withinX<.07||withinX>.93||withinY<.07||withinY>.93)return false;
+          return logo.productsByCell.has(cy*logo.width+cx);
+        });
+        this.bindProductEvents(detailImage,logo);
       }
+    }
+  }
+
+  private bindProductEvents(image: Phaser.GameObjects.Image, logo: TreeLogo): void {
+    image.on('pointerover',(pointer:Phaser.Input.Pointer)=>{
+      const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);
+      this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile');
+    });
+    image.on('pointermove',(pointer:Phaser.Input.Pointer)=>{
+      const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);
+      this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile');
+    });
+    image.on('pointerout',()=>this.callbacks.leave());
+    image.on('pointerup',(pointer:Phaser.Input.Pointer)=>{
+      if(this.dragMoved)return;
+      this.clearFocusForClick(logo.id);
+      const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);
+      this.callbacks.activate(logo,world.x,world.y,this.cameras.main.zoom,'tile');
+    });
+  }
+
+  private enableProductInteractions(
+    image: Phaser.GameObjects.Image,
+    logo: TreeLogo,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    displaySource: HTMLCanvasElement | HTMLImageElement
+  ): void {
+    const sourceWidth = displaySource.width;
+    const sourceHeight = displaySource.height;
+    const imageArea = new Phaser.Geom.Rectangle(0, 0, sourceWidth, sourceHeight);
+    const isProductTile = (area: Phaser.Geom.Rectangle, lx: number, ly: number) => {
+      if (!Phaser.Geom.Rectangle.Contains(area, lx, ly)) return false;
+      const gridX = lx / sourceWidth * logo.width, gridY = ly / sourceHeight * logo.height;
+      const cx = Math.floor(gridX), cy = Math.floor(gridY);
+      const withinX = gridX - cx, withinY = gridY - cy;
+      if (withinX < 0.07 || withinX > 0.93 || withinY < 0.07 || withinY > 0.93) return false;
+      const cell = cy * logo.width + cx;
+      return logo.placeholder ? !!logo.shapeCells?.[cell] : logo.productsByCell.has(cell);
+    };
+    image.setInteractive(imageArea, isProductTile);
+    this.bindProductEvents(image,logo);
+    if (this.detailBand() > 0) {
+      this.callbacks.requestMosaicMapping(logo.id);
+      this.addHighQualityLogoChunks(logo, x, y, width, height);
     }
   }
 
@@ -729,7 +790,7 @@ export class TreeScene extends Phaser.Scene {
     const rasterKey=`${this.layoutRevision}:${rasterWidth}:${Math.round(renderTop)}:${rasterHeight}`;
     const cachedRaster=this.treeRasterCache.get(rasterKey);
     const drawTreeGeometry=this.diagnosticMode==='full'||this.diagnosticMode==='tree';
-    const drawLogoImages=this.diagnosticMode==='full'||this.diagnosticMode==='logos';
+    const drawLogoImages=this.diagnosticMode==='full'||this.diagnosticMode==='logos'||this.diagnosticMode==='products';
     const bakeTree=drawTreeGeometry&&!cachedRaster;
     const textureKey=cachedRaster?.textureKey||`tree-raster-${this.layoutRevision}-${Math.round(renderTop)}-${rasterHeight}-${this.treeRasterClock+1}`;
     if(cachedRaster)cachedRaster.usedAt=++this.treeRasterClock;
@@ -901,7 +962,8 @@ export class TreeScene extends Phaser.Scene {
           if(!isImage)(texture as Phaser.Textures.CanvasTexture|null)?.refresh();
           this.logoTextureSources.set(sourceId,displaySource);
         }
-        this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
+        const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
+        if(this.diagnosticMode==='products')this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
         return;
       }
       const branchInRenderWindow=inRenderWindow((attach.y+y)/2,Math.abs(attach.y-y)/2+height/2+260);
@@ -1033,29 +1095,8 @@ export class TreeScene extends Phaser.Scene {
       ring.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,w.x,w.y,this.cameras.main.zoom,pointer,'ring')});
       ring.on('pointerout',()=>this.callbacks.leave());
       ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
-      // Phaser hit-test callbacks receive unscaled, source-texture coordinates.
-      // Keep the hit area in canvas pixels, then map the point to the grid.
-      const sourceWidth = displaySource.width;
-      const sourceHeight = displaySource.height;
-      const imageArea = new Phaser.Geom.Rectangle(0, 0, sourceWidth, sourceHeight);
-      const isProductTile = (area: Phaser.Geom.Rectangle, lx: number, ly: number) => {
-        if (!Phaser.Geom.Rectangle.Contains(area, lx, ly)) return false;
-        const gridX = lx / sourceWidth * logo.width, gridY = ly / sourceHeight * logo.height;
-        const cx = Math.floor(gridX), cy = Math.floor(gridY);
-        const withinX = gridX - cx, withinY = gridY - cy;
-        if (withinX < 0.07 || withinX > 0.93 || withinY < 0.07 || withinY > 0.93) return false;
-        const cell=cy*logo.width+cx;
-        return logo.placeholder ? !!logo.shapeCells?.[cell] : logo.productsByCell.has(cell);
-      };
-      const image = this.add.image(x, y, textureKey).setDisplaySize(width, height).setDepth(3).setInteractive(imageArea, isProductTile);
-      image.on('pointerover',(pointer:Phaser.Input.Pointer)=>{const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile')});
-      image.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,world.x,world.y,this.cameras.main.zoom,pointer,'tile')});
-      image.on('pointerout',()=>this.callbacks.leave());
-      image.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,world.x,world.y,this.cameras.main.zoom,'tile')});
-      if(this.detailBand()>0){
-        this.callbacks.requestMosaicMapping(logo.id);
-        this.addHighQualityLogoChunks(logo,x,y,width,height);
-      }
+      const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
+      this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
 
     });
 
