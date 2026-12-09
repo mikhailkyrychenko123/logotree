@@ -874,6 +874,7 @@ export class TreeScene extends Phaser.Scene {
         const band=this.mosaicBand();
         const useDetail=band>=2&&!!logo.detailImage;
         const useIntermediate=band>=1&&!!logo.intermediateImage;
+        if(this.detailBand()>0)this.callbacks.requestMosaicMapping(logo.id);
         const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
         const sourceId=`${logo.id}|${useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
         usedLogoTextureSources.add(sourceId);
