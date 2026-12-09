@@ -20,6 +20,10 @@ const diagnosticValue=diagnosticParams.get('diag');
 const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'||diagnosticValue==='products'?diagnosticValue:'full';
 const thirdLayerMode:ThirdLayerMode=diagnosticParams.get('layer3')==='products'?'products':'webp';
 const treeRenderMode:TreeRenderMode=diagnosticParams.get('tree')==='svg'?'svg':'tiles';
+const localMosaicBuild=diagnosticParams.get('mosaics')==='local';
+function numericParam(name:string,min:number,max:number,step:number){const raw=diagnosticParams.get(name);if(raw===null)return;const value=Number(raw);if(!Number.isFinite(value))return;return min+Math.round((Math.max(min,Math.min(max,value))-min)/step)*step}
+const initialCandidateLimit=numericParam('candidateLimit',100,1000,50);
+const initialTileSize=numericParam('tileSize',8,24,1);
 const requestedHoverMode=diagnosticParams.get('hover');
 const initialHoverMode: 'default'|'threshold'|'off'=requestedHoverMode==='default'||requestedHoverMode==='off'||requestedHoverMode==='threshold'?requestedHoverMode:'threshold';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
@@ -43,8 +47,8 @@ let productTileHoverMode:'default'|'threshold'|'off'=initialHoverMode;
 const fmt=(n:number)=>new Intl.NumberFormat('en-US').format(n);
 const exportStressMosaics=new URLSearchParams(location.search).get('exportMosaics')==='1';
 const testMosaicServer=location.hostname==='logotree.basturma.kiev.ua';
-const mapMissingProductMappings=testMosaicServer&&new URLSearchParams(location.search).get('mapMissing')==='1';
-const useProgressiveServerMosaics=testMosaicServer&&!exportStressMosaics;
+const mapMissingProductMappings=testMosaicServer&&!localMosaicBuild&&new URLSearchParams(location.search).get('mapMissing')==='1';
+const useProgressiveServerMosaics=testMosaicServer&&!exportStressMosaics&&!localMosaicBuild;
 const pendingMosaicSaves=new Set<Promise<boolean>>();
 let serverMosaicManifestPromise:Promise<Map<string,ServerMosaicItem>>|undefined;
 const serverMosaicStates=new Map<string,ServerMosaicState>();
@@ -78,6 +82,7 @@ function refreshDiagnosticStats(){
   const heap=(performance as Performance&{memory?:{usedJSHeapSize:number;jsHeapSizeLimit:number}}).memory;
   panel.textContent=[
     `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
+    `fine tune ${($('candidateLimit') as HTMLInputElement).value} photo candidates · ${($('tileSize') as HTMLInputElement).value} px · mosaics ${localMosaicBuild?'generated in browser':'server cache'}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
     `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
@@ -196,7 +201,7 @@ function makeMosaicMapping(tree:TreeLogo,stats:NonNullable<LogoRecord['stats']>)
   return{version:1,width:tree.width,height:tree.height,cellSize:tree.cellSize,tileGapRatio:tree.tileGapRatio||0,tileRotationSeed:tree.tileRotationSeed||0,randomTileRotation:!!tree.randomTileRotation,tileTintColors:bytesToBase64(tree.tileTintColors||new Uint8Array()),tileTintAlpha:bytesToBase64(tree.tileTintAlpha||new Uint8Array()),products,cells,stats};
 }
 async function saveMosaicWebps(id:string,images:{overview?:Blob;intermediate?:Blob;detail?:Blob},tree:TreeLogo,stats:NonNullable<LogoRecord['stats']>):Promise<boolean>{
-  if(!testMosaicServer)return true;
+  if(!testMosaicServer||localMosaicBuild)return true;
   if(!images.overview||!images.intermediate||!images.detail||!/^[A-Za-z0-9_-]{1,100}$/.test(id))return false;
   try{
     await Promise.all((['overview','intermediate','detail'] as const).map(async layer=>{
@@ -208,7 +213,8 @@ async function saveMosaicWebps(id:string,images:{overview?:Blob;intermediate?:Bl
   }catch(error){console.warn(`Could not save WebP mosaics for ${id}`,error);return false}
 }
 async function saveMosaicMapping(id:string,tree:TreeLogo,stats:NonNullable<LogoRecord['stats']>):Promise<boolean>{
-  if(!testMosaicServer||!/^[A-Za-z0-9_-]{1,100}$/.test(id))return false;
+  if(!testMosaicServer||localMosaicBuild)return true;
+  if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return false;
   try{
     const response=await fetch(`/api/test-mosaics/${encodeURIComponent(id)}/mapping.json`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(makeMosaicMapping(tree,stats))});
     if(!response.ok)throw new Error(`Mosaic mapping save failed (${response.status})`);
@@ -235,7 +241,7 @@ function applyServerMosaicMapping(record:LogoRecord,mapping:MosaicMapping){
   record.stats=mapping.stats;
 }
 function requestServerMosaicMapping(id:string){
-  if(!testMosaicServer)return;
+  if(!useProgressiveServerMosaics)return;
   const saved=getServerMosaicState(id);if(saved.mapping||saved.mappingPromise||!saved.wantsProducts)return;
   saved.mappingPromise=(async()=>{
     const item=(await getServerMosaicManifest()).get(id);if(!item?.mappingUrl)return;
@@ -409,7 +415,7 @@ async function addStressTestSet(){
   if(committedBefore>=STRESS_LOGO_TOTAL){toast('The full stress set is already on the tree');return}
   const requested=Number(($('candidateLimit') as HTMLInputElement).value);
   const candidates=state.candidates.filter(candidate=>candidate.bitmap&&candidate.product).slice(0,requested);
-  if(candidates.length<4&&!testMosaicServer){toast('Wait for at least four catalog photos before running the test');return}
+  if(candidates.length<4&&!useProgressiveServerMosaics){toast('Wait for at least four catalog photos before running the test');return}
   window.clearTimeout(retuneTimer);rebuildQueued=false;state.busy=true;
   const controls=['addButton','addSamsungButton','candidateLimit','tileSize','uploadBox','logoFile'];
   for(const id of controls)($(id) as HTMLButtonElement|HTMLInputElement).disabled=true;
@@ -655,7 +661,7 @@ async function generateMissingProductMappings(){
     if(!mapMissingProductMappings&&lazyLogoQueue.length&&!lazyLogoWorker)void processLazyLogoQueue();
   }
 }
-function makePlaceholderTree(rec:LogoRecord,width=testMosaicServer?120:40,height=testMosaicServer?72:24):TreeLogo{
+function makePlaceholderTree(rec:LogoRecord,width=useProgressiveServerMosaics?120:40,height=useProgressiveServerMosaics?72:24):TreeLogo{
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
   const context=canvas.getContext('2d',{willReadFrequently:true})!;
   const scale=Math.min((width-4)/rec.canvas.width,(height-4)/rec.canvas.height),drawW=rec.canvas.width*scale,drawH=rec.canvas.height*scale;
@@ -714,7 +720,7 @@ function retainVisibleLogos(ids:string[]){
   for(const record of state.logos){
     if(retainedLogoIds.has(record.id))continue;
     record.candidates=undefined;
-    if(!testMosaicServer&&record.tree&&!record.tree.placeholder){record.tree=makePlaceholderTree(record);changed=true}
+    if(!useProgressiveServerMosaics&&record.tree&&!record.tree.placeholder){record.tree=makePlaceholderTree(record);changed=true}
   }
   if(changed)state.scene?.setLogos(sceneLogos());
   if(releasedMappings)syncServerProductDemand();
@@ -724,13 +730,13 @@ function enqueueLazyLogo(id:string,priority=false){
   const record=state.logos.find(logo=>logo.id===id);
   if(!record?.tree?.placeholder||lazyLogoQueued.has(id)||lazyLogoFailed.has(id))return;
   const available=(record.candidates||state.candidates).reduce((count,candidate)=>count+(candidate.bitmap&&candidate.product?1:0),0);
-  if(!testMosaicServer&&available<4)return;
+  if(!useProgressiveServerMosaics&&available<4)return;
   lazyLogoQueued.add(id);
   if(priority)lazyLogoQueue.unshift(id);else lazyLogoQueue.push(id);
   if(!lazyLogoWorker&&!state.busy&&!backgroundUpdating)void processLazyLogoQueue();
 }
-function requestVisibleLogos(ids:string[]){if(testMosaicServer)return;for(const id of ids)enqueueLazyLogo(id)}
-function requestOneLogo(id:string){if(testMosaicServer){requestServerMosaicAssets([id],serverLayerBand,serverProductDetailDemand);return}lazyLogoFailed.delete(id);enqueueLazyLogo(id,true)}
+function requestVisibleLogos(ids:string[]){if(useProgressiveServerMosaics)return;for(const id of ids)enqueueLazyLogo(id)}
+function requestOneLogo(id:string){if(useProgressiveServerMosaics){requestServerMosaicAssets([id],serverLayerBand,serverProductDetailDemand);return}lazyLogoFailed.delete(id);enqueueLazyLogo(id,true)}
 async function processLazyLogoQueue(){
   if(lazyLogoWorker||state.busy||backgroundUpdating)return;
   lazyLogoWorker=true;
@@ -832,7 +838,7 @@ function connectScene(){
 }
 function drawPreview(canvas:HTMLCanvasElement){const p=$<HTMLCanvasElement>('previewCanvas').getContext('2d')!;p.clearRect(0,0,280,150);const s=Math.min(260/canvas.width,132/canvas.height),w=canvas.width*s,h=canvas.height*s;p.drawImage(canvas,(280-w)/2,(150-h)/2,w,h)}
 async function handleUpload(file:File){if(!file.type.startsWith('image/'))throw Error('Choose an image file');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.naturalWidth>8000||img.naturalHeight>8000)throw Error('Image is too large');const original=document.createElement('canvas');original.width=img.naturalWidth;original.height=img.naturalHeight;original.getContext('2d')!.drawImage(img,0,0);const canvas=trimLogoCanvas(original);(window as any).pendingLogoCanvas=canvas;drawPreview(canvas);$('fileName').textContent=`${file.name} · ${img.naturalWidth}×${img.naturalHeight}${canvas===original?'':` → ${canvas.width}×${canvas.height}`}`;$('uploadBox').classList.add('has-image');$('addButton').removeAttribute('disabled')}finally{URL.revokeObjectURL(url)}}
-function bindUI(){const tuneLabels=()=>{const cap=Number(($('candidateLimit') as HTMLInputElement).value),cell=Number(($('tileSize') as HTMLInputElement).value),gap=Number(($('tileGap') as HTMLInputElement).value),accent=Number(($('mosaicAccent') as HTMLInputElement).value),filter=($('mosaicFilter') as HTMLSelectElement).value;$('candidateValue').textContent=`${fmt(cap)} photos`;const estimated=Math.floor(1200/cell)*Math.floor(720/cell);$('tileValue').textContent=`${cell} px · ≈${fmt(estimated)} tiles`;$('tileGapValue').textContent=`${gap} px`;$('mosaicAccentValue').textContent=`${accent}%`;$('mosaicFilterValue').textContent=filter==='nearest'?'Crisp pixels':'Smooth'};tuneLabels();const retune=(needsCandidates=false)=>{rebuildNeedsNewCandidates=rebuildNeedsNewCandidates||needsCandidates;window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)};$('candidateLimit').addEventListener('input',()=>{tuneLabels();retune(true)});$('tileSize').addEventListener('input',()=>{tuneLabels();retune()});$('tileGap').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicAccent').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicFilter').addEventListener('change',()=>{tuneLabels();state.scene?.setMosaicFilter(($('mosaicFilter') as HTMLSelectElement).value as 'linear'|'nearest')});const file=$('logoFile') as HTMLInputElement;$('uploadBox').onclick=()=>file.click();file.onchange=()=>file.files?.[0]&&handleUpload(file.files[0]).catch(e=>toast(e.message));const box=$('uploadBox');box.ondragover=e=>{e.preventDefault();box.classList.add('dragging')};box.ondragleave=()=>box.classList.remove('dragging');box.ondrop=e=>{e.preventDefault();box.classList.remove('dragging');const f=e.dataTransfer?.files[0];if(f)handleUpload(f).catch(err=>toast(err.message))};$('addButton').onclick=async e=>{e.preventDefault();if(state.busy)return;const canvas=(window as any).pendingLogoCanvas as HTMLCanvasElement|undefined;const name=($('logoName') as HTMLInputElement).value.trim()||'New logo';if(!canvas){toast('Choose a logo image first');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('The 120-logo demo limit has been reached');return}state.busy=true;($('addButton') as HTMLButtonElement).disabled=true;let recId='';try{recId=`logo-${crypto.randomUUID()}`;const rec:LogoRecord={id:recId,name,canvas};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();focusLogoById(rec.id);await prepareMosaic(rec);updateUI();focusLogoById(rec.id);toast('Logo added to the tree')}catch(err){state.logos=state.logos.filter(l=>l.id!==recId);state.scene?.setLogos(sceneLogos());updateUI();toast('Could not build the photo mosaic')}finally{state.busy=false;($('addButton') as HTMLButtonElement).disabled=false;if(lazyLogoQueue.length)void processLazyLogoQueue()}};$('resetView').onclick=()=>{history.replaceState(null,'',location.pathname+(new URL(location.href).searchParams.has('stress')?'?stress=1':''));state.scene?.resetView()};const search=$<HTMLInputElement>('searchInput');search.addEventListener('input',()=>{searchResultLimit=10;renderSearchResults()});search.addEventListener('focus',()=>{searchResultLimit=10;renderSearchResults()});search.addEventListener('keydown',e=>{if((e as KeyboardEvent).key==='Enter'){const first=$('searchResults').querySelector('.search-result');if(first){e.preventDefault();(first as HTMLButtonElement).click()}}if((e as KeyboardEvent).key==='Escape'){$('searchResults').classList.remove('open');search.setAttribute('aria-expanded','false')}});document.addEventListener('pointerdown',event=>{if(!(event.target as HTMLElement).closest('.search-wrap')){$('searchResults').classList.remove('open');search.setAttribute('aria-expanded','false')}})}
+function syncFineTuneParams(){const url=new URL(location.href);url.searchParams.set('candidateLimit',($('candidateLimit') as HTMLInputElement).value);url.searchParams.set('tileSize',($('tileSize') as HTMLInputElement).value);history.replaceState(null,'',url)}function bindUI(){if(initialCandidateLimit!==undefined)($('candidateLimit') as HTMLInputElement).value=String(initialCandidateLimit);if(initialTileSize!==undefined)($('tileSize') as HTMLInputElement).value=String(initialTileSize);const tuneLabels=()=>{const cap=Number(($('candidateLimit') as HTMLInputElement).value),cell=Number(($('tileSize') as HTMLInputElement).value),gap=Number(($('tileGap') as HTMLInputElement).value),accent=Number(($('mosaicAccent') as HTMLInputElement).value),filter=($('mosaicFilter') as HTMLSelectElement).value;$('candidateValue').textContent=`${fmt(cap)} photos`;const estimated=Math.floor(1200/cell)*Math.floor(720/cell);$('tileValue').textContent=`${cell} px · ≈${fmt(estimated)} tiles`;$('tileGapValue').textContent=`${gap} px`;$('mosaicAccentValue').textContent=`${accent}%`;$('mosaicFilterValue').textContent=filter==='nearest'?'Crisp pixels':'Smooth'};tuneLabels();const retune=(needsCandidates=false)=>{rebuildNeedsNewCandidates=rebuildNeedsNewCandidates||needsCandidates;window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)};$('candidateLimit').addEventListener('input',()=>{tuneLabels();syncFineTuneParams();retune(true)});$('tileSize').addEventListener('input',()=>{tuneLabels();syncFineTuneParams();retune()});$('tileGap').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicAccent').addEventListener('input',()=>{tuneLabels();retune()});$('mosaicFilter').addEventListener('change',()=>{tuneLabels();state.scene?.setMosaicFilter(($('mosaicFilter') as HTMLSelectElement).value as 'linear'|'nearest')});const file=$('logoFile') as HTMLInputElement;$('uploadBox').onclick=()=>file.click();file.onchange=()=>file.files?.[0]&&handleUpload(file.files[0]).catch(e=>toast(e.message));const box=$('uploadBox');box.ondragover=e=>{e.preventDefault();box.classList.add('dragging')};box.ondragleave=()=>box.classList.remove('dragging');box.ondrop=e=>{e.preventDefault();box.classList.remove('dragging');const f=e.dataTransfer?.files[0];if(f)handleUpload(f).catch(err=>toast(err.message))};$('addButton').onclick=async e=>{e.preventDefault();if(state.busy)return;const canvas=(window as any).pendingLogoCanvas as HTMLCanvasElement|undefined;const name=($('logoName') as HTMLInputElement).value.trim()||'New logo';if(!canvas){toast('Choose a logo image first');return}if(state.logos.filter(l=>!l.id.startsWith('demo-')).length>=120){toast('The 120-logo demo limit has been reached');return}state.busy=true;($('addButton') as HTMLButtonElement).disabled=true;let recId='';try{recId=`logo-${crypto.randomUUID()}`;const rec:LogoRecord={id:recId,name,canvas};rec.tree=makePlaceholderTree(rec);state.logos.push(rec);state.scene?.setLogos(sceneLogos());updateUI();focusLogoById(rec.id);await prepareMosaic(rec);updateUI();focusLogoById(rec.id);toast('Logo added to the tree')}catch(err){state.logos=state.logos.filter(l=>l.id!==recId);state.scene?.setLogos(sceneLogos());updateUI();toast('Could not build the photo mosaic')}finally{state.busy=false;($('addButton') as HTMLButtonElement).disabled=false;if(lazyLogoQueue.length)void processLazyLogoQueue()}};$('resetView').onclick=()=>{history.replaceState(null,'',location.pathname+(new URL(location.href).searchParams.has('stress')?'?stress=1':''));state.scene?.resetView()};const search=$<HTMLInputElement>('searchInput');search.addEventListener('input',()=>{searchResultLimit=10;renderSearchResults()});search.addEventListener('focus',()=>{searchResultLimit=10;renderSearchResults()});search.addEventListener('keydown',e=>{if((e as KeyboardEvent).key==='Enter'){const first=$('searchResults').querySelector('.search-result');if(first){e.preventDefault();(first as HTMLButtonElement).click()}}if((e as KeyboardEvent).key==='Escape'){$('searchResults').classList.remove('open');search.setAttribute('aria-expanded','false')}});document.addEventListener('pointerdown',event=>{if(!(event.target as HTMLElement).closest('.search-wrap')){$('searchResults').classList.remove('open');search.setAttribute('aria-expanded','false')}})}
 function bindRotationUI(){
   const select=$<HTMLSelectElement>('tileRotation'),output=$('tileRotationValue');
   const updateLabel=()=>{output.textContent=select.value==='random'?'Random angle · never upside down':'Upright'};
@@ -915,7 +921,7 @@ async function start(){
     await loadCatalog();
     if(exportStressMosaics){state.busy=false;await exportAllStressMosaics();return}
     if(mapMissingProductMappings){state.busy=false;await generateMissingProductMappings();return}
-    if(testMosaicServer){
+    if(useProgressiveServerMosaics){
       const manifest=await getServerMosaicManifest();
       const saved=state.logos.every(record=>{
         const item=manifest.get(record.id);return !!item?.layers?.overview&&!!item.layers.intermediate&&!!item.layers.detail;
@@ -942,6 +948,14 @@ async function start(){
     state.scene?.resetView();focusLogoFromUrl();
     setStatus(`${state.loaded}/${enriched.length} thumbnails loaded · 6 demo logos · product photos continue loading in the background`);hideProcessing();
     if(new URLSearchParams(location.search).get('stress')==='1'){
+      if(localMosaicBuild){
+        const cap=Number(($('candidateLimit') as HTMLInputElement).value);
+        showProcessing('Loading product photo candidates…',`Preparing up to ${cap} photos for the 130-logo test`,true);
+        state.candidates=await enrichCandidates(state.candidates,cap);
+        state.loaded=state.candidates.filter(candidate=>candidate.bitmap&&candidate.product).length;
+        for(const record of state.logos)record.candidates=state.candidates;
+        setStatus(`${state.loaded}/${cap} product photo candidates ready for generated mosaics`);
+      }
       state.busy=false;($('stressTestButton') as HTMLButtonElement).disabled=false;
       void addStressTestSet();return;
     }
