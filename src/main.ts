@@ -20,6 +20,7 @@ let lazyLogoWorker=false;
 let lazyLogoStage=0;
 let searchResultLimit=10;
 let galleryLimit=10;
+let productTileHoverMode:'default'|'threshold'|'off'='default';
 const fmt=(n:number)=>new Intl.NumberFormat('en-US').format(n);
 function rgbLab(rgb:[number,number,number]):[number,number,number]{const k=rgb.join(',');const old=colorCache.get(k);if(old)return old;const lin=rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});let x=(lin[0]*.4124+lin[1]*.3576+lin[2]*.1805)/.95047,y=lin[0]*.2126+lin[1]*.7152+lin[2]*.0722,z=(lin[0]*.0193+lin[1]*.1192+lin[2]*.9505)/1.08883;const f=(v:number)=>v>.008856?Math.cbrt(v):7.787*v+16/116;const L=116*f(y)-16,a=500*(f(x)-f(y)),b=200*(f(y)-f(z));const out:[number,number,number]=[L,a,b];colorCache.set(k,out);return out}
 const dist=(a:[number,number,number],b:[number,number,number])=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
@@ -386,13 +387,14 @@ function showProduct(p:TreeProduct){$('productTitle').textContent=p.title||'Prod
 function showBrand(rec:LogoRecord){if(!rec.tree)return;$('brandTitle').textContent=rec.name;$('brandSubtitle').textContent=`${fmt(rec.tree.productsByCell.size)} placed tiles · ${rec.stats?.candidate||0} photo candidates`;$<HTMLImageElement>('brandMosaic').src=canvasData(rec.tree.mosaicCanvas);$('brandDescription').textContent=`${rec.stats?.tiles||0} occupied tiles. Average color difference ${rec.stats?.delta.toFixed(1)} ΔE; repeats ${rec.stats?.repeat.toFixed(1)}%. Product images up to 200 × 200 px come from the catalog feed.`;const unique=[...new Map([...rec.tree.productsByCell.values()].map(p=>[p.key,p])).values()];const wrap=$('brandProducts');wrap.replaceChildren();for(const p of unique.slice(0,80)){const card=document.createElement('button');card.className='product-tile';card.innerHTML=`<img decoding="async" src="${escapeHtml(p.imageUrl)}" alt=""><b>${escapeHtml(p.title)}</b><small>${escapeHtml(p.merchantId||'')}</small>`;card.onclick=()=>showProduct(p);wrap.append(card)}showModal('brandModal')}
 function positionTooltip(tip:HTMLElement,pointer:Phaser.Input.Pointer){const host=$('gameHost').getBoundingClientRect();const width=220,height=280;let left=host.left+pointer.x+14,top=host.top+pointer.y+14;if(left+width>innerWidth-8)left=host.left+pointer.x-width-14;if(top+height>innerHeight-8)top=host.top+pointer.y-height-14;tip.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';tip.style.top=Math.max(8,Math.min(innerHeight-height-8,top))+'px'}
 function hoverPreviewsEnabled(pointer?:Phaser.Input.Pointer){return !pointer?.wasTouch&&window.matchMedia('(hover: hover) and (pointer: fine)').matches}
+function productTileHoverEnabled(zoom:number){return productTileHoverMode==='default'||(productTileHoverMode==='threshold'&&zoom>=1.6)}
 function connectScene(){
   const tip=$('tooltip');tip.onmouseenter=()=>window.clearTimeout(state.tooltipTimer);
   tip.onclick=event=>{if((event.target as HTMLElement).closest('a'))return;const current=state.tooltipProduct;if(current)showProduct(current.product)};
   tip.onmouseleave=()=>{tip.classList.remove('visible');state.tooltipProduct=undefined};
   const treeScene=new TreeScene({
-    hover:(logo,x,y,_zoom,pointer,area)=>{
-      if(!hoverPreviewsEnabled(pointer)){window.clearTimeout(state.tooltipTimer);state.tooltipProduct=undefined;tip.classList.remove('visible');return}
+    hover:(logo,x,y,zoom,pointer,area)=>{
+      if(!hoverPreviewsEnabled(pointer)||(area==='tile'&&!productTileHoverEnabled(zoom))){window.clearTimeout(state.tooltipTimer);state.tooltipProduct=undefined;tip.classList.remove('visible');return}
       if(area==='ring'){
         state.tooltipProduct=undefined;const key=logo.id+'|original';
         if(tip.dataset.previewKey!==key){tip.dataset.previewKey=key;tip.classList.remove('product-preview');tip.classList.add('logo-preview');tip.innerHTML='<img src="'+(logo.originalPreview||(logo.originalPreview=canvasPreviewData(logo.originalCanvas,400,.92)))+'" alt=""><strong>'+escapeHtml(logo.name)+'</strong><small>Click near the logo to open its product gallery</small>'}
@@ -430,6 +432,17 @@ function bindRotationUI(){
   const updateLabel=()=>{output.textContent=select.value==='random'?'Random angle · never upside down':'Upright'};
   select.addEventListener('change',()=>{updateLabel();window.clearTimeout(retuneTimer);retuneTimer=window.setTimeout(()=>void rebuildBuffered(),450)});
   updateLabel();
+}
+function bindProductHoverUI(){
+  const select=$<HTMLSelectElement>('productHoverMode'),output=$('productHoverValue'),tip=$('tooltip');
+  const update=()=>{
+    productTileHoverMode=select.value as typeof productTileHoverMode;
+    output.textContent=productTileHoverMode==='default'?'Default':productTileHoverMode==='threshold'?'Off below 1.6×':'Off on product tiles';
+    if(state.tooltipProduct&&!productTileHoverEnabled(state.scene?.getZoom()||0)){
+      window.clearTimeout(state.tooltipTimer);state.tooltipProduct=undefined;tip.classList.remove('visible');
+    }
+  };
+  select.addEventListener('change',update);update();
 }
 async function rebuildBuffered(){
   if(!state.palettes.length||!state.logos.length)return;
@@ -476,7 +489,7 @@ async function rebuildBuffered(){
   }
 }
 async function start(){
-  bindUI();bindRotationUI();connectScene();
+  bindUI();bindRotationUI();bindProductHoverUI();connectScene();
   void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
   try{
     // Draw the real crown and all six demo leaves before waiting on catalog work.
