@@ -26,6 +26,7 @@ const initialCandidateLimit=numericParam('candidateLimit',100,1000,50);
 const initialTileSize=numericParam('tileSize',8,24,1);
 const requestedHoverMode=diagnosticParams.get('hover');
 const initialHoverMode: 'default'|'threshold'|'off'=requestedHoverMode==='default'||requestedHoverMode==='off'||requestedHoverMode==='threshold'?requestedHoverMode:'threshold';
+const directLocalStressStartup=localMosaicBuild&&diagnosticParams.get('stress')==='1';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
 const colorCache=new Map<string,[number,number,number]>();
 const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
@@ -735,7 +736,7 @@ function enqueueLazyLogo(id:string,priority=false){
   if(priority)lazyLogoQueue.unshift(id);else lazyLogoQueue.push(id);
   if(!lazyLogoWorker&&!state.busy&&!backgroundUpdating)void processLazyLogoQueue();
 }
-function requestVisibleLogos(ids:string[]){if(useProgressiveServerMosaics)return;for(const id of ids)enqueueLazyLogo(id)}
+function requestVisibleLogos(ids:string[]){if(useProgressiveServerMosaics)return;for(const id of ids)if(retainedLogoIds.has(id))enqueueLazyLogo(id)}
 function requestOneLogo(id:string){if(useProgressiveServerMosaics){requestServerMosaicAssets([id],serverLayerBand,serverProductDetailDemand);return}lazyLogoFailed.delete(id);enqueueLazyLogo(id,true)}
 async function processLazyLogoQueue(){
   if(lazyLogoWorker||state.busy||backgroundUpdating)return;
@@ -912,7 +913,7 @@ async function start(){
     // The export-only route skips the six-logo preview and prepares exactly the 130 test logos.
     state.logos=mapMissingProductMappings
       ?[...(await demoLogos()),...(await createStressLogoCanvases()).map(logo=>({...logo,canvas:trimLogoCanvas(logo.canvas)}))]
-      :exportStressMosaics
+      :exportStressMosaics||directLocalStressStartup
         ?(await createStressLogoCanvases()).map(logo=>({...logo,canvas:trimLogoCanvas(logo.canvas)}))
         :await demoLogos();
     for(const record of state.logos)record.tree=makePlaceholderTree(record);
@@ -921,6 +922,23 @@ async function start(){
     await loadCatalog();
     if(exportStressMosaics){state.busy=false;await exportAllStressMosaics();return}
     if(mapMissingProductMappings){state.busy=false;await generateMissingProductMappings();return}
+    if(directLocalStressStartup){
+      state.busy=true;
+      const cap=Number(($('candidateLimit') as HTMLInputElement).value);
+      showProcessing('Preparing product mosaics…',`Matching catalog photos for ${state.logos.length} test logos`,true);
+      const sampleLogos=state.logos.slice(0,6);
+      const shared=rankPalette(state.palettes,sampleLogos.flatMap(logo=>targetSamples(logo.canvas,400)),cap);
+      state.candidates=await enrichCandidates(shared,cap);
+      for(const record of state.logos)record.candidates=state.candidates;
+      state.loaded=state.candidates.filter(candidate=>candidate.bitmap&&candidate.product).length;
+      state.busy=false;
+      state.scene?.setLogos(sceneLogos());
+      updateUI();
+      setStatus(`${state.logos.length} test logos · ${state.loaded}/${cap} product photos ready · visible mosaics load on demand`);
+      hideProcessing();
+      if(lazyLogoQueue.length&&!lazyLogoWorker)void processLazyLogoQueue();
+      return;
+    }
     if(useProgressiveServerMosaics){
       const manifest=await getServerMosaicManifest();
       const saved=state.logos.every(record=>{
