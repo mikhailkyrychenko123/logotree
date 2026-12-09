@@ -27,6 +27,7 @@ export interface TreeLogo {
   name: string;
   mosaicImage: HTMLCanvasElement | HTMLImageElement;
   intermediateImage?: HTMLCanvasElement | HTMLImageElement;
+  detailImage?: HTMLCanvasElement | HTMLImageElement;
   cellSize: number;
   productsByCell: Map<number, TreeProduct>;
   originalCanvas: HTMLCanvasElement;
@@ -50,6 +51,7 @@ export interface TreeCallbacks {
   requestVisible: (logoIds: string[]) => void;
   requestLogo: (logoId: string) => void;
   retainVisible: (logoIds: string[]) => void;
+  requestProducts: (products: TreeProduct[]) => void;
 }
 
 function drawDashedCornerMarks(graphics: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number): void {
@@ -275,6 +277,9 @@ export class TreeScene extends Phaser.Scene {
   private mosaicBand(): number {
     // Switch from the compact WebP overview once the leaf itself spans about
     // one third of the viewport. Product photos remain the final zoom tier.
+    const logo=this.logos.find(item=>item.width>0);
+    const cellScreen=logo?250/Math.max(1,logo.width)*this.cameras.main.zoom:0;
+    if(cellScreen>=8)return 2;
     return 250 * this.cameras.main.zoom / Math.max(1, this.scale.width) >= .33 ? 1 : 0;
   }
 
@@ -320,11 +325,12 @@ export class TreeScene extends Phaser.Scene {
     const cellScaleX = stepX * scale, cellScaleY = stepY * scale;
     const gapRatio = Phaser.Math.Clamp(logo.tileGapRatio ?? .045, 0, .45);
     let painted = 0;
+    const missing: TreeProduct[] = [];
 
     for (let cellY = startY; cellY < startY + cellsHigh; cellY++) {
       for (let cellX = startX; cellX < startX + cellsWide; cellX++) {
         const cell = cellY * logo.width + cellX, product = logo.productsByCell.get(cell);
-        if (!product?.bitmap) continue;
+        if (!product?.bitmap) { if (product) missing.push(product); continue; }
         const px = (cellX - startX) * cellScaleX, py = (cellY - startY) * cellScaleY;
         const gapX = cellScaleX * gapRatio / 2, gapY = cellScaleY * gapRatio / 2;
         const innerWidth = Math.max(1, cellScaleX - gapX * 2), innerHeight = Math.max(1, cellScaleY - gapY * 2);
@@ -355,6 +361,10 @@ export class TreeScene extends Phaser.Scene {
         }
         painted++;
       }
+    }
+    if (missing.length) {
+      this.callbacks.requestProducts([...new Map(missing.map(product => [product.key, product])).values()]);
+      return;
     }
     if (!painted) return;
 
@@ -891,9 +901,11 @@ export class TreeScene extends Phaser.Scene {
       if(index%3===0)drawLeaf(forkTip.x,forkTip.y,side<0?-0.45:Math.PI-0.45,.95);
       if(index%4===2)drawLeaf(lowerTip.x,lowerTip.y,side<0?-0.38:Math.PI-0.38,.72);
       if(!logoOnScreen)return;
-      const useIntermediate=this.mosaicBand()>0&&!!logo.intermediateImage;
-      const displaySource=useIntermediate?logo.intermediateImage!:logo.mosaicImage;
-      const sourceId=`${logo.id}|${useIntermediate?'intermediate':'overview'}`;
+      const band=this.mosaicBand();
+      const useDetail=band>=2&&!!logo.detailImage;
+      const useIntermediate=band>=1&&!!logo.intermediateImage;
+      const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
+      const sourceId=`${logo.id}|${useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
       const textureKey = `logo-mosaic-${sourceId}`;
       if(!this.textures.exists(textureKey)||this.logoTextureSources.get(sourceId)!==displaySource){
         if(this.textures.exists(textureKey))this.textures.remove(textureKey);
