@@ -30,6 +30,7 @@ const productZoomParam=diagnosticParams.get('productsFromZoom');
 const requestedProductZoom=productZoomParam===null?undefined:Number(productZoomParam);
 const productZoomStart=diagnosticMode==='products'&&thirdLayerMode==='products'&&requestedProductZoom!==undefined&&Number.isFinite(requestedProductZoom)?Math.max(.1,Math.min(40,requestedProductZoom)):undefined;
 const directLocalStressStartup=localMosaicBuild&&diagnosticParams.get('stress')==='1';
+const directServerStressStartup=diagnosticParams.get('mosaics')==='server'&&diagnosticParams.get('stress')==='1'&&location.hostname==='logotree.basturma.kiev.ua';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
 const colorCache=new Map<string,[number,number,number]>();
 const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
@@ -947,7 +948,7 @@ async function start(){
     // The export-only route skips the six-logo preview and prepares exactly the 130 test logos.
     state.logos=mapMissingProductMappings
       ?[...(await demoLogos()),...(await createStressLogoCanvases()).map(logo=>({...logo,canvas:trimLogoCanvas(logo.canvas)}))]
-      :exportStressMosaics||directLocalStressStartup
+      :exportStressMosaics||directLocalStressStartup||directServerStressStartup
         ?(await createStressLogoCanvases()).map(logo=>({...logo,canvas:trimLogoCanvas(logo.canvas)}))
         :await demoLogos();
     for(const record of state.logos)record.tree=makePlaceholderTree(record);
@@ -956,6 +957,17 @@ async function start(){
     await loadCatalog();
     if(exportStressMosaics){state.busy=false;await exportAllStressMosaics();return}
     if(mapMissingProductMappings){state.busy=false;await generateMissingProductMappings();return}
+    if(directServerStressStartup){
+      const manifest=await getServerMosaicManifest();
+      const ready=state.logos.filter(record=>{
+        const item=manifest.get(record.id);
+        return !!item?.layers?.overview&&!!item.layers.intermediate&&!!item.layers.detail&&!!item.mappingUrl;
+      }).length;
+      state.busy=false;($('stressTestButton') as HTMLButtonElement).disabled=true;hideProcessing();
+      if(ready===state.logos.length)setStatus(`${ready} test logos · cached overview, intermediate and detail WebP layers load on demand`);
+      else setStatus(`${ready}/${state.logos.length} test logos have all saved WebP layers and product maps`,false);
+      return;
+    }
     if(directLocalStressStartup){
       state.busy=true;
       const cap=Number(($('candidateLimit') as HTMLInputElement).value);
