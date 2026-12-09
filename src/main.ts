@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TreeScene, type TreeLogo, type TreeProduct } from './game';
+import { TreeScene, type TreeDiagnosticMode, type TreeLogo, type TreeProduct } from './game';
 import { createStressLogoCanvases, STRESS_LOGO_TOTAL } from './stress-logos';
 import './style.css';
 
@@ -14,6 +14,10 @@ type ServerMosaicItem = {id:string;layers:Record<'overview'|'intermediate'|'deta
 type ServerMosaicLayer = 'overview'|'intermediate'|'detail';
 type ServerMosaicState = {wantedLayer?:ServerMosaicLayer;currentLayer?:ServerMosaicLayer;currentImage?:HTMLImageElement;loadingLayer?:ServerMosaicLayer;retained:boolean;wantsProducts:boolean;mapping?:MosaicMapping;mappingPromise?:Promise<void>};
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
+const diagnosticParams=new URLSearchParams(location.search);
+const diagnosticEnabled=diagnosticParams.has('diag');
+const diagnosticValue=diagnosticParams.get('diag');
+const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'?diagnosticValue:'full';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
 const colorCache=new Map<string,[number,number,number]>();
 const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
@@ -50,6 +54,32 @@ const serverProductDetailKeys=new Set<string>();
 const localProductAssetKeys=new Set<string>();
 const productBitmapQueue=new Map<string,TreeProduct>();
 let productBitmapWorker=false;
+function refreshDiagnosticStats(){
+  if(!diagnosticEnabled)return;
+  const panel=$<HTMLDivElement>('diagStats');
+  const images=new Set<HTMLImageElement>();
+  for(const saved of serverMosaicStates.values())if(saved.currentImage?.complete&&saved.currentImage.naturalWidth>0)images.add(saved.currentImage);
+  const serverImageBytes=[...images].reduce((sum,image)=>sum+image.naturalWidth*image.naturalHeight*4,0);
+  const bitmapEntries=[...assetCache.values()].filter(entry=>entry.bitmap);
+  const productBitmapBytes=bitmapEntries.reduce((sum,entry)=>sum+(entry.bitmap?.width||0)*(entry.bitmap?.height||0)*4,0);
+  const mappings=[...serverMosaicStates.values()].filter(saved=>saved.mapping);
+  const mappedProducts=mappings.reduce((sum,saved)=>sum+(saved.mapping?.products.length||0),0);
+  const mappedCells=mappings.reduce((sum,saved)=>sum+(saved.mapping?.cells.length||0),0);
+  const retained=[...serverMosaicStates.values()].filter(saved=>saved.retained).length;
+  const loading=[...serverMosaicStates.values()].filter(saved=>saved.loadingLayer).length;
+  const residentCells=state.logos.reduce((sum,logo)=>sum+(logo.tree?.productsByCell.size||0),0);
+  const scene=state.scene?.getDiagnosticStats();
+  const mb=(bytes:number)=>(bytes/1024/1024).toFixed(1);
+  const heap=(performance as Performance&{memory?:{usedJSHeapSize:number;jsHeapSizeLimit:number}}).memory;
+  panel.textContent=[
+    `mode ${scene?.mode||diagnosticMode}`,
+    `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
+    `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued`,
+    `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
+    `JS heap ${heap?`${mb(heap.usedJSHeapSize)} / ${mb(heap.jsHeapSizeLimit)} MiB`:'unavailable'}`,
+    `Phaser textures ${scene?.phaserTextures??'—'} · tree ${scene?.rasterCount??0} / ~${mb(scene?.rasterBytes||0)} MiB · logos ${scene?.logoImageCount??0} / ~${mb(scene?.logoImageBytes||0)} MiB · detail ${scene?.detailTextureCount??0} / ~${mb(scene?.detailBytes||0)} MiB`
+  ].join(' | ');
+}
 function isProductAssetWanted(key:string){
   return !useProgressiveServerMosaics||serverProductDetailKeys.has(key)||localProductAssetKeys.has(key)
     ||state.candidates.some(candidate=>candidate.key===key)
@@ -717,10 +747,11 @@ function connectScene(){
       if(product)showProduct(product);else if(record)showBrand(record);
     },
     requestVisible:requestVisibleLogos,requestMosaicAssets:requestServerMosaicAssets,requestMosaicMapping:requestServerMosaicMapping,requestLogo:requestOneLogo,retainVisible:retainVisibleLogos,requestProducts:requestProductBitmaps
-  });
+  },diagnosticMode);
   state.scene=treeScene;
+  if(diagnosticEnabled)$('diagStats').removeAttribute('hidden');
   state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
-  window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—')},500);
+  window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—');refreshDiagnosticStats()},500);
 }
 function drawPreview(canvas:HTMLCanvasElement){const p=$<HTMLCanvasElement>('previewCanvas').getContext('2d')!;p.clearRect(0,0,280,150);const s=Math.min(260/canvas.width,132/canvas.height),w=canvas.width*s,h=canvas.height*s;p.drawImage(canvas,(280-w)/2,(150-h)/2,w,h)}
 async function handleUpload(file:File){if(!file.type.startsWith('image/'))throw Error('Choose an image file');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.naturalWidth>8000||img.naturalHeight>8000)throw Error('Image is too large');const original=document.createElement('canvas');original.width=img.naturalWidth;original.height=img.naturalHeight;original.getContext('2d')!.drawImage(img,0,0);const canvas=trimLogoCanvas(original);(window as any).pendingLogoCanvas=canvas;drawPreview(canvas);$('fileName').textContent=`${file.name} · ${img.naturalWidth}×${img.naturalHeight}${canvas===original?'':` → ${canvas.width}×${canvas.height}`}`;$('uploadBox').classList.add('has-image');$('addButton').removeAttribute('disabled')}finally{URL.revokeObjectURL(url)}}

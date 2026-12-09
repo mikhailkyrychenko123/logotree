@@ -8,6 +8,8 @@ const DETAIL_CHUNK_CELLS = 4;
 const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
 
+export type TreeDiagnosticMode = 'full' | 'empty' | 'tree' | 'logos';
+
 export interface TreeProduct {
   key: string;
   id: number;
@@ -97,6 +99,7 @@ function drawDashedCornerMarks(graphics: Phaser.GameObjects.Graphics, x: number,
 export class TreeScene extends Phaser.Scene {
   private logos: TreeLogo[] = [];
   private callbacks: TreeCallbacks;
+  private diagnosticMode: TreeDiagnosticMode;
   private positions = new Map<string, { x: number; y: number; width: number; height: number; focusX?: number; focusY?: number; focusWidth?: number; focusHeight?: number }>();
   private positionsByY: Array<{id:string;y:number;top:number;bottom:number}> = [];
   private logoById = new Map<string, TreeLogo>();
@@ -113,7 +116,7 @@ export class TreeScene extends Phaser.Scene {
   private lastVisibleLogoSignature = '';
   private layoutSignature = '';
   private layoutRevision = 0;
-  private treeRasterCache = new Map<string, { textureKey: string; usedAt: number }>();
+  private treeRasterCache = new Map<string, { textureKey: string; bytes: number; usedAt: number }>();
   private treeRasterClock = 0;
   private renderWindowTop = 0;
   private renderWindowBottom = 0;
@@ -134,9 +137,10 @@ export class TreeScene extends Phaser.Scene {
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
 
-  constructor(callbacks: TreeCallbacks) {
+  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full') {
     super('LogotreeScene');
     this.callbacks = callbacks;
+    this.diagnosticMode = diagnosticMode;
   }
 
   preload(): void {
@@ -234,7 +238,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (!this.logos.length) return;
+    if (!this.logos.length || this.diagnosticMode === 'empty') return;
     this.cullingElapsed += delta;
     const camera=this.cameras.main,top=camera.getWorldPoint(0,0).y,bottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
     const span=Math.max(1,bottom-top);
@@ -454,6 +458,10 @@ export class TreeScene extends Phaser.Scene {
 
   private emitVisibleDemand(force=false):void{
     if(!this.cameras?.main)return;
+    if(this.diagnosticMode==='empty'||this.diagnosticMode==='tree'){
+      if(this.bufferedSignature){this.bufferedSignature='';this.callbacks.retainVisible([])}
+      return;
+    }
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const bufferedIds=this.getBufferedLogoIds(),bufferedSignature=bufferedIds.slice().sort().join('|');
     const bufferedChanged=bufferedSignature!==this.bufferedSignature;
@@ -535,6 +543,26 @@ export class TreeScene extends Phaser.Scene {
     return this.cameras.main.zoom;
   }
 
+  getDiagnosticStats(){
+    const raster=[...this.treeRasterCache.values()];
+    const images=new Set<HTMLImageElement>();
+    for(const logo of this.logos)for(const source of [logo.mosaicImage,logo.intermediateImage,logo.detailImage]){
+      if(source instanceof HTMLImageElement&&source.complete&&source.naturalWidth>0)images.add(source);
+    }
+    const imageBytes=[...images].reduce((sum,image)=>sum+image.naturalWidth*image.naturalHeight*4,0);
+    return {
+      mode:this.diagnosticMode,
+      phaserTextures:Object.keys(this.textures.list).length,
+      rasterCount:raster.length,
+      rasterBytes:raster.reduce((sum,item)=>sum+item.bytes,0),
+      logoImageCount:images.size,
+      logoImageBytes:imageBytes,
+      detailTextureCount:this.detailTextureCache.size,
+      detailBytes:this.detailCacheBytes,
+      activeDetailCount:this.activeDetailTextureKeys.size
+    };
+  }
+
   private defaultViewportZoom(): number {
     const touchFirst = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
     return this.scale.width <= 980 || touchFirst ? 0.49 : 0.71;
@@ -596,6 +624,19 @@ export class TreeScene extends Phaser.Scene {
     this.worldWidth = Math.max(contentWidth, this.scale.width / this.fitZoom);
     this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
     const centerX = this.worldWidth / 2;
+
+    if(this.diagnosticMode==='empty'){
+      this.positions.clear();
+      this.positionsByY.length=0;
+      this.renderWindowTop=0;
+      this.renderWindowBottom=this.worldHeight;
+      camera.setBounds(0,0,this.worldWidth,this.worldHeight);
+      if(resetCamera){camera.setZoom(this.defaultViewportZoom());camera.centerOn(centerX,Math.min(600,this.worldHeight/2))}
+      else{camera.setZoom(Phaser.Math.Clamp(previousZoom,this.fitZoom,40));camera.centerOn(previousCenter.x,previousCenter.y)}
+      this.lastTreeRootY=trunkRootY;
+      this.lastTreeRootX=centerX;
+      return;
+    }
 
     type Point = { x: number; y: number };
     const cubicPoint = (p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point => {
@@ -673,7 +714,9 @@ export class TreeScene extends Phaser.Scene {
     const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
     const rasterKey=`${this.layoutRevision}:${rasterWidth}:${Math.round(renderTop)}:${rasterHeight}`;
     const cachedRaster=this.treeRasterCache.get(rasterKey);
-    const bakeTree=!cachedRaster;
+    const drawTreeGeometry=this.diagnosticMode==='full'||this.diagnosticMode==='tree';
+    const drawLogoImages=this.diagnosticMode==='full'||this.diagnosticMode==='logos';
+    const bakeTree=drawTreeGeometry&&!cachedRaster;
     const textureKey=cachedRaster?.textureKey||`tree-raster-${this.layoutRevision}-${Math.round(renderTop)}-${rasterHeight}-${this.treeRasterClock+1}`;
     if(cachedRaster)cachedRaster.usedAt=++this.treeRasterClock;
     rasterOriginX=0;rasterOriginY=renderTop;
@@ -826,6 +869,26 @@ export class TreeScene extends Phaser.Scene {
 
     logoLayouts.forEach(({logo,index,side,attach,width,height,x,y}) => {
       const logoOnScreen=visibleIds.has(logo.id);
+      if(!drawTreeGeometry){
+        if(!drawLogoImages||!logoOnScreen)return;
+        const band=this.mosaicBand();
+        const useDetail=band>=2&&!!logo.detailImage;
+        const useIntermediate=band>=1&&!!logo.intermediateImage;
+        const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
+        const sourceId=`${logo.id}|${useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
+        usedLogoTextureSources.add(sourceId);
+        const textureKey=`logo-mosaic-${sourceId}`;
+        if(!this.textures.exists(textureKey)||this.logoTextureSources.get(sourceId)!==displaySource){
+          if(this.textures.exists(textureKey))this.textures.remove(textureKey);
+          const isImage=displaySource instanceof HTMLImageElement;
+          const texture=isImage?this.textures.addImage(textureKey,displaySource):this.textures.addCanvas(textureKey,displaySource as HTMLCanvasElement);
+          texture?.setFilter(this.mosaicFilterMode);
+          if(!isImage)(texture as Phaser.Textures.CanvasTexture|null)?.refresh();
+          this.logoTextureSources.set(sourceId,displaySource);
+        }
+        this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
+        return;
+      }
       const branchInRenderWindow=inRenderWindow((attach.y+y)/2,Math.abs(attach.y-y)/2+height/2+260);
       if(!logoOnScreen&&!branchInRenderWindow)return;
       const occupiedCells=logo.shapeCells
@@ -906,7 +969,7 @@ export class TreeScene extends Phaser.Scene {
         {x:lowerTip.x+side*treeWidth*.016,y:lowerTip.y+12},lowerTip,4.8,.35);
       if(index%3===0)drawLeaf(forkTip.x,forkTip.y,side<0?-0.45:Math.PI-0.45,.95);
       if(index%4===2)drawLeaf(lowerTip.x,lowerTip.y,side<0?-0.38:Math.PI-0.38,.72);
-      if(!logoOnScreen)return;
+      if(!drawLogoImages||!logoOnScreen)return;
       const band=this.mosaicBand();
       const useDetail=band>=2&&!!logo.detailImage;
       const useIntermediate=band>=1&&!!logo.intermediateImage;
@@ -992,7 +1055,7 @@ export class TreeScene extends Phaser.Scene {
     // separate textures so they stay sharp and interactive when the user zooms.
     if(bakeTree){
       tree.generateTexture(textureKey,rasterWidth,rasterHeight);
-      this.treeRasterCache.set(rasterKey,{textureKey,usedAt:++this.treeRasterClock});
+      this.treeRasterCache.set(rasterKey,{textureKey,bytes:rasterWidth*rasterHeight*4,usedAt:++this.treeRasterClock});
       while(this.treeRasterCache.size>3){
         const [oldestKey,oldest]=[...this.treeRasterCache.entries()].sort((a,b)=>a[1].usedAt-b[1].usedAt)[0];
         if(oldestKey===rasterKey)break;
@@ -1001,7 +1064,7 @@ export class TreeScene extends Phaser.Scene {
       }
     }
     tree.destroy();
-    this.add.image(this.worldWidth/2,(renderTop+renderBottom)/2,textureKey)
+    if(drawTreeGeometry)this.add.image(this.worldWidth/2,(renderTop+renderBottom)/2,textureKey)
       .setDisplaySize(rasterWidth,rasterHeight).setDepth(1);
     this.evictDetailTextures();
     this.lastVisibleLogoSignature=`${this.visibleLogoSignature()}#${this.visibleChunkSignature()}#${this.visibleDetailSignature()}`;

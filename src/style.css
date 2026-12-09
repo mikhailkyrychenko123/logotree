@@ -7,6 +7,8 @@
 .slider-control { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 10px; }
 .slider-control label { font-size:10px; color:#728177; }
 .slider-control input[type="range"] { grid-column:1 / -1; width:100%; accent-color:#527c5c; cursor:pointer; touch-action:pan-y; }
+.diag-stats { padding:0 17px 12px; color:#526b58; font:8px/1.6 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+.diag-stats[hidden] { display:none; }
 .slider-control output { color:#31563d; font-size:11px; font-weight:700; text-align:right; }
 
 .game-host, .game-host canvas { touch-action: none; overscroll-behavior: contain; }
