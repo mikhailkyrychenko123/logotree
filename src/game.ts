@@ -715,7 +715,10 @@ export class TreeScene extends Phaser.Scene {
     const viewTop=camera.getWorldPoint(0,0).y,viewBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
     const viewportSpan=Math.max(1,viewBottom-viewTop);
     const renderHeight=Math.min(this.worldHeight,Math.max(2400,Math.ceil(viewportSpan*3/600)*600));
-    const renderStep=renderHeight*.5;
+    // Keep the snap distance smaller than the unused buffer around the viewport.
+    // Half-height steps can place the viewport past a window edge; then update()
+    // sees `outside` on every culling tick, even without further camera movement.
+    const renderStep=renderHeight*.25;
     const renderTop=Math.max(0,Math.min(this.worldHeight-renderHeight,Math.floor(Math.max(0,(viewTop+viewBottom-renderHeight)/2)/renderStep)*renderStep));
     const renderBottom=Math.min(this.worldHeight,renderTop+renderHeight);
     this.renderWindowTop=renderTop;
