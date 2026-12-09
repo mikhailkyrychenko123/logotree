@@ -289,7 +289,9 @@ export class TreeScene extends Phaser.Scene {
     // Use each saved WebP close to its native pixels-per-cell density.
     const logo=this.logos.find(item=>item.width>0);
     const cellScreen=logo?250/Math.max(1,logo.width)*this.cameras.main.zoom:0;
-    if(cellScreen>=6)return 2;
+    // The product-only diagnostic replaces the third raster layer with live,
+    // independently interactive product-photo chunks.
+    if(cellScreen>=6)return this.diagnosticMode==='products'?1:2;
     if(cellScreen>=3)return 1;
     return 0;
   }
