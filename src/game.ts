@@ -25,7 +25,7 @@ export interface TreeProduct {
 export interface TreeLogo {
   id: string;
   name: string;
-  mosaicCanvas: HTMLCanvasElement;
+  mosaicImage: HTMLCanvasElement | HTMLImageElement;
   cellSize: number;
   productsByCell: Map<number, TreeProduct>;
   originalCanvas: HTMLCanvasElement;
@@ -116,7 +116,7 @@ export class TreeScene extends Phaser.Scene {
   private lastTreeRootX: number | null = null;
   private cullingElapsed = 0;
   private demandSignature = '';
-  private logoTextureCanvases = new Map<string, HTMLCanvasElement>();
+  private logoTextureSources = new Map<string, HTMLCanvasElement | HTMLImageElement>();
   private mosaicFilterMode = Phaser.Textures.FilterMode.NEAREST;
   private detailTextureCache = new Map<string, { textureKey: string; bytes: number; usedAt: number }>();
   private detailLogoTokens = new WeakMap<TreeLogo, number>();
@@ -521,7 +521,7 @@ export class TreeScene extends Phaser.Scene {
 
   setMosaicFilter(mode:'linear'|'nearest'):void{
     this.mosaicFilterMode=mode==='nearest'?Phaser.Textures.FilterMode.NEAREST:Phaser.Textures.FilterMode.LINEAR;
-    for(const id of this.logoTextureCanvases.keys()){
+    for(const id of this.logoTextureSources.keys()){
       const key=`logo-mosaic-${id}`;
       if(this.textures.exists(key))this.textures.get(key).setFilter(this.mosaicFilterMode);
     }
@@ -869,10 +869,16 @@ export class TreeScene extends Phaser.Scene {
       if(index%4===2)drawLeaf(lowerTip.x,lowerTip.y,side<0?-0.38:Math.PI-0.38,.72);
       if(!logoOnScreen)return;
       const textureKey = `logo-mosaic-${logo.id}`;
-      if(!this.textures.exists(textureKey)||this.logoTextureCanvases.get(logo.id)!==logo.mosaicCanvas){
+      const overviewSource=logo.mosaicImage;
+      if(!this.textures.exists(textureKey)||this.logoTextureSources.get(logo.id)!==overviewSource){
         if(this.textures.exists(textureKey))this.textures.remove(textureKey);
-        const texture=this.textures.addCanvas(textureKey,logo.mosaicCanvas);
-        texture?.setFilter(this.mosaicFilterMode);texture?.refresh();this.logoTextureCanvases.set(logo.id,logo.mosaicCanvas);
+        const isImage=overviewSource instanceof HTMLImageElement;
+        const texture=isImage
+          ? this.textures.addImage(textureKey,overviewSource)
+          : this.textures.addCanvas(textureKey,overviewSource as HTMLCanvasElement);
+        texture?.setFilter(this.mosaicFilterMode);
+        if(!isImage)(texture as Phaser.Textures.CanvasTexture|null)?.refresh();
+        this.logoTextureSources.set(logo.id,overviewSource);
       }
       if(this.focusedLogoId===logo.id){
         const focusWidth=width+42,focusHeight=height+34,focusX=x-focusWidth/2,focusY=y-focusHeight/2;
@@ -907,8 +913,8 @@ export class TreeScene extends Phaser.Scene {
       ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
       // Phaser hit-test callbacks receive unscaled, source-texture coordinates.
       // Keep the hit area in canvas pixels, then map the point to the grid.
-      const sourceWidth = logo.mosaicCanvas.width;
-      const sourceHeight = logo.mosaicCanvas.height;
+      const sourceWidth = logo.mosaicImage.width;
+      const sourceHeight = logo.mosaicImage.height;
       const imageArea = new Phaser.Geom.Rectangle(0, 0, sourceWidth, sourceHeight);
       const isProductTile = (area: Phaser.Geom.Rectangle, lx: number, ly: number) => {
         if (!Phaser.Geom.Rectangle.Contains(area, lx, ly)) return false;
@@ -928,11 +934,11 @@ export class TreeScene extends Phaser.Scene {
 
     });
 
-    for(const [id] of this.logoTextureCanvases){
-      if(!this.logos.some(logo=>logo.id===id)||(!visibleIds.has(id)&&this.logoTextureCanvases.size>10)){
+    for(const [id] of this.logoTextureSources){
+      if(!this.logos.some(logo=>logo.id===id)||(!visibleIds.has(id)&&this.logoTextureSources.size>10)){
         const key=`logo-mosaic-${id}`;
         if(this.textures.exists(key))this.textures.remove(key);
-        this.logoTextureCanvases.delete(id);
+        this.logoTextureSources.delete(id);
       }
     }
     // Cache the branch artwork for this prepared window. Product mosaics remain

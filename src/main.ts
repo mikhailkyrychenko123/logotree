@@ -26,6 +26,25 @@ function rgbLab(rgb:[number,number,number]):[number,number,number]{const k=rgb.j
 const dist=(a:[number,number,number],b:[number,number,number])=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 function setStatus(msg:string,ok=true){$('statusText').textContent=msg;$('statusDot').style.background=ok?'#79a977':'#d88b62'}
 function canvasPreviewData(canvas:HTMLCanvasElement,maxSize:number,quality=.92){const scale=Math.min(1,maxSize/Math.max(canvas.width,canvas.height));const out=document.createElement('canvas');out.width=Math.max(1,Math.round(canvas.width*scale));out.height=Math.max(1,Math.round(canvas.height*scale));out.getContext('2d')!.drawImage(canvas,0,0,out.width,out.height);return out.toDataURL('image/webp',quality)}
+const OVERVIEW_PIXELS_PER_CELL=6;
+function makeMosaicOverview(source:HTMLCanvasElement,cols:number,rows:number){
+  const cell=OVERVIEW_PIXELS_PER_CELL,canvas=document.createElement('canvas');canvas.width=cols*cell;canvas.height=rows*cell;
+  const context=canvas.getContext('2d')!;context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+  context.drawImage(source,0,0,canvas.width,canvas.height);
+  // Keep a faint tile grid in the distant view while leaving transparent logo gaps untouched.
+  context.globalCompositeOperation='source-atop';context.fillStyle='rgba(255,255,255,.2)';
+  const line=Math.max(.6,cell*.12);
+  for(let x=1;x<cols;x++)context.fillRect(x*cell-line/2,0,line,canvas.height);
+  for(let y=1;y<rows;y++)context.fillRect(0,y*cell-line/2,canvas.width,line);
+  context.globalCompositeOperation='source-over';
+  return canvas;
+}
+async function encodeOverviewWebp(canvas:HTMLCanvasElement):Promise<HTMLImageElement|undefined>{
+  const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',.92));
+  if(!blob||blob.type!=='image/webp')return;
+  const url=URL.createObjectURL(blob),image=new Image();image.decoding='async';image.src=url;
+  try{await image.decode();return image}catch{return undefined}finally{URL.revokeObjectURL(url)}
+}
 function showProcessing(title:string,detail:string,inline=false){const overlay=$('loadingOverlay');overlay.classList.toggle('inline',inline);overlay.classList.remove('hidden');overlay.querySelector('strong')!.textContent=title;$('loadingText').textContent=detail}
 function hideProcessing(){const overlay=$('loadingOverlay');overlay.classList.add('hidden');overlay.classList.remove('inline')}
 function toast(msg:string){const e=$('toast');e.textContent=msg;e.classList.add('show');window.setTimeout(()=>e.classList.remove('show'),2600)}
@@ -275,8 +294,9 @@ async function buildMosaic(rec:LogoRecord,candidates:Candidate[],cellSize:number
     }
     if(y%2===0){onProgress?.(y+1,rows);await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))}
   }
+  const overview=makeMosaicOverview(grid,cols,rows),overviewImage=await encodeOverviewWebp(overview);
   const stats={candidate:candidates.filter(c=>c.bitmap).length,tiles:used,delta:used?totalDelta/used:0,repeat:used?repeats/used*100:0,ms:performance.now()-t};
-  const logo:TreeLogo={id:rec.id,name:rec.name,mosaicCanvas:grid,cellSize,productsByCell,width:cols,height:rows,originalCanvas:rec.canvas,stress:rec.stress,tileGapRatio:Math.min(tilePx-1,requestedGap)/tilePx,tileRotationSeed:rotationSeed>>>0,randomTileRotation:randomRotation,tileTintColors,tileTintAlpha};return{tree:logo,stats}
+  const logo:TreeLogo={id:rec.id,name:rec.name,mosaicImage:overviewImage||overview,cellSize,productsByCell,width:cols,height:rows,originalCanvas:rec.canvas,stress:rec.stress,tileGapRatio:Math.min(tilePx-1,requestedGap)/tilePx,tileRotationSeed:rotationSeed>>>0,randomTileRotation:randomRotation,tileTintColors,tileTintAlpha};return{tree:logo,stats}
 }
 function makePlaceholderTree(rec:LogoRecord):TreeLogo{
   const width=40,height=24,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
@@ -292,9 +312,9 @@ function makePlaceholderTree(rec:LogoRecord):TreeLogo{
   for(let i=0;i<total;i++){const p=i*4;if(background[i])pixels[p+3]=0;else if(pixels[p+3]>34){shapeCells[i]=1;occupied++}}
   context.putImageData(image,0,0);
   if(!occupied){for(let y=0;y<height;y++)for(let x=0;x<width;x++){const dx=(x-width/2)/(width*.36),dy=(y-height/2)/(height*.34);if(dx*dx+dy*dy<=1)shapeCells[y*width+x]=1}}
-  return{id:rec.id,name:rec.name,mosaicCanvas:canvas,cellSize:10,productsByCell:new Map(),originalCanvas:rec.canvas,width,height,stress:rec.stress,placeholder:true,shapeCells};
+  return{id:rec.id,name:rec.name,mosaicImage:canvas,cellSize:10,productsByCell:new Map(),originalCanvas:rec.canvas,width,height,stress:rec.stress,placeholder:true,shapeCells};
 }
-function canvasData(c:HTMLCanvasElement){return c.toDataURL('image/png')}
+function canvasData(source:HTMLCanvasElement|HTMLImageElement){const canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;canvas.getContext('2d')!.drawImage(source,0,0);return canvas.toDataURL('image/png')}
 function sceneLogos(){return state.logos.map(logo=>logo.tree).filter((tree):tree is TreeLogo=>!!tree)}
 function enqueueLazyLogo(id:string,priority=false){
   const record=state.logos.find(logo=>logo.id===id);
@@ -361,7 +381,7 @@ function recordStats(rec:LogoRecord){if(!rec.stats)return;$('candidateStat').tex
 async function prepareMosaic(rec:LogoRecord){const totalStarted=performance.now();const cap=Number(($('candidateLimit') as HTMLInputElement).value);const tile=Number(($('tileSize') as HTMLInputElement).value);const samples=targetSamples(rec.canvas);setStatus(`Selecting up to ${cap} matching product photos by color…`);$('loadingOverlay').classList.remove('hidden');$('loadingText').textContent='Only selected candidate images are being downloaded';try{const ranked=rankPalette(state.palettes,samples,cap);const enriched=await enrichCandidates(ranked,32);rec.candidates=enriched;state.candidates=enriched;state.loaded=enriched.filter(c=>c.bitmap).length;const result=await buildMosaic(rec,enriched,tile,(row,total)=>{if(row%8===1)$('loadingText').textContent='Building mosaic '+row+'/'+total+' rows'});rec.tree=result.tree;rec.stats={...result.stats,ms:performance.now()-totalStarted};recordStats(rec);state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));state.loaded=enriched.filter(c=>c.bitmap).length;setStatus(`${state.loaded}/${enriched.length} photos loaded · ${fmt(result.stats.tiles)} tiles · repeats ${result.stats.repeat.toFixed(1)}% · ${Math.round(performance.now()-totalStarted)} ms`);hideProcessing();void enrichCandidates(enriched,enriched.length).then(async()=>{if(!state.logos.some(x=>x.id===rec.id))return;rec.candidates=enriched;const refreshed=await buildMosaic(rec,enriched,Number(($('tileSize') as HTMLInputElement).value));rec.tree=refreshed.tree;rec.stats={...refreshed.stats,ms:rec.stats?.ms||refreshed.stats.ms};state.loaded=enriched.filter(c=>c.bitmap).length;state.scene?.setLogos(state.logos.filter(x=>x.tree).map(x=>x.tree!));updateUI();recordStats(rec);setStatus(`${state.loaded}/${enriched.length} photos loaded · logo updated`)}).catch(console.error);return result}catch(e){hideProcessing();setStatus('Could not build the mosaic',false);throw e}}
 function getProductAt(logo:TreeLogo,worldX:number,worldY:number):TreeProduct|undefined{const b=state.scene?.getLogoBounds(logo.id);if(!b)return;const u=(worldX-(b.x-b.width/2))/b.width,v=(worldY-(b.y-b.height/2))/b.height;if(u<0||u>1||v<0||v>1)return;const col=Math.min(logo.width-1,Math.floor(u*logo.width)),row=Math.min(logo.height-1,Math.floor(v*logo.height));return logo.productsByCell.get(row*logo.width+col)}
 function showProduct(p:TreeProduct){$('productTitle').textContent=p.title||'Product';$('productMeta').textContent=[p.merchantId,p.category].filter(Boolean).join(' · ');const img=$<HTMLImageElement>('productImage');img.src=p.imageUrl;img.alt=p.title;$('productPrice').textContent=p.price?`${p.price} ${p.currency||''}`:'';const link=$<HTMLAnchorElement>('productLink');link.href=p.url||p.imageUrl;link.textContent='Add to cart ↗';showModal('productModal')}
-function showBrand(rec:LogoRecord){if(!rec.tree)return;$('brandTitle').textContent=rec.name;$('brandSubtitle').textContent=`${fmt(rec.tree.productsByCell.size)} placed tiles · ${rec.stats?.candidate||0} photo candidates`;$<HTMLImageElement>('brandMosaic').src=canvasData(rec.tree.mosaicCanvas);$('brandDescription').textContent=`${rec.stats?.tiles||0} occupied tiles. Average color difference ${rec.stats?.delta.toFixed(1)} ΔE; repeats ${rec.stats?.repeat.toFixed(1)}%. Product images up to 200 × 200 px come from the catalog feed.`;const unique=[...new Map([...rec.tree.productsByCell.values()].map(p=>[p.key,p])).values()];const wrap=$('brandProducts');wrap.replaceChildren();for(const p of unique.slice(0,80)){const card=document.createElement('button');card.className='product-tile';card.innerHTML=`<img decoding="async" src="${escapeHtml(p.imageUrl)}" alt=""><b>${escapeHtml(p.title)}</b><small>${escapeHtml(p.merchantId||'')}</small>`;card.onclick=()=>showProduct(p);wrap.append(card)}showModal('brandModal')}
+function showBrand(rec:LogoRecord){if(!rec.tree)return;$('brandTitle').textContent=rec.name;$('brandSubtitle').textContent=`${fmt(rec.tree.productsByCell.size)} placed tiles · ${rec.stats?.candidate||0} photo candidates`;$<HTMLImageElement>('brandMosaic').src=canvasData(rec.tree.mosaicImage);$('brandDescription').textContent=`${rec.stats?.tiles||0} occupied tiles. Average color difference ${rec.stats?.delta.toFixed(1)} ΔE; repeats ${rec.stats?.repeat.toFixed(1)}%. Product images up to 200 × 200 px come from the catalog feed.`;const unique=[...new Map([...rec.tree.productsByCell.values()].map(p=>[p.key,p])).values()];const wrap=$('brandProducts');wrap.replaceChildren();for(const p of unique.slice(0,80)){const card=document.createElement('button');card.className='product-tile';card.innerHTML=`<img decoding="async" src="${escapeHtml(p.imageUrl)}" alt=""><b>${escapeHtml(p.title)}</b><small>${escapeHtml(p.merchantId||'')}</small>`;card.onclick=()=>showProduct(p);wrap.append(card)}showModal('brandModal')}
 function positionTooltip(tip:HTMLElement,pointer:Phaser.Input.Pointer){const host=$('gameHost').getBoundingClientRect();const width=220,height=280;let left=host.left+pointer.x+14,top=host.top+pointer.y+14;if(left+width>innerWidth-8)left=host.left+pointer.x-width-14;if(top+height>innerHeight-8)top=host.top+pointer.y-height-14;tip.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';tip.style.top=Math.max(8,Math.min(innerHeight-height-8,top))+'px'}
 function hoverPreviewsEnabled(pointer?:Phaser.Input.Pointer){return !pointer?.wasTouch&&window.matchMedia('(hover: hover) and (pointer: fine)').matches}
 function productTileHoverEnabled(zoom:number){return productTileHoverMode==='default'||(productTileHoverMode==='threshold'&&zoom>=1.6)}
