@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TreeScene, type TreeDiagnosticMode, type TreeLogo, type TreeProduct } from './game';
+import { TreeScene, type ThirdLayerMode, type TreeDiagnosticMode, type TreeLogo, type TreeProduct } from './game';
 import { createStressLogoCanvases, STRESS_LOGO_TOTAL } from './stress-logos';
 import './style.css';
 
@@ -18,6 +18,9 @@ const diagnosticParams=new URLSearchParams(location.search);
 const diagnosticEnabled=diagnosticParams.has('diag');
 const diagnosticValue=diagnosticParams.get('diag');
 const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'||diagnosticValue==='products'?diagnosticValue:'full';
+const thirdLayerMode:ThirdLayerMode=diagnosticParams.get('layer3')==='products'?'products':'webp';
+const requestedHoverMode=diagnosticParams.get('hover');
+const initialHoverMode: 'default'|'threshold'|'off'=requestedHoverMode==='default'||requestedHoverMode==='off'||requestedHoverMode==='threshold'?requestedHoverMode:'threshold';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
 const colorCache=new Map<string,[number,number,number]>();
 const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
@@ -35,7 +38,7 @@ let lazyLogoStage=0;
 let retainedLogoIds=new Set<string>();
 let searchResultLimit=10;
 let galleryLimit=10;
-let productTileHoverMode:'default'|'threshold'|'off'='threshold';
+let productTileHoverMode:'default'|'threshold'|'off'=initialHoverMode;
 const fmt=(n:number)=>new Intl.NumberFormat('en-US').format(n);
 const exportStressMosaics=new URLSearchParams(location.search).get('exportMosaics')==='1';
 const testMosaicServer=location.hostname==='logotree.basturma.kiev.ua';
@@ -73,7 +76,7 @@ function refreshDiagnosticStats(){
   const mb=(bytes:number)=>(bytes/1024/1024).toFixed(1);
   const heap=(performance as Performance&{memory?:{usedJSHeapSize:number;jsHeapSizeLimit:number}}).memory;
   panel.textContent=[
-    `mode ${scene?.mode||diagnosticMode}`,
+    `mode ${scene?.mode||diagnosticMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
     `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
@@ -819,7 +822,7 @@ function connectScene(){
       if(product)showProduct(product);else if(record)showBrand(record);
     },
     requestVisible:requestVisibleLogos,requestMosaicAssets:requestServerMosaicAssets,requestMosaicMapping:requestServerMosaicMapping,requestLogo:requestOneLogo,retainVisible:retainVisibleLogos,requestProducts:requestProductBitmaps
-  },diagnosticMode);
+  },diagnosticMode,thirdLayerMode);
   state.scene=treeScene;
   if(diagnosticEnabled)$('diagStats').removeAttribute('hidden');
   state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
@@ -836,6 +839,7 @@ function bindRotationUI(){
 }
 function bindProductHoverUI(){
   const select=$<HTMLSelectElement>('productHoverMode'),output=$('productHoverValue'),tip=$('tooltip');
+  select.value=initialHoverMode;
   const update=()=>{
     productTileHoverMode=select.value as typeof productTileHoverMode;
     output.textContent=productTileHoverMode==='default'?'Default':productTileHoverMode==='threshold'?'Off below 1.6×':'Off on product tiles';

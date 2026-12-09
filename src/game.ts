@@ -10,6 +10,7 @@ const DETAIL_CACHE_IDLE_MS = 1200;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
 
 export type TreeDiagnosticMode = 'full' | 'empty' | 'tree' | 'logos' | 'products';
+export type ThirdLayerMode = 'webp' | 'products';
 
 export interface TreeProduct {
   key: string;
@@ -199,6 +200,7 @@ export class TreeScene extends Phaser.Scene {
   private logos: TreeLogo[] = [];
   private callbacks: TreeCallbacks;
   private diagnosticMode: TreeDiagnosticMode;
+  private thirdLayerMode: ThirdLayerMode;
   private positions = new Map<string, { x: number; y: number; width: number; height: number; focusX?: number; focusY?: number; focusWidth?: number; focusHeight?: number }>();
   private positionsByY: Array<{id:string;y:number;top:number;bottom:number}> = [];
   private logoById = new Map<string, TreeLogo>();
@@ -254,10 +256,11 @@ export class TreeScene extends Phaser.Scene {
   private lastDrawMs = 0;
   private lastRasterBakeMs = 0;
 
-  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full') {
+  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full', thirdLayerMode: ThirdLayerMode = 'webp') {
     super('LogotreeScene');
     this.callbacks = callbacks;
     this.diagnosticMode = diagnosticMode;
+    this.thirdLayerMode = thirdLayerMode;
   }
 
   preload(): void {
@@ -403,9 +406,9 @@ export class TreeScene extends Phaser.Scene {
     // Use each saved WebP close to its native pixels-per-cell density.
     const logo=this.logos.find(item=>item.width>0);
     const cellScreen=logo?250/Math.max(1,logo.width)*this.cameras.main.zoom:0;
-    // The product-only diagnostic replaces the third raster layer with live,
-    // independently interactive product-photo chunks.
-    if(cellScreen>=6)return this.diagnosticMode==='products'?1:2;
+    // In live product mode, keep the intermediate WebP under independently
+    // interactive product-photo chunks instead of loading the detail WebP.
+    if(cellScreen>=6)return this.thirdLayerMode==='products'||this.diagnosticMode==='products'?1:2;
     if(cellScreen>=3)return 1;
     return 0;
   }
@@ -607,7 +610,7 @@ export class TreeScene extends Phaser.Scene {
     this.bindProductEvents(image,logo);
     if (this.detailBand() > 0) {
       this.callbacks.requestMosaicMapping(logo.id);
-      this.addHighQualityLogoChunks(logo, x, y, width, height);
+      if(this.thirdLayerMode==='products')this.addHighQualityLogoChunks(logo, x, y, width, height);
     }
   }
 
@@ -648,7 +651,7 @@ export class TreeScene extends Phaser.Scene {
     const bufferedChanged=bufferedSignature!==this.bufferedSignature;
     if(bufferedChanged){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(bufferedIds)}
     const span=bottomRight.y-topLeft.y,pad=span*1.25;
-    const layerBand=this.mosaicBand(),productDetail=this.detailBand()>0;
+    const layerBand=this.mosaicBand(),productDetail=this.thirdLayerMode==='products'&&this.detailBand()>0;
     const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}`;
     if(!force&&!bufferedChanged&&stageKey===this.demandSignature)return;
     this.demandSignature=stageKey;
@@ -741,6 +744,7 @@ export class TreeScene extends Phaser.Scene {
     const imageBytes=[...images].reduce((sum,image)=>sum+image.naturalWidth*image.naturalHeight*4,0);
     return {
       mode:this.diagnosticMode,
+      thirdLayer:this.thirdLayerMode,
       phaserTextures:Object.keys(this.textures.list).length,
       rasterCount:raster.length,
       rasterBytes:raster.reduce((sum,item)=>sum+item.bytes,0),
