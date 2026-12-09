@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 const LOGOS_PER_TIER = 3;
 const TIER_PITCH = 520;
 const TREE_CHUNK_COUNT = 24;
-const MAX_BUFFERED_LOGOS = 64;
+const MAX_BUFFERED_LOGOS = 24;
 const DETAIL_CHUNK_CELLS = 4;
 const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
@@ -49,6 +49,7 @@ export interface TreeCallbacks {
   leave: () => void;
   activate: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, area: 'ring' | 'tile') => void;
   requestVisible: (logoIds: string[]) => void;
+  requestMosaicAssets: (logoIds: string[], layerBand: number, productDetail: boolean) => void;
   requestLogo: (logoId: string) => void;
   retainVisible: (logoIds: string[]) => void;
   requestProducts: (products: TreeProduct[]) => void;
@@ -264,10 +265,10 @@ export class TreeScene extends Phaser.Scene {
 
   private detailBand(): number {
     const zoom=this.cameras.main.zoom;
-    const logo=this.logos.find(item=>item.productsByCell.size>0);
+    const logo=this.logos.find(item=>item.width>0);
     if(!logo)return 0;
     const cellWorld=250/logo.width,cellScreen=cellWorld*zoom;
-    if(cellScreen<24)return 0;
+    if(cellScreen<8)return 0;
     if(cellScreen<56)return 1;
     if(cellScreen<112)return 2;
     if(cellScreen<200)return 3;
@@ -275,12 +276,12 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private mosaicBand(): number {
-    // Switch from the compact WebP overview once the leaf itself spans about
-    // one third of the viewport. Product photos remain the final zoom tier.
+    // Use each saved WebP close to its native pixels-per-cell density.
     const logo=this.logos.find(item=>item.width>0);
     const cellScreen=logo?250/Math.max(1,logo.width)*this.cameras.main.zoom:0;
-    if(cellScreen>=8)return 2;
-    return 250 * this.cameras.main.zoom / Math.max(1, this.scale.width) >= .33 ? 1 : 0;
+    if(cellScreen>=6)return 2;
+    if(cellScreen>=3)return 1;
+    return 0;
   }
 
   private visibleDetailSignature(): string {
@@ -453,12 +454,15 @@ export class TreeScene extends Phaser.Scene {
   private emitVisibleDemand(force=false):void{
     if(!this.cameras?.main)return;
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
-    const bufferedIds=this.getBufferedLogoIds().sort(),bufferedSignature=bufferedIds.join('|');
-    if(bufferedSignature!==this.bufferedSignature){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(bufferedIds)}
+    const bufferedIds=this.getBufferedLogoIds(),bufferedSignature=bufferedIds.slice().sort().join('|');
+    const bufferedChanged=bufferedSignature!==this.bufferedSignature;
+    if(bufferedChanged){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(bufferedIds)}
     const span=bottomRight.y-topLeft.y,pad=span*1.25;
-    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}`;
-    if(!force&&stageKey===this.demandSignature)return;
+    const layerBand=this.mosaicBand(),productDetail=this.detailBand()>0;
+    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}`;
+    if(!force&&!bufferedChanged&&stageKey===this.demandSignature)return;
     this.demandSignature=stageKey;
+    this.callbacks.requestMosaicAssets(bufferedIds,layerBand,productDetail);
     const ids=this.positionsInYRange(topLeft.y-pad,bottomRight.y+pad).map(item=>item.id)
       .filter(id=>this.logoById.get(id)?.placeholder);
     if(ids.length)this.callbacks.requestVisible(ids);
@@ -705,6 +709,7 @@ export class TreeScene extends Phaser.Scene {
     });
     this.positionsByY.sort((a,b)=>a.top-b.top);
     const visibleIds=new Set(this.visibleLogoIds());
+    const usedLogoTextureSources=new Set<string>();
     const tree=this.add.graphics().setDepth(1);
 
     const drawOrganicCurve = (
@@ -906,6 +911,7 @@ export class TreeScene extends Phaser.Scene {
       const useIntermediate=band>=1&&!!logo.intermediateImage;
       const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
       const sourceId=`${logo.id}|${useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
+      usedLogoTextureSources.add(sourceId);
       const textureKey = `logo-mosaic-${sourceId}`;
       if(!this.textures.exists(textureKey)||this.logoTextureSources.get(sourceId)!==displaySource){
         if(this.textures.exists(textureKey))this.textures.remove(textureKey);
@@ -972,8 +978,7 @@ export class TreeScene extends Phaser.Scene {
     });
 
     for(const [sourceId] of this.logoTextureSources){
-      const id=sourceId.slice(0,sourceId.lastIndexOf('|'));
-      if(!this.logoById.has(id)||(!visibleIds.has(id)&&this.logoTextureSources.size>16)){
+      if(!usedLogoTextureSources.has(sourceId)){
         const key=`logo-mosaic-${sourceId}`;
         if(this.textures.exists(key))this.textures.remove(key);
         this.logoTextureSources.delete(sourceId);
