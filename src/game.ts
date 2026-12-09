@@ -26,6 +26,7 @@ export interface TreeLogo {
   id: string;
   name: string;
   mosaicImage: HTMLCanvasElement | HTMLImageElement;
+  intermediateImage?: HTMLCanvasElement | HTMLImageElement;
   cellSize: number;
   productsByCell: Map<number, TreeProduct>;
   originalCanvas: HTMLCanvasElement;
@@ -48,6 +49,7 @@ export interface TreeCallbacks {
   activate: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, area: 'ring' | 'tile') => void;
   requestVisible: (logoIds: string[]) => void;
   requestLogo: (logoId: string) => void;
+  retainVisible: (logoIds: string[]) => void;
 }
 
 function drawDashedCornerMarks(graphics: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number): void {
@@ -112,10 +114,12 @@ export class TreeScene extends Phaser.Scene {
   private renderWindowTop = 0;
   private renderWindowBottom = 0;
   private renderedDetailBand = -1;
+  private renderedMosaicBand = -1;
   private lastTreeRootY: number | null = null;
   private lastTreeRootX: number | null = null;
   private cullingElapsed = 0;
   private demandSignature = '';
+  private bufferedSignature = '';
   private logoTextureSources = new Map<string, HTMLCanvasElement | HTMLImageElement>();
   private mosaicFilterMode = Phaser.Textures.FilterMode.NEAREST;
   private detailTextureCache = new Map<string, { textureKey: string; bytes: number; usedAt: number }>();
@@ -233,8 +237,12 @@ export class TreeScene extends Phaser.Scene {
       this.cullingElapsed=0;
       const margin=span*.85;
       const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight);
-      if(outside||this.detailBand()!==this.renderedDetailBand)this.drawTree(false);
+      const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand;
+      const previousLogos=this.logos;
       this.emitVisibleDemand();
+      // If retention replaced off-screen mosaics, its callback already drew
+      // the updated scene. Avoid an immediate second full rebuild on this frame.
+      if(needsDraw&&this.logos===previousLogos)this.drawTree(false);
     }
   }
 
@@ -261,6 +269,12 @@ export class TreeScene extends Phaser.Scene {
     if(cellScreen<112)return 2;
     if(cellScreen<200)return 3;
     return 4;
+  }
+
+  private mosaicBand(): number {
+    // Switch from the compact WebP overview once the leaf itself spans about
+    // one third of the viewport. Product photos remain the final zoom tier.
+    return 250 * this.cameras.main.zoom / Math.max(1, this.scale.width) >= .33 ? 1 : 0;
   }
 
   private visibleDetailSignature(): string {
@@ -427,6 +441,8 @@ export class TreeScene extends Phaser.Scene {
 
   private emitVisibleDemand(force=false):void{
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const bufferedIds=this.getBufferedLogoIds().sort(),bufferedSignature=bufferedIds.join('|');
+    if(bufferedSignature!==this.bufferedSignature){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(bufferedIds)}
     const span=bottomRight.y-topLeft.y,pad=span*1.25;
     const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}`;
     if(!force&&stageKey===this.demandSignature)return;
@@ -632,6 +648,7 @@ export class TreeScene extends Phaser.Scene {
     this.renderWindowTop=renderTop;
     this.renderWindowBottom=renderBottom;
     this.renderedDetailBand=this.detailBand();
+    this.renderedMosaicBand=this.mosaicBand();
     const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
     const rasterKey=`${this.layoutRevision}:${rasterWidth}:${Math.round(renderTop)}:${rasterHeight}`;
     const cachedRaster=this.treeRasterCache.get(rasterKey);
@@ -868,17 +885,19 @@ export class TreeScene extends Phaser.Scene {
       if(index%3===0)drawLeaf(forkTip.x,forkTip.y,side<0?-0.45:Math.PI-0.45,.95);
       if(index%4===2)drawLeaf(lowerTip.x,lowerTip.y,side<0?-0.38:Math.PI-0.38,.72);
       if(!logoOnScreen)return;
-      const textureKey = `logo-mosaic-${logo.id}`;
-      const overviewSource=logo.mosaicImage;
-      if(!this.textures.exists(textureKey)||this.logoTextureSources.get(logo.id)!==overviewSource){
+      const useIntermediate=this.mosaicBand()>0&&!!logo.intermediateImage;
+      const displaySource=useIntermediate?logo.intermediateImage!:logo.mosaicImage;
+      const sourceId=`${logo.id}|${useIntermediate?'intermediate':'overview'}`;
+      const textureKey = `logo-mosaic-${sourceId}`;
+      if(!this.textures.exists(textureKey)||this.logoTextureSources.get(sourceId)!==displaySource){
         if(this.textures.exists(textureKey))this.textures.remove(textureKey);
-        const isImage=overviewSource instanceof HTMLImageElement;
+        const isImage=displaySource instanceof HTMLImageElement;
         const texture=isImage
-          ? this.textures.addImage(textureKey,overviewSource)
-          : this.textures.addCanvas(textureKey,overviewSource as HTMLCanvasElement);
+          ? this.textures.addImage(textureKey,displaySource)
+          : this.textures.addCanvas(textureKey,displaySource as HTMLCanvasElement);
         texture?.setFilter(this.mosaicFilterMode);
         if(!isImage)(texture as Phaser.Textures.CanvasTexture|null)?.refresh();
-        this.logoTextureSources.set(logo.id,overviewSource);
+        this.logoTextureSources.set(sourceId,displaySource);
       }
       if(this.focusedLogoId===logo.id){
         const focusWidth=width+42,focusHeight=height+34,focusX=x-focusWidth/2,focusY=y-focusHeight/2;
@@ -913,8 +932,8 @@ export class TreeScene extends Phaser.Scene {
       ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
       // Phaser hit-test callbacks receive unscaled, source-texture coordinates.
       // Keep the hit area in canvas pixels, then map the point to the grid.
-      const sourceWidth = logo.mosaicImage.width;
-      const sourceHeight = logo.mosaicImage.height;
+      const sourceWidth = displaySource.width;
+      const sourceHeight = displaySource.height;
       const imageArea = new Phaser.Geom.Rectangle(0, 0, sourceWidth, sourceHeight);
       const isProductTile = (area: Phaser.Geom.Rectangle, lx: number, ly: number) => {
         if (!Phaser.Geom.Rectangle.Contains(area, lx, ly)) return false;
@@ -934,11 +953,12 @@ export class TreeScene extends Phaser.Scene {
 
     });
 
-    for(const [id] of this.logoTextureSources){
-      if(!this.logos.some(logo=>logo.id===id)||(!visibleIds.has(id)&&this.logoTextureSources.size>10)){
-        const key=`logo-mosaic-${id}`;
+    for(const [sourceId] of this.logoTextureSources){
+      const id=sourceId.slice(0,sourceId.lastIndexOf('|'));
+      if(!this.logoById.has(id)||(!visibleIds.has(id)&&this.logoTextureSources.size>16)){
+        const key=`logo-mosaic-${sourceId}`;
         if(this.textures.exists(key))this.textures.remove(key);
-        this.logoTextureSources.delete(id);
+        this.logoTextureSources.delete(sourceId);
       }
     }
     // Cache the branch artwork for this prepared window. Product mosaics remain
