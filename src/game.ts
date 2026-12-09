@@ -226,6 +226,7 @@ export class TreeScene extends Phaser.Scene {
     });
     this.scale.on('resize', () => this.drawTree(false));
     this.drawTree(true);
+    this.emitVisibleDemand(true);
   }
 
   update(_time: number, delta: number): void {
@@ -440,6 +441,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private emitVisibleDemand(force=false):void{
+    if(!this.cameras?.main)return;
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const bufferedIds=this.getBufferedLogoIds().sort(),bufferedSignature=bufferedIds.join('|');
     if(bufferedSignature!==this.bufferedSignature){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(bufferedIds)}
@@ -489,7 +491,7 @@ export class TreeScene extends Phaser.Scene {
     const generation = ++this.focusGeneration;
     this.drawTree(false);
     const applyFocus = () => {
-      if (!this.sys.isActive() || generation !== this.focusGeneration || this.focusedLogoId !== id) return;
+      if (!this.sys.isActive() || !this.cameras?.main || generation !== this.focusGeneration || this.focusedLogoId !== id) return;
       const pos = this.positions.get(id);
       if (!pos) return;
       const camera = this.cameras.main;
@@ -507,6 +509,9 @@ export class TreeScene extends Phaser.Scene {
   resetView(): void {
     this.focusedLogoId=null;
     this.focusGeneration++;
+    // UI initialization can request the default view before Phaser creates
+    // its camera. create() draws the default view and starts visible demand.
+    if(!this.cameras?.main)return;
     this.drawTree(true);
     this.emitVisibleDemand(true);
   }
@@ -521,6 +526,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   getBufferedLogoIds(): string[] {
+    if(!this.cameras?.main)return[];
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
     const marginX=spanX*.22,marginY=spanY*1.25;
@@ -551,7 +557,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private drawTree(resetCamera: boolean): void {
-    if (!this.sys.isActive()) return;
+    if (!this.sys.isActive() || !this.cameras?.main) return;
     const camera = this.cameras.main;
     const previousZoom = camera.zoom;
     const previousCenter = camera.getWorldPoint(this.scale.width / 2, this.scale.height / 2);
