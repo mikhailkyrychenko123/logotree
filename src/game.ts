@@ -642,9 +642,12 @@ export class TreeScene extends Phaser.Scene {
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
     const marginX=spanX*.22,marginY=spanY*1.25;
+    const includeBranches=this.diagnosticMode==='full'||this.diagnosticMode==='tree';
     return this.positionsInYRange(topLeft.y-marginY,bottomRight.y+marginY).map(item=>{
       const p=this.positions.get(item.id);if(!p)return null;
-      const x=p.focusX??p.x,y=p.focusY??p.y,padX=(p.focusWidth??p.width)*.5+80,padY=(p.focusHeight??p.height)*.5+80;
+      const x=includeBranches?(p.focusX??p.x):p.x,y=includeBranches?(p.focusY??p.y):p.y;
+      const padX=includeBranches?(p.focusWidth??p.width)*.5+80:p.width*.5;
+      const padY=includeBranches?(p.focusHeight??p.height)*.5+80:p.height*.5;
       if(x+padX<topLeft.x-marginX||x-padX>bottomRight.x+marginX||y+padY<topLeft.y-marginY||y-padY>bottomRight.y+marginY)return null;
       return{id:item.id,distance:(x-centerX)**2+(y-centerY)**2};
     }).filter((item):item is {id:string;distance:number}=>!!item)
