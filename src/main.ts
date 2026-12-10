@@ -166,8 +166,9 @@ function trimAssetCache(extraProtected:Iterable<string>=[],retainedIds:ReadonlyS
 }
 async function loadProductBitmap(product:TreeProduct){
   try{
-    let response=await fetch(product.imageUrl,{credentials:'same-origin'});
-    if(!response.ok&&product.sourceImageUrl){response=await fetch(product.sourceImageUrl,{mode:'cors',credentials:'omit'});if(response.ok)product.imageUrl=product.sourceImageUrl}
+    // Deep zoom must stay on the cached 200×200 thumbnail path. Falling back
+    // to sourceImageUrl would download and decode the original product photo.
+    const response=await fetch(product.imageUrl,{credentials:'same-origin'});
     if(!response.ok)throw new Error('product image unavailable');
     const bitmap=await createImageBitmap(await response.blob());
     if(useProgressiveServerMosaics&&!isProductAssetWanted(product.key)){bitmap.close();return}
@@ -503,7 +504,7 @@ async function enrichCandidates(cands:Candidate[],imageLimit=cands.length){
     const thumbData=await thumbResponse.json();const thumbBy=new Map<string,string>();
     for(const item of thumbData.items||[])if(item.url)thumbBy.set(item.key,item.url);
     for(const c of pending){const local=thumbBy.get(c.key);if(local&&c.product){if(!c.product.sourceImageUrl)c.product.sourceImageUrl=c.product.imageUrl;c.product.imageUrl=local}}
-    let cursor=0;const worker=async()=>{while(cursor<pending.length){const item=pending[cursor++];try{let response=await fetch(item.product!.imageUrl,{credentials:'same-origin'});if(!response.ok&&item.product!.sourceImageUrl){response=await fetch(item.product!.sourceImageUrl,{mode:'cors',credentials:'omit'});if(response.ok)item.product!.imageUrl=item.product!.sourceImageUrl}if(!response.ok)throw Error('image');const blob=await response.blob();item.bitmap=await createImageBitmap(blob);item.product!.bitmap=item.bitmap;assetCache.set(item.key,{product:item.product!,bitmap:item.bitmap})}catch{item.failed=true;assetCache.set(item.key,{product:item.product!,failed:true})}}};
+    let cursor=0;const worker=async()=>{while(cursor<pending.length){const item=pending[cursor++];try{const response=await fetch(item.product!.imageUrl,{credentials:'same-origin'});if(!response.ok)throw Error('image');const blob=await response.blob();item.bitmap=await createImageBitmap(blob);item.product!.bitmap=item.bitmap;assetCache.set(item.key,{product:item.product!,bitmap:item.bitmap})}catch{item.failed=true;assetCache.set(item.key,{product:item.product!,failed:true})}}};
     await Promise.all(Array.from({length:6},worker));
   }
   trimAssetCache(cands.filter(candidate=>candidate.bitmap).map(candidate=>candidate.key));

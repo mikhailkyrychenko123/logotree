@@ -596,6 +596,9 @@ export class TreeScene extends Phaser.Scene {
     if (!this.productDetailEnabled() || !this.activeProductLogoId) return 0;
     const position = this.positions.get(this.activeProductLogoId), logo = this.logoById.get(this.activeProductLogoId);
     if (!position || !logo || logo.width <= 0 || logo.height <= 0) return 0;
+    // At the locked deep-zoom stage, keep the original 200×200 product
+    // thumbnails intact instead of baking them into a small screen-sized grid.
+    if (this.fullProductLogoMode()) return 200;
     const cellWorld = Math.max(position.width / logo.width, position.height / logo.height);
     const wanted = Math.ceil(cellWorld * this.cameras.main.zoom * 4 / 8) * 8;
     const textureBudgetPerCell = Math.floor(Math.sqrt(DETAIL_CACHE_MAX_BYTES / (logo.width * logo.height * 4)) / 8) * 8;
@@ -788,6 +791,100 @@ export class TreeScene extends Phaser.Scene {
     return { textureKey, width, height };
   }
 
+  private getOrCreateProductTexture(product: TreeProduct): string | undefined {
+    const bitmap = product.bitmap;
+    if (!bitmap) return;
+    const cacheId = `product:${product.key}`;
+    const cached = this.detailTextureCache.get(cacheId);
+    if (cached && this.textures.exists(cached.textureKey)) {
+      cached.usedAt = performance.now();
+      return cached.textureKey;
+    }
+    if (cached) {
+      this.detailTextureCache.delete(cacheId);
+      this.detailCacheBytes = Math.max(0, this.detailCacheBytes - cached.bytes);
+    }
+
+    // Product bitmaps are the existing 200×200 WebP thumbnails. Keep that
+    // source resolution as an individual texture; never magnify a 24 px cell.
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 200;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const textureKey = `detail-product-${product.key}`;
+    const texture = this.textures.addCanvas(textureKey, canvas);
+    if (!texture) return;
+    texture.setFilter(this.mosaicFilterMode);
+    texture.refresh();
+    const bytes = canvas.width * canvas.height * 4;
+    this.detailTextureCache.set(cacheId, { textureKey, bytes, usedAt: performance.now() });
+    this.detailCacheBytes += bytes;
+    return textureKey;
+  }
+
+  private addFullResolutionProductTiles(logo: TreeLogo, x: number, y: number, width: number, height: number): boolean {
+    const stepX = width / logo.width, stepY = height / logo.height;
+    const logoLeft = x - width / 2, logoTop = y - height / 2;
+    const gapRatio = Phaser.Math.Clamp(logo.tileGapRatio ?? .045, 0, .45);
+    const chunkColumns = Math.ceil(logo.width / DETAIL_CHUNK_CELLS);
+    const chunkRows = Math.ceil(logo.height / DETAIL_CHUNK_CELLS);
+    const chunkReady = new Uint8Array(chunkColumns * chunkRows);
+    if (logo.placeholder || !logo.productsByCell.size) {
+      this.fullProductChunkProgress = { logoId: logo.id, readyChunks: 0, totalChunks: chunkReady.length };
+      return false;
+    }
+    chunkReady.fill(1);
+    const missing: TreeProduct[] = [];
+    let tint: Phaser.GameObjects.Graphics | undefined;
+
+    for (const [cell, product] of logo.productsByCell) {
+      const cellX = cell % logo.width, cellY = Math.floor(cell / logo.width);
+      const chunk = Math.floor(cellY / DETAIL_CHUNK_CELLS) * chunkColumns + Math.floor(cellX / DETAIL_CHUNK_CELLS);
+      if (!product.bitmap) {
+        chunkReady[chunk] = 0;
+        missing.push(product);
+        continue;
+      }
+      const textureKey = this.getOrCreateProductTexture(product);
+      if (!textureKey) {
+        chunkReady[chunk] = 0;
+        continue;
+      }
+      this.activeDetailTextureKeys.add(textureKey);
+      const cellLeft = logoLeft + cellX * stepX, cellTop = logoTop + cellY * stepY;
+      const gapX = stepX * gapRatio / 2, gapY = stepY * gapRatio / 2;
+      const tileWidth = Math.max(1, stepX - gapX * 2), tileHeight = Math.max(1, stepY - gapY * 2);
+      const image = this.add.image(cellLeft + stepX / 2, cellTop + stepY / 2, textureKey)
+        .setDisplaySize(tileWidth, tileHeight).setDepth(3.2);
+      if (logo.randomTileRotation) {
+        let hash = ((logo.tileRotationSeed || 0) ^ Math.imul(cell + 1, 0x9e3779b1)) >>> 0;
+        hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+        hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+        hash ^= hash >>> 16;
+        image.setRotation(((hash >>> 0) / 4294967296 - .5) * Math.PI);
+      }
+      image.setInteractive();
+      this.bindProductEvents(image, logo);
+
+      const tintOffset = cell * 3, tintAlpha = (logo.tileTintAlpha?.[cell] || 0) / 255;
+      if (tintAlpha > 0 && logo.tileTintColors) {
+        if (!tint) tint = this.add.graphics().setDepth(3.25);
+        const colors = logo.tileTintColors;
+        tint.fillStyle(Phaser.Display.Color.GetColor(colors[tintOffset], colors[tintOffset + 1], colors[tintOffset + 2]), tintAlpha);
+        tint.fillRect(cellLeft + gapX, cellTop + gapY, tileWidth, tileHeight);
+      }
+    }
+
+    if (missing.length) this.callbacks.requestProducts([...new Map(missing.map(product => [product.key, product])).values()]);
+    const readyChunks = chunkReady.reduce((sum, ready) => sum + ready, 0);
+    this.fullProductChunkProgress = { logoId: logo.id, readyChunks, totalChunks: chunkReady.length };
+    return readyChunks === chunkReady.length;
+  }
+
   private evictDetailTextures(): void {
     const now = performance.now();
     const candidates = [...this.detailTextureCache.entries()]
@@ -803,6 +900,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private addHighQualityLogoChunks(logo: TreeLogo, x: number, y: number, width: number, height: number, forceFullLogo = false): boolean {
+    if (forceFullLogo) return this.addFullResolutionProductTiles(logo, x, y, width, height);
     const camera = this.cameras.main;
     const topLeft = camera.getWorldPoint(0, 0), bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
     const spanX = bottomRight.x - topLeft.x, spanY = bottomRight.y - topLeft.y;
