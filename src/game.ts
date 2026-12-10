@@ -7,11 +7,14 @@ const MAX_BUFFERED_LOGOS = 24;
 const DETAIL_CHUNK_CELLS = 4;
 const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DETAIL_CACHE_IDLE_MS = 1200;
+const FULL_PRODUCT_CAMERA_LOCK_TIMEOUT_MS = 10000;
+const COMPACT_TREE_WORLD_WIDTH = 1850;
+const COMPACT_TREE_WORLD_HEIGHT = 23370;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
 
 export type TreeDiagnosticMode = 'full' | 'empty' | 'tree' | 'logos' | 'products';
 export type ThirdLayerMode = 'webp' | 'products';
-export type TreeRenderMode = 'tiles' | 'svg';
+export type TreeRenderMode = 'tiles' | 'svg' | 'compact';
 
 export interface TreeProduct {
   key: string;
@@ -54,7 +57,7 @@ export interface TreeCallbacks {
   leave: () => void;
   activate: (logo: TreeLogo, worldX: number, worldY: number, zoom: number, area: 'ring' | 'tile') => void;
   requestVisible: (logoIds: string[]) => void;
-  requestMosaicAssets: (logoIds: string[], layerBand: number, productDetail: boolean) => void;
+  requestMosaicAssets: (logoIds: string[], layerBand: number, productDetail: boolean, productLogoId?: string | null) => void;
   requestMosaicMapping: (logoId: string) => void;
   requestLogo: (logoId: string) => void;
   retainVisible: (logoIds: string[]) => void;
@@ -247,6 +250,14 @@ export class TreeScene extends Phaser.Scene {
   private worldHeight = 1400;
   private worldWidth = 1200;
   private focusedLogoId: string | null = null;
+  private activeProductLogoId: string | null = null;
+  private activeProductFocusCoverage = 0;
+  private fullProductChunksReady = false;
+  private fullProductChunkProgress = { logoId: '', readyChunks: 0, totalChunks: 0 };
+  private fullProductCameraLocked = false;
+  private fullProductCameraLockSince = 0;
+  private fullProductCameraLockLogoId: string | null = null;
+  private fullProductCameraLockTimedOutLogoId: string | null = null;
   private focusGeneration = 0;
   private lastVisibleLogoSignature = '';
   private layoutSignature = '';
@@ -273,12 +284,16 @@ export class TreeScene extends Phaser.Scene {
   private treeSvgToken = 0;
   private treeSvgDisplayWidth = 0;
   private treeSvgDisplayHeight = 0;
+  private treeSvgWorldLeft = 0;
   private treeSvgBytes = 0;
   private treeSvgBuildMs = 0;
   private treeRasterPersistentBytes = 0;
   private treeRasterRestoreCount = 0;
   private treeRasterCacheHitCount = 0;
   private renderedTreeRasterDensity = 1;
+  private renderedProductTextureDensity = -1;
+  private renderedFullProductZoom = false;
+  private renderedProductChunkSignature = '';
   private renderWindowTop = 0;
   private renderWindowBottom = 0;
   private renderWindowLeft = 0;
@@ -316,7 +331,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   create(): void {
-    if (this.treeRenderMode === 'svg') {
+    if (this.treeRenderMode === 'svg' || this.treeRenderMode === 'compact') {
       const host = document.getElementById('gameHost');
       const canvas = host?.querySelector('canvas');
       if (host) {
@@ -329,27 +344,43 @@ export class TreeScene extends Phaser.Scene {
         if (canvas) host.insertBefore(image, canvas); else host.prepend(image);
         this.treeSvgImage = image;
       }
-      try {
-        this.treeSvgWorker = new Worker(new URL('./tree-svg-worker.ts', import.meta.url), { type: 'module' });
-        this.treeSvgWorker.onmessage = (event: MessageEvent<{token:number;layout:string;width:number;height:number;svg:string;buildMs:number}>) => {
-          const result = event.data;
-          const signature = `${result.layout}:${Math.ceil(result.width)}x${Math.ceil(result.height)}`;
-          if (result.token !== this.treeSvgToken || result.layout !== this.treeSvgLayoutKey || signature !== this.treeSvgRequestSignature) return;
-          const blob = new Blob([result.svg], { type: 'image/svg+xml' });
-          this.treeSvgBuildMs = result.buildMs;
-          this.treeSvgBytes = blob.size;
-          const record: StoredTreeSvg = { layout: result.layout, worldWidth: Math.ceil(result.width), worldHeight: Math.ceil(result.height), blob, bytes: blob.size };
-          this.treeSvgStored = record;
-          this.showTreeSvg(blob, signature, record.worldWidth, record.worldHeight);
-          saveStoredTreeSvg(record);
+      if (this.treeRenderMode === 'compact' && this.treeSvgImage) {
+        const image = this.treeSvgImage;
+        image.onload = () => {
+          this.treeSvgDisplayWidth = COMPACT_TREE_WORLD_WIDTH;
+          this.treeSvgDisplayHeight = COMPACT_TREE_WORLD_HEIGHT;
+          this.treeSvgDisplayedSignature = `compact:${COMPACT_TREE_WORLD_WIDTH}x${COMPACT_TREE_WORLD_HEIGHT}`;
+          image.style.width = `${COMPACT_TREE_WORLD_WIDTH}px`;
+          image.style.height = `${COMPACT_TREE_WORLD_HEIGHT}px`;
+          image.style.display = 'block';
+          this.updateTreeSvgViewport();
         };
-      } catch (error) {
-        console.warn('SVG tree worker is unavailable', error);
+        image.onerror = () => console.warn('Compact SVG tree could not be loaded');
+        image.src = new URL('tree-only-03-compact.svg', document.baseURI).href;
+      } else {
+        try {
+          this.treeSvgWorker = new Worker(new URL('./tree-svg-worker.ts', import.meta.url), { type: 'module' });
+          this.treeSvgWorker.onmessage = (event: MessageEvent<{token:number;layout:string;width:number;height:number;svg:string;buildMs:number}>) => {
+            const result = event.data;
+            const signature = `${result.layout}:${Math.ceil(result.width)}x${Math.ceil(result.height)}`;
+            if (result.token !== this.treeSvgToken || result.layout !== this.treeSvgLayoutKey || signature !== this.treeSvgRequestSignature) return;
+            const blob = new Blob([result.svg], { type: 'image/svg+xml' });
+            this.treeSvgBuildMs = result.buildMs;
+            this.treeSvgBytes = blob.size;
+            const record: StoredTreeSvg = { layout: result.layout, worldWidth: Math.ceil(result.width), worldHeight: Math.ceil(result.height), blob, bytes: blob.size };
+            this.treeSvgStored = record;
+            this.showTreeSvg(blob, signature, record.worldWidth, record.worldHeight);
+            saveStoredTreeSvg(record);
+          };
+        } catch (error) {
+          console.warn('SVG tree worker is unavailable', error);
+        }
       }
     }
     this.input.mouse?.disableContextMenu();
     this.input.addPointer(1);
     this.input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown[], _dx: number, dy: number) => {
+      if (this.fullProductCameraLocked) return;
       const camera = this.cameras.main;
       const before = camera.getWorldPoint(pointer.x, pointer.y);
       const next = Phaser.Math.Clamp(camera.zoom * Math.exp(-dy * 0.0012), this.fitZoom, 40);
@@ -360,6 +391,7 @@ export class TreeScene extends Phaser.Scene {
       this.callbacks.leave();
     });
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.fullProductCameraLocked) { this.panning = null; this.dragMoved = false; return; }
       if (pointer.wasTouch) {
         this.activeTouches.set(pointer.id, pointer);
         this.callbacks.leave();
@@ -439,7 +471,7 @@ export class TreeScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (!this.logos.length || this.diagnosticMode === 'empty') return;
-    if (this.treeRenderMode === 'svg') this.updateTreeSvgViewport();
+    if (this.treeRenderMode === 'svg' || this.treeRenderMode === 'compact') this.updateTreeSvgViewport();
     this.cullingElapsed += delta;
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const top=topLeft.y,bottom=bottomRight.y,span=Math.max(1,bottom-top),spanX=Math.max(1,bottomRight.x-topLeft.x);
@@ -449,12 +481,18 @@ export class TreeScene extends Phaser.Scene {
       const margin=span*.2,marginX=spanX*.2;
       const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight)
         ||(topLeft.x-marginX<this.renderWindowLeft&&this.renderWindowLeft>0)||(bottomRight.x+marginX>this.renderWindowRight&&this.renderWindowRight<this.worldWidth);
-      const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand||this.treeRasterDensity()!==this.renderedTreeRasterDensity;
+      const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand
+        ||this.treeRasterDensity()!==this.renderedTreeRasterDensity
+        ||this.productTextureDensity()!==this.renderedProductTextureDensity
+        ||this.fullProductLogoMode()!==this.renderedFullProductZoom
+        ||this.productChunkViewportSignature()!==this.renderedProductChunkSignature;
+      const productFocusChanged=this.updateActiveProductFocus();
       const previousLogos=this.logos;
-      this.emitVisibleDemand();
+      this.emitVisibleDemand(productFocusChanged);
       // If retention replaced off-screen mosaics, its callback already drew
       // the updated scene. Avoid an immediate second full rebuild on this frame.
-      if(needsDraw&&this.logos===previousLogos)this.drawTree(false);
+      if((needsDraw||productFocusChanged)&&this.logos===previousLogos)this.drawTree(false);
+      this.refreshFullProductCameraLock();
     }
   }
 
@@ -494,8 +532,9 @@ export class TreeScene extends Phaser.Scene {
       if(zoomProgress>=.52)return 1;
       return 0;
     }
-    // In live product mode, keep the intermediate WebP under independently
-    // interactive product-photo chunks instead of loading the detail WebP.
+    // At product zoom, every visible logo keeps its saved detail WebP. Only
+    // the focused logo gets interactive product-photo chunks above it.
+    if(this.productDetailEnabled())return 2;
     if(cellScreen>=6)return this.thirdLayerMode==='products'||this.diagnosticMode==='products'?1:2;
     if(cellScreen>=3)return 1;
     return 0;
@@ -505,10 +544,146 @@ export class TreeScene extends Phaser.Scene {
     return this.productZoomStart !== undefined && this.cameras.main.zoom < this.productZoomStart;
   }
 
-  private productDetailActive(): boolean {
+  private productDetailEnabled(): boolean {
     return this.thirdLayerMode === 'products'
       && this.detailBand() > 0
       && (this.productZoomStart === undefined || this.cameras.main.zoom >= this.productZoomStart);
+  }
+
+  private fullProductLogoMode(): boolean {
+    return this.productDetailEnabled() && this.cameras.main.zoom >= 3.2;
+  }
+
+  private refreshFullProductCameraLock(): void {
+    const logoId = this.fullProductLogoMode() ? this.activeProductLogoId : null;
+    if (!logoId) {
+      this.fullProductCameraLocked = false;
+      this.fullProductCameraLockSince = 0;
+      this.fullProductCameraLockLogoId = null;
+      this.fullProductCameraLockTimedOutLogoId = null;
+      return;
+    }
+    if (this.fullProductChunksReady) {
+      this.fullProductCameraLocked = false;
+      this.fullProductCameraLockSince = 0;
+      this.fullProductCameraLockLogoId = logoId;
+      this.fullProductCameraLockTimedOutLogoId = null;
+      return;
+    }
+    if (this.fullProductCameraLockLogoId !== logoId) {
+      this.fullProductCameraLockLogoId = logoId;
+      this.fullProductCameraLockSince = performance.now();
+      this.fullProductCameraLockTimedOutLogoId = null;
+    }
+    if (this.fullProductCameraLockTimedOutLogoId === logoId) {
+      this.fullProductCameraLocked = false;
+      return;
+    }
+    if (!this.fullProductCameraLockSince) this.fullProductCameraLockSince = performance.now();
+    if (performance.now() - this.fullProductCameraLockSince >= FULL_PRODUCT_CAMERA_LOCK_TIMEOUT_MS) {
+      this.fullProductCameraLockTimedOutLogoId = logoId;
+      this.fullProductCameraLocked = false;
+      this.panning = null;
+      return;
+    }
+    this.fullProductCameraLocked = true;
+    this.panning = null;
+    this.activeTouches.clear();
+    this.pinchDistance = 0;
+  }
+
+  private productTextureDensity(): number {
+    if (!this.productDetailEnabled() || !this.activeProductLogoId) return 0;
+    const position = this.positions.get(this.activeProductLogoId), logo = this.logoById.get(this.activeProductLogoId);
+    if (!position || !logo || logo.width <= 0 || logo.height <= 0) return 0;
+    const cellWorld = Math.max(position.width / logo.width, position.height / logo.height);
+    const wanted = Math.ceil(cellWorld * this.cameras.main.zoom * 4 / 8) * 8;
+    const textureBudgetPerCell = Math.floor(Math.sqrt(DETAIL_CACHE_MAX_BYTES / (logo.width * logo.height * 4)) / 8) * 8;
+    return Phaser.Math.Clamp(wanted, 24, Math.max(24, Math.min(200, textureBudgetPerCell)));
+  }
+
+  private productChunkViewportSignature(): string {
+    if (!this.productDetailEnabled() || !this.activeProductLogoId) return '';
+    const logo = this.logoById.get(this.activeProductLogoId), position = this.positions.get(this.activeProductLogoId);
+    if (!logo || !position || logo.width <= 0 || logo.height <= 0) return `${this.activeProductLogoId}:waiting`;
+    const density = this.productTextureDensity();
+    if (this.fullProductLogoMode()) return `${logo.id}:all:${density}`;
+    const camera = this.cameras.main, topLeft = camera.getWorldPoint(0, 0), bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
+    const spanX = bottomRight.x - topLeft.x, spanY = bottomRight.y - topLeft.y;
+    const left = Math.max(position.x - position.width / 2, topLeft.x - spanX * .3);
+    const right = Math.min(position.x + position.width / 2, bottomRight.x + spanX * .3);
+    const top = Math.max(position.y - position.height / 2, topLeft.y - spanY * .3);
+    const bottom = Math.min(position.y + position.height / 2, bottomRight.y + spanY * .3);
+    if (right <= left || bottom <= top) return `${logo.id}:outside:${density}`;
+    const stepX = position.width / logo.width, stepY = position.height / logo.height;
+    const lastX = Math.ceil(logo.width / DETAIL_CHUNK_CELLS) - 1, lastY = Math.ceil(logo.height / DETAIL_CHUNK_CELLS) - 1;
+    const firstChunkX = Phaser.Math.Clamp(Math.floor((left - (position.x - position.width / 2)) / stepX / DETAIL_CHUNK_CELLS), 0, lastX);
+    const endChunkX = Phaser.Math.Clamp(Math.floor((right - (position.x - position.width / 2)) / stepX / DETAIL_CHUNK_CELLS), 0, lastX);
+    const firstChunkY = Phaser.Math.Clamp(Math.floor((top - (position.y - position.height / 2)) / stepY / DETAIL_CHUNK_CELLS), 0, lastY);
+    const endChunkY = Phaser.Math.Clamp(Math.floor((bottom - (position.y - position.height / 2)) / stepY / DETAIL_CHUNK_CELLS), 0, lastY);
+    return `${logo.id}:${firstChunkX}-${endChunkX}:${firstChunkY}-${endChunkY}:${density}`;
+  }
+
+  private productDetailActive(logoId?: string): boolean {
+    return this.productDetailEnabled() && (logoId === undefined || logoId === this.activeProductLogoId);
+  }
+
+  private updateActiveProductFocus(): boolean {
+    let nextId: string | null = null;
+    let nextCoverage = 0;
+    if (this.productDetailEnabled()) {
+      const camera = this.cameras.main;
+      const topLeft = camera.getWorldPoint(0, 0), bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
+      const centerX = (topLeft.x + bottomRight.x) / 2, centerY = (topLeft.y + bottomRight.y) / 2;
+      const focusWidth = (bottomRight.x - topLeft.x) * .7, focusHeight = (bottomRight.y - topLeft.y) * .7;
+      const left = centerX - focusWidth / 2, right = centerX + focusWidth / 2;
+      const top = centerY - focusHeight / 2, bottom = centerY + focusHeight / 2;
+      const candidates = this.positionsInYRange(top, bottom).flatMap(item => {
+        const pos = this.positions.get(item.id);
+        if (!pos || pos.width <= 0 || pos.height <= 0) return [];
+        const overlapWidth = Math.max(0, Math.min(right, pos.x + pos.width / 2) - Math.max(left, pos.x - pos.width / 2));
+        const overlapHeight = Math.max(0, Math.min(bottom, pos.y + pos.height / 2) - Math.max(top, pos.y - pos.height / 2));
+        const coverage = overlapWidth * overlapHeight / (pos.width * pos.height);
+        return [{ id: item.id, coverage, distance: ((pos.x - centerX) / Math.max(1, focusWidth)) ** 2 + ((pos.y - centerY) / Math.max(1, focusHeight)) ** 2 }];
+      }).sort((a, b) => b.coverage - a.coverage || a.distance - b.distance);
+      const best = candidates[0];
+      const current = this.activeProductLogoId ? candidates.find(item => item.id === this.activeProductLogoId) : undefined;
+      // Require 70% of a logo to fit in the central 70% focus window. Keep
+      // the current logo until it drops below 55%, or a new logo is clearly
+      // more centered, to prevent product textures thrashing while panning.
+      if (current && current.coverage >= .55 && (!best || best.coverage < .7 || best.coverage - current.coverage < .18)) {
+        nextId = current.id;
+        nextCoverage = current.coverage;
+      } else if (best && best.coverage >= .7) {
+        nextId = best.id;
+        nextCoverage = best.coverage;
+      }
+    }
+    if (nextId === this.activeProductLogoId) {
+      this.activeProductFocusCoverage = nextCoverage;
+      return false;
+    }
+    this.activeProductLogoId = nextId;
+    this.activeProductFocusCoverage = nextCoverage;
+    return true;
+  }
+
+  private visibleProductLayerLogoIds(): string[] {
+    const camera = this.cameras.main, topLeft = camera.getWorldPoint(0, 0), bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
+    const spanX = bottomRight.x - topLeft.x, spanY = bottomRight.y - topLeft.y;
+    const marginX = spanX * .12, marginY = spanY * .12;
+    const centerX = (topLeft.x + bottomRight.x) / 2, centerY = (topLeft.y + bottomRight.y) / 2;
+    const ids = this.positionsInYRange(topLeft.y - marginY, bottomRight.y + marginY).flatMap(item => {
+      const pos = this.positions.get(item.id);
+      if (!pos) return [];
+      if (pos.x + pos.width / 2 < topLeft.x - marginX || pos.x - pos.width / 2 > bottomRight.x + marginX
+        || pos.y + pos.height / 2 < topLeft.y - marginY || pos.y - pos.height / 2 > bottomRight.y + marginY) return [];
+      return [{ id: item.id, distance: (pos.x - centerX) ** 2 + (pos.y - centerY) ** 2 }];
+    }).sort((a, b) => a.distance - b.distance).map(item => item.id);
+    if (this.activeProductLogoId && this.positions.has(this.activeProductLogoId) && !ids.includes(this.activeProductLogoId)) {
+      ids.unshift(this.activeProductLogoId);
+    }
+    return ids;
   }
 
   private visibleDetailSignature(): string {
@@ -524,19 +699,20 @@ export class TreeScene extends Phaser.Scene {
     return token;
   }
 
-  private getOrCreateDetailChunk(logo: TreeLogo, chunkX: number, chunkY: number, stepX: number, stepY: number): { textureKey: string; width: number; height: number } | undefined {
+  private getOrCreateDetailChunk(logo: TreeLogo, chunkX: number, chunkY: number, stepX: number, stepY: number): { textureKey: string; width: number; height: number } | { empty: true } | undefined {
     const startX = chunkX * DETAIL_CHUNK_CELLS, startY = chunkY * DETAIL_CHUNK_CELLS;
     const cellsWide = Math.min(DETAIL_CHUNK_CELLS, logo.width - startX);
     const cellsHigh = Math.min(DETAIL_CHUNK_CELLS, logo.height - startY);
     if (cellsWide <= 0 || cellsHigh <= 0) return;
     const worldWidth = cellsWide * stepX, worldHeight = cellsHigh * stepY;
-    // Keep 200×200 product sources crisp at maximum zoom. Fixed-size chunks
-    // can then be reused while panning without regenerating the visible strip.
-    const scale = Math.min(200 / stepX, 200 / stepY, 2048 / worldWidth, 2048 / worldHeight);
+    // Scale product chunks with screen zoom. A 4× supersample is enough for
+    // smooth tiles, while avoiding full-resolution 200 px cells at low zoom.
+    const pixelsPerCell = this.productTextureDensity() || 24;
+    const scale = Math.min(pixelsPerCell / stepX, pixelsPerCell / stepY, 2048 / worldWidth, 2048 / worldHeight);
     const width = Math.max(1, Math.ceil(worldWidth * scale));
     const height = Math.max(1, Math.ceil(worldHeight * scale));
     const token = this.detailLogoToken(logo);
-    const cacheId = `${token}:${chunkX}:${chunkY}`;
+    const cacheId = `${token}:${chunkX}:${chunkY}:${pixelsPerCell}`;
     const cached = this.detailTextureCache.get(cacheId);
     if (cached) {
       cached.usedAt = performance.now();
@@ -594,9 +770,9 @@ export class TreeScene extends Phaser.Scene {
       this.callbacks.requestProducts([...new Map(missing.map(product => [product.key, product])).values()]);
       return;
     }
-    if (!painted) return;
+    if (!painted) return missing.length ? undefined : { empty: true };
 
-    const textureKey = `logo-detail-${token}-${chunkX}-${chunkY}`;
+    const textureKey = `logo-detail-${token}-${chunkX}-${chunkY}-${pixelsPerCell}`;
     const texture = this.textures.addCanvas(textureKey, canvas);
     if (!texture) return;
     texture.setFilter(this.mosaicFilterMode);
@@ -621,17 +797,25 @@ export class TreeScene extends Phaser.Scene {
     }
   }
 
-  private addHighQualityLogoChunks(logo: TreeLogo, x: number, y: number, width: number, height: number): void {
+  private addHighQualityLogoChunks(logo: TreeLogo, x: number, y: number, width: number, height: number, forceFullLogo = false): boolean {
     const camera = this.cameras.main;
     const topLeft = camera.getWorldPoint(0, 0), bottomRight = camera.getWorldPoint(this.scale.width, this.scale.height);
     const spanX = bottomRight.x - topLeft.x, spanY = bottomRight.y - topLeft.y;
     const stepX = width / logo.width, stepY = height / logo.height, logoLeft = x - width / 2, logoTop = y - height / 2;
-    const marginX = spanX * .3, marginY = spanY * .3;
-    const left = Math.max(logoLeft, topLeft.x - marginX), top = Math.max(logoTop, topLeft.y - marginY);
-    const right = Math.min(logoLeft + width, bottomRight.x + marginX), bottom = Math.min(logoTop + height, bottomRight.y + marginY);
-    if (right <= left || bottom <= top) return;
-
     const chunkColumns = Math.ceil(logo.width / DETAIL_CHUNK_CELLS), chunkRows = Math.ceil(logo.height / DETAIL_CHUNK_CELLS);
+    const totalChunks = chunkColumns * chunkRows;
+    if (forceFullLogo && (logo.placeholder || !logo.productsByCell.size)) {
+      this.fullProductChunkProgress = { logoId: logo.id, readyChunks: 0, totalChunks };
+      return false;
+    }
+    const marginX = spanX * .3, marginY = spanY * .3;
+    const left = forceFullLogo ? logoLeft : Math.max(logoLeft, topLeft.x - marginX);
+    const top = forceFullLogo ? logoTop : Math.max(logoTop, topLeft.y - marginY);
+    const right = forceFullLogo ? logoLeft + width : Math.min(logoLeft + width, bottomRight.x + marginX);
+    const bottom = forceFullLogo ? logoTop + height : Math.min(logoTop + height, bottomRight.y + marginY);
+    if (right <= left || bottom <= top) return false;
+    let allChunksReady = true;
+    let readyChunks = 0;
     const firstChunkX = Math.max(0, Math.floor((left - logoLeft) / stepX / DETAIL_CHUNK_CELLS));
     const lastChunkX = Math.min(chunkColumns - 1, Math.floor((right - logoLeft) / stepX / DETAIL_CHUNK_CELLS));
     const firstChunkY = Math.max(0, Math.floor((top - logoTop) / stepY / DETAIL_CHUNK_CELLS));
@@ -645,7 +829,9 @@ export class TreeScene extends Phaser.Scene {
         const chunkHeight = Math.min(DETAIL_CHUNK_CELLS, logo.height - chunkY * DETAIL_CHUNK_CELLS) * stepY;
         if (chunkLeft + chunkWidth < left || chunkLeft > right || chunkTop + chunkHeight < top || chunkTop > bottom) continue;
         const detail = this.getOrCreateDetailChunk(logo, chunkX, chunkY, stepX, stepY);
-        if (!detail) continue;
+        if (!detail) { allChunksReady = false; continue; }
+        readyChunks++;
+        if ('empty' in detail) continue;
         this.activeDetailTextureKeys.add(detail.textureKey);
         const detailImage=this.add.image(chunkLeft + chunkWidth / 2, chunkTop + chunkHeight / 2, detail.textureKey)
           .setDisplaySize(chunkWidth, chunkHeight).setDepth(3.2);
@@ -663,6 +849,8 @@ export class TreeScene extends Phaser.Scene {
         this.bindProductEvents(detailImage,logo);
       }
     }
+    if (forceFullLogo) this.fullProductChunkProgress = { logoId: logo.id, readyChunks, totalChunks };
+    return allChunksReady;
   }
 
   private bindProductEvents(image: Phaser.GameObjects.Image, logo: TreeLogo): void {
@@ -740,7 +928,16 @@ export class TreeScene extends Phaser.Scene {
     this.bindProductEvents(image,logo);
     if (this.detailBand() > 0) {
       this.callbacks.requestMosaicMapping(logo.id);
-      if(this.thirdLayerMode==='products')this.addHighQualityLogoChunks(logo, x, y, width, height);
+      if(this.thirdLayerMode==='products'){
+        const forceFullLogo=this.fullProductLogoMode()&&logo.id===this.activeProductLogoId;
+        const mappingReady=!logo.placeholder&&logo.productsByCell.size>0;
+        const allChunksReady=this.addHighQualityLogoChunks(logo,x,y,width,height,forceFullLogo);
+        // Keep the saved WebP visible while mappings or any product tiles are
+        // still loading. At 3.2× the focused logo switches only when every
+        // product chunk covering the full logo is ready.
+        this.fullProductChunksReady=forceFullLogo&&mappingReady&&allChunksReady;
+        if(this.fullProductChunksReady)image.setAlpha(0);
+      }
     }
   }
 
@@ -779,18 +976,18 @@ export class TreeScene extends Phaser.Scene {
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const bufferedIds=this.getBufferedLogoIds();
     const span=bottomRight.y-topLeft.y,pad=span*1.25;
-    const layerBand=this.mosaicBand(),productDetail=this.productDetailActive(),beforeProducts=this.beforeProductZoom();
+    const layerBand=this.mosaicBand(),productDetail=this.productDetailEnabled(),productLogoId=productDetail?this.activeProductLogoId:null,beforeProducts=this.beforeProductZoom();
     // Detail WebPs are large when decoded. Keep only the four nearest logos
     // at that zoom band and release the wider overview buffer as they arrive.
-    const layerIds=beforeProducts&&layerBand>=2?this.visibleLogoIds().slice(0,4):bufferedIds;
-    const retentionIds=beforeProducts&&layerBand>=2?layerIds:bufferedIds;
+    const layerIds=productDetail?this.visibleProductLayerLogoIds():beforeProducts&&layerBand>=2?this.visibleLogoIds().slice(0,4):bufferedIds;
+    const retentionIds=productDetail?layerIds:beforeProducts&&layerBand>=2?layerIds:bufferedIds;
     const bufferedSignature=retentionIds.slice().sort().join('|');
     const bufferedChanged=bufferedSignature!==this.bufferedSignature;
     if(bufferedChanged){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(retentionIds)}
-    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}:${beforeProducts?1:0}`;
+    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}:${productLogoId||''}:${beforeProducts?1:0}`;
     if(!force&&!bufferedChanged&&stageKey===this.demandSignature)return;
     this.demandSignature=stageKey;
-    this.callbacks.requestMosaicAssets(layerIds,layerBand,productDetail);
+    this.callbacks.requestMosaicAssets(layerIds,layerBand,productDetail,productLogoId);
     const ids=this.positionsInYRange(topLeft.y-pad,bottomRight.y+pad).map(item=>item.id)
       .filter(id=>this.logoById.get(id)?.placeholder);
     if(ids.length)this.callbacks.requestVisible(ids);
@@ -803,6 +1000,7 @@ export class TreeScene extends Phaser.Scene {
     const nextLayout=`${treeLayoutCacheKey(this.logos)}-${this.birdSprites.length?'birds':'no-birds'}`;
     this.switchTreeRasterLayout(nextLayout);
     if(this.focusedLogoId&&!logos.some(logo=>logo.id===this.focusedLogoId))this.focusedLogoId=null;
+    if(this.activeProductLogoId&&!logos.some(logo=>logo.id===this.activeProductLogoId)){this.activeProductLogoId=null;this.activeProductFocusCoverage=0}
     if (this.sys.isActive()) { this.drawTree(!preserveView); this.emitVisibleDemand(true); }
   }
 
@@ -819,6 +1017,13 @@ export class TreeScene extends Phaser.Scene {
   private switchTreeRasterLayout(nextLayout:string):void{
     if(nextLayout===this.layoutSignature)return;
     this.layoutSignature=nextLayout;this.layoutRevision++;
+    if(this.treeRenderMode==='compact'){
+      this.treeSvgLayoutKey=nextLayout;
+      this.treeSvgCacheReady=true;
+      this.treeRasterLayoutKey=nextLayout;
+      this.treeRasterStorageReady=true;
+      return;
+    }
     if (this.treeRenderMode === 'svg') {
       this.treeSvgLayoutKey = nextLayout;
       this.treeSvgRequestSignature = '';
@@ -900,9 +1105,19 @@ export class TreeScene extends Phaser.Scene {
       mode:this.diagnosticMode,
       thirdLayer:this.thirdLayerMode,
       treeRenderer:this.treeRenderMode,
+      activeProductLogoId:this.activeProductLogoId,
+      activeProductFocusCoverage:this.activeProductFocusCoverage,
+      fullProductZoom:this.fullProductLogoMode(),
+      fullProductChunksReady:this.fullProductChunksReady,
+      fullProductCameraLocked:this.fullProductCameraLocked,
+      fullProductCameraLockTimedOut:this.fullProductCameraLockTimedOutLogoId===this.activeProductLogoId&&!!this.activeProductLogoId,
+      productFillPercent:this.fullProductChunkProgress.totalChunks?Math.floor(this.fullProductChunkProgress.readyChunks/this.fullProductChunkProgress.totalChunks*100):0,
+      productFillReadyChunks:this.fullProductChunkProgress.readyChunks,
+      productFillTotalChunks:this.fullProductChunkProgress.totalChunks,
+      productTextureDensity:this.productTextureDensity(),
       treeSvgBytes:this.treeSvgBytes,
       treeSvgBuildMs:this.treeSvgBuildMs,
-      treeSvgReady:!!this.treeSvgDisplayedSignature,
+      treeSvgReady:this.treeRenderMode==='tiles'||!!this.treeSvgDisplayedSignature,
       phaserTextures:Object.keys(this.textures.list).length,
       rasterCount:raster.length,
       rasterBytes:raster.reduce((sum,item)=>sum+item.bytes,0),
@@ -1039,7 +1254,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private prebuildTreeRasterTiles(token:number): void {
-    if(this.treeRenderMode==='svg'||token!==this.treeRasterPrebuildToken||!this.treeRasterStorageReady||!this.sys.isActive()||!this.logos.length)return;
+    if(this.treeRenderMode==='svg'||this.treeRenderMode==='compact'||token!==this.treeRasterPrebuildToken||!this.treeRasterStorageReady||!this.sys.isActive()||!this.logos.length)return;
     if(this.diagnosticMode!=='full'&&this.diagnosticMode!=='tree')return;
     const densities=[1,...(this.worldWidth*2<=8192?[2]:[])];
     const xCount=Math.ceil(this.worldWidth/TREE_RASTER_TILE_SIZE),yCount=Math.ceil(this.worldHeight/TREE_RASTER_TILE_SIZE);
@@ -1058,7 +1273,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private scheduleTreeRasterPrebuild(): void {
-    if(this.treeRenderMode==='svg')return;
+    if(this.treeRenderMode==='svg'||this.treeRenderMode==='compact')return;
     this.treeRasterPrebuildToken++;
     const token=this.treeRasterPrebuildToken;
     window.clearTimeout(this.treeRasterPrebuildTimer);
@@ -1089,7 +1304,7 @@ export class TreeScene extends Phaser.Scene {
     const image = this.treeSvgImage;
     if (!image || !this.cameras?.main || !this.treeSvgDisplayWidth || !this.treeSvgDisplayHeight) return;
     const camera = this.cameras.main, topLeft = camera.getWorldPoint(0, 0), zoom = camera.zoom;
-    image.style.transform = `translate3d(${-topLeft.x * zoom}px,${-topLeft.y * zoom}px,0) scale(${zoom})`;
+    image.style.transform = `translate3d(${-(topLeft.x - this.treeSvgWorldLeft) * zoom}px,${-topLeft.y * zoom}px,0) scale(${zoom})`;
   }
 
   private ensureTreeSvg(logoLayouts: Array<{logo:TreeLogo;index:number;side:number;attach:{x:number;y:number};width:number;height:number;x:number;y:number}>, tierCount:number, treeWidth:number): void {
@@ -1162,6 +1377,7 @@ export class TreeScene extends Phaser.Scene {
       this.children.removeAll(true);
       this.activeDetailTextureKeys.clear();
       this.activeTreeRasterTextureKeys.clear();
+      this.fullProductChunksReady=false;
     }
     // Three leaves share each branching tier. New tiers extend the crown upward
     // without turning every logo into another rung on a tall straight pole.
@@ -1180,6 +1396,7 @@ export class TreeScene extends Phaser.Scene {
     ));
     this.worldWidth = Math.max(contentWidth, this.scale.width / this.fitZoom);
     this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
+    if(this.treeRenderMode==='compact')this.treeSvgWorldLeft=(this.worldWidth-COMPACT_TREE_WORLD_WIDTH)/2;
     const centerX = this.worldWidth / 2;
 
     if(this.diagnosticMode==='empty'){
@@ -1263,7 +1480,7 @@ export class TreeScene extends Phaser.Scene {
 
     const viewTop=camera.getWorldPoint(0,0).y,viewBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
     const viewportSpan=Math.max(1,viewBottom-viewTop);
-    const drawTreeGeometry=bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree';
+    const drawTreeGeometry=this.treeRenderMode!=='compact'&&(bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree');
     const drawLogoImages=!bakeOnly&&(this.diagnosticMode==='full'||this.diagnosticMode==='logos'||this.diagnosticMode==='products');
     const density=tileDensityOverride||this.treeRasterDensity();
     const activeTiles=!bakeOnly&&drawTreeGeometry&&this.treeRenderMode==='tiles'?this.activeTreeRasterTiles(density):[];
@@ -1287,13 +1504,23 @@ export class TreeScene extends Phaser.Scene {
       :Math.max(0,Math.floor(tileTopOverride/TREE_RASTER_TILE_SIZE)*TREE_RASTER_TILE_SIZE);
     const renderBottom=Math.min(this.worldHeight,renderTop+TREE_RASTER_TILE_SIZE);
     if(!bakeOnly){
-      this.renderWindowTop=activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.top))):0;
-      this.renderWindowBottom=activeTiles.length?Math.min(this.worldHeight,Math.max(...activeTiles.map(tile=>tile.top+tile.height))):this.worldHeight;
-      this.renderWindowLeft=activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.left))):0;
-      this.renderWindowRight=activeTiles.length?Math.min(this.worldWidth,Math.max(...activeTiles.map(tile=>tile.left+tile.width))):this.worldWidth;
+      if(activeTiles.length){
+        this.renderWindowTop=Math.max(0,Math.min(...activeTiles.map(tile=>tile.top)));
+        this.renderWindowBottom=Math.min(this.worldHeight,Math.max(...activeTiles.map(tile=>tile.top+tile.height)));
+        this.renderWindowLeft=Math.max(0,Math.min(...activeTiles.map(tile=>tile.left)));
+        this.renderWindowRight=Math.min(this.worldWidth,Math.max(...activeTiles.map(tile=>tile.left+tile.width)));
+      }else{
+        const topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+        const padX=(bottomRight.x-topLeft.x)*.3,padY=(bottomRight.y-topLeft.y)*.3;
+        this.renderWindowTop=Math.max(0,topLeft.y-padY);this.renderWindowBottom=Math.min(this.worldHeight,bottomRight.y+padY);
+        this.renderWindowLeft=Math.max(0,topLeft.x-padX);this.renderWindowRight=Math.min(this.worldWidth,bottomRight.x+padX);
+      }
       this.renderedDetailBand=this.detailBand();
       this.renderedMosaicBand=this.mosaicBand();
       this.renderedTreeRasterDensity=density;
+      this.renderedProductTextureDensity=this.productTextureDensity();
+      this.renderedFullProductZoom=this.fullProductLogoMode();
+      this.renderedProductChunkSignature=this.productChunkViewportSignature();
     }
     const rasterWidth=Math.ceil(this.worldWidth),rasterHeight=Math.max(1,Math.ceil(renderBottom-renderTop));
     const textureKey=`tree-strip-${this.treeRasterLayoutKey}-${density}-${Math.floor(renderTop/TREE_RASTER_TILE_SIZE)}-${this.treeRasterClock+1}`;
@@ -1457,7 +1684,7 @@ export class TreeScene extends Phaser.Scene {
         const band=this.mosaicBand();
         const useDetail=band>=2&&!!logo.detailImage;
         const useIntermediate=band>=1&&!!logo.intermediateImage;
-        if(this.productDetailActive())this.callbacks.requestMosaicMapping(logo.id);
+        const activeProductLogo=this.productDetailActive(logo.id);
         const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
         const sourceId=`${logo.id}|${useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
         usedLogoTextureSources.add(sourceId);
@@ -1472,7 +1699,11 @@ export class TreeScene extends Phaser.Scene {
         }
         const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
         if(this.diagnosticMode==='products'){
-          if(this.beforeProductZoom())this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
+          if(this.productDetailEnabled()){
+            if(activeProductLogo){this.enableProductInteractions(image,logo,x,y,width,height,displaySource);this.enableBrandGalleryHitZone(logo,x,y,width,height,false)}
+            else this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
+          }
+          else if(this.beforeProductZoom())this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
           else{
             this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
             this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
@@ -1612,7 +1843,12 @@ export class TreeScene extends Phaser.Scene {
       ring.on('pointerout',()=>this.callbacks.leave());
       ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
       const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
-      this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
+      if(this.productDetailEnabled()){
+        if(this.productDetailActive(logo.id)){
+          this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
+          this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
+        }else this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
+      }else this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
 
     });
 

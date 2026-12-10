@@ -19,16 +19,19 @@ const diagnosticEnabled=diagnosticParams.has('diag');
 const diagnosticValue=diagnosticParams.get('diag');
 const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'||diagnosticValue==='products'?diagnosticValue:'full';
 const thirdLayerMode:ThirdLayerMode=diagnosticParams.get('layer3')==='products'?'products':'webp';
-const treeRenderMode:TreeRenderMode=diagnosticParams.get('tree')==='svg'?'svg':'tiles';
+const requestedTreeMode=diagnosticParams.get('tree');
+const treeRenderMode:TreeRenderMode=requestedTreeMode==='svg'||requestedTreeMode==='compact'?requestedTreeMode:'tiles';
 const localMosaicBuild=diagnosticParams.get('mosaics')==='local';
 function numericParam(name:string,min:number,max:number,step:number){const raw=diagnosticParams.get(name);if(raw===null)return;const value=Number(raw);if(!Number.isFinite(value))return;return min+Math.round((Math.max(min,Math.min(max,value))-min)/step)*step}
-const initialCandidateLimit=numericParam('candidateLimit',100,1000,50);
-const initialTileSize=numericParam('tileSize',8,24,1);
+const initialCandidateLimit=numericParam('candidateLimit',100,1000,50)??250;
+const initialTileSize=numericParam('tileSize',8,24,1)??20;
 const requestedHoverMode=diagnosticParams.get('hover');
 const initialHoverMode: 'default'|'threshold'|'off'=requestedHoverMode==='default'||requestedHoverMode==='off'||requestedHoverMode==='threshold'?requestedHoverMode:'threshold';
 const productZoomParam=diagnosticParams.get('productsFromZoom');
 const requestedProductZoom=productZoomParam===null?undefined:Number(productZoomParam);
-const productZoomStart=diagnosticMode==='products'&&thirdLayerMode==='products'&&requestedProductZoom!==undefined&&Number.isFinite(requestedProductZoom)?Math.max(.1,Math.min(40,requestedProductZoom)):undefined;
+const productZoomStart=diagnosticMode==='products'&&thirdLayerMode==='products'
+  ?requestedProductZoom!==undefined&&Number.isFinite(requestedProductZoom)?Math.max(.1,Math.min(40,requestedProductZoom)):1.7
+  :undefined;
 const directLocalStressStartup=localMosaicBuild&&diagnosticParams.get('stress')==='1';
 const directServerStressStartup=diagnosticParams.get('mosaics')==='server'&&diagnosticParams.get('stress')==='1'&&location.hostname==='logotree.basturma.kiev.ua';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
@@ -87,16 +90,31 @@ function refreshDiagnosticStats(){
   const mb=(bytes:number)=>(bytes/1024/1024).toFixed(1);
   const heap=(performance as Performance&{memory?:{usedJSHeapSize:number;jsHeapSizeLimit:number}}).memory;
   panel.textContent=[
-    `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
+    `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode} · product focus ${scene?.activeProductLogoId||'none'} (${Math.round((scene?.activeProductFocusCoverage||0)*100)}%) · zoom 3.2 full ${scene?.fullProductZoom?(scene?.fullProductChunksReady?'ready':'loading'):'off'} · ${scene?.productTextureDensity||0} px/cell`,
     `fine tune ${($('candidateLimit') as HTMLInputElement).value} photo candidates · ${($('tileSize') as HTMLInputElement).value} px · mosaics ${localMosaicBuild?'generated in browser':'server cache'}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
     `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued | local mosaics ${lazyLogoQueue.length} queued · ${lazyLogoWorker?'working':'idle'} · ${retainedLogoIds.size} retained · ${lazyLogoFailed.size} failed`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
     `tree draw ${scene?.treeDrawCount??0} · raster bake ${scene?.treeRasterBakeCount??0} · last ${scene?.lastDrawMs?.toFixed(1)??'0.0'} ms / bake ${scene?.lastRasterBakeMs?.toFixed(1)??'0.0'} ms`,
-    `tree SVG ${scene?.treeSvgReady?'ready':'building'} · ${(scene?.treeSvgBytes??0).toLocaleString()} bytes · worker ${(scene?.treeSvgBuildMs??0).toFixed(1)} ms`,
+    `tree asset ${scene?.treeSvgReady?'ready':'building'} · ${(scene?.treeSvgBytes??0).toLocaleString()} bytes · worker ${(scene?.treeSvgBuildMs??0).toFixed(1)} ms`,
     `JS heap ${heap?`${mb(heap.usedJSHeapSize)} / ${mb(heap.jsHeapSizeLimit)} MiB`:'unavailable'}`,
     `Phaser textures ${scene?.phaserTextures??'—'} · tree tiles ${scene?.activeRasterCount??0} active / ${scene?.rasterCount??0} cached · ~${mb(scene?.rasterBytes||0)} MiB GPU · ${scene?.rasterPersistentCount??0} WebP / ~${mb(scene?.rasterPersistentBytes||0)} MiB saved · hits ${scene?.rasterCacheHitCount??0} · restores ${scene?.rasterRestoreCount??0} · logos ${scene?.logoImageCount??0} / ~${mb(scene?.logoImageBytes||0)} MiB · detail ${scene?.detailTextureCount??0} / ~${mb(scene?.detailBytes||0)} MiB`
   ].join(' | ');
+}
+function refreshProductFillStatus(){
+  const status=$('productFillStatus'),text=$('productFillText'),progress=$<HTMLProgressElement>('productFillProgress');
+  const scene=state.scene?.getDiagnosticStats();
+  if(!scene?.fullProductZoom||!scene.activeProductLogoId){status.hidden=true;return}
+  const logoName=state.logos.find(logo=>logo.id===scene.activeProductLogoId)?.name||scene.activeProductLogoId;
+  const percent=scene.fullProductChunksReady?100:Math.max(0,Math.min(100,scene.productFillPercent||0));
+  progress.value=percent;
+  let message:string;
+  if(scene.fullProductChunksReady)message=`${logoName}: 100% — заполнение товарами завершено, перемещение доступно`;
+  else if(scene.fullProductCameraLockTimedOut)message=`${logoName}: ${percent}% — часть фото не загрузилась; WebP сохранён, перемещение доступно`;
+  else if(scene.fullProductCameraLocked)message=`${logoName}: ${percent}% — собираю логотип; камера на паузе, курсор работает`;
+  else message=`${logoName}: ${percent}% — собираю полный слой товаров`;
+  if(text.textContent!==message)text.textContent=message;
+  status.hidden=false;
 }
 function isProductAssetWanted(key:string){
   return !useProgressiveServerMosaics||serverProductDetailKeys.has(key)||localProductAssetKeys.has(key)
@@ -260,15 +278,27 @@ function requestServerMosaicMapping(id:string){
     const record=state.logos.find(logo=>logo.id===id);if(record){applyServerMosaicMapping(record,mapping);scheduleServerSceneRefresh();showPendingBrandGallery(id)}
   })().catch(error=>console.warn(`Saved mosaic mapping unavailable for ${id}`,error)).finally(()=>{saved.mappingPromise=undefined});
 }
-function requestServerMosaicAssets(ids:string[],band:number,requestProducts:boolean){
+function releaseServerMosaicMapping(id:string,saved:ServerMosaicState){
+  if(!saved.mapping)return false;
+  saved.mapping=undefined;
+  const record=state.logos.find(logo=>logo.id===id);
+  if(record?.tree){record.tree.productsByCell.clear();record.tree.tileTintColors=undefined;record.tree.tileTintAlpha=undefined}
+  if(record)record.stats=undefined;
+  return true;
+}
+function requestServerMosaicAssets(ids:string[],band:number,requestProducts:boolean,productLogoId?:string|null){
   if(!useProgressiveServerMosaics)return;
   serverLayerBand=band;serverProductDetailDemand=requestProducts;
   const layer:ServerMosaicLayer=band>=2?'detail':band>=1?'intermediate':'overview';
+  let releasedMapping=false;
   for(const id of ids){
-    const saved=getServerMosaicState(id);saved.retained=true;saved.wantedLayer=layer;saved.wantsProducts=requestProducts;pendingServerReleases.delete(id);
+    const saved=getServerMosaicState(id),wantsProducts=requestProducts&&id===productLogoId;
+    saved.retained=true;saved.wantedLayer=layer;
+    if(saved.wantsProducts&&!wantsProducts)releasedMapping=releaseServerMosaicMapping(id,saved)||releasedMapping;
+    saved.wantsProducts=wantsProducts;pendingServerReleases.delete(id);
     if(saved.currentLayer!==layer&&!saved.loadingLayer)serverLayerQueue.set(id,layer);
   }
-  syncServerProductDemand();
+  if(releasedMapping||requestProducts)syncServerProductDemand();
   if(serverLayerQueue.size&&!serverLayerWorker)void processServerLayerQueue();
 }
 async function loadQueuedServerLayer(id:string,layer:ServerMosaicLayer){
@@ -743,7 +773,7 @@ function enqueueLazyLogo(id:string,priority=false){
   if(!lazyLogoWorker&&!state.busy&&!backgroundUpdating)void processLazyLogoQueue();
 }
 function requestVisibleLogos(ids:string[]){if(useProgressiveServerMosaics)return;for(const id of ids)if(retainedLogoIds.has(id))enqueueLazyLogo(id)}
-function requestOneLogo(id:string){if(useProgressiveServerMosaics){requestServerMosaicAssets([id],serverLayerBand,serverProductDetailDemand);return}lazyLogoFailed.delete(id);enqueueLazyLogo(id,true)}
+function requestOneLogo(id:string){if(useProgressiveServerMosaics){requestServerMosaicAssets([id],serverLayerBand,serverProductDetailDemand,serverProductDetailDemand?id:null);return}lazyLogoFailed.delete(id);enqueueLazyLogo(id,true)}
 async function processLazyLogoQueue(){
   if(lazyLogoWorker||state.busy||backgroundUpdating)return;
   lazyLogoWorker=true;
@@ -810,7 +840,7 @@ function openBrandGalleryWhenReady(id:string){
     const saved=getServerMosaicState(id);
     if(record.tree?.placeholder||!saved.mapping){
       pendingBrandGalleryIds.add(id);
-      requestServerMosaicAssets([id],serverLayerBand,true);
+      requestServerMosaicAssets([id],serverLayerBand,true,id);
       requestServerMosaicMapping(id);
       return;
     }
@@ -829,7 +859,7 @@ function showPendingBrandGallery(id:string){
 }
 function positionTooltip(tip:HTMLElement,pointer:Phaser.Input.Pointer){const host=$('gameHost').getBoundingClientRect();const width=220,height=280;let left=host.left+pointer.x+14,top=host.top+pointer.y+14;if(left+width>innerWidth-8)left=host.left+pointer.x-width-14;if(top+height>innerHeight-8)top=host.top+pointer.y-height-14;tip.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';tip.style.top=Math.max(8,Math.min(innerHeight-height-8,top))+'px'}
 function hoverPreviewsEnabled(pointer?:Phaser.Input.Pointer){return !pointer?.wasTouch&&window.matchMedia('(hover: hover) and (pointer: fine)').matches}
-function productTileHoverEnabled(zoom:number){return productTileHoverMode==='default'||(productTileHoverMode==='threshold'&&zoom>=1.6)}
+function productTileHoverEnabled(zoom:number){return productTileHoverMode==='default'||(productTileHoverMode==='threshold'&&zoom>=1.7)}
 function connectScene(){
   const tip=$('tooltip');tip.onmouseenter=()=>window.clearTimeout(state.tooltipTimer);
   tip.onclick=event=>{if((event.target as HTMLElement).closest('a'))return;const current=state.tooltipProduct;if(current)showProduct(current.product)};
@@ -869,8 +899,8 @@ function connectScene(){
   },diagnosticMode,thirdLayerMode,treeRenderMode,productZoomStart);
   state.scene=treeScene;
   if(diagnosticEnabled)$('diagStats').removeAttribute('hidden');
-  state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:treeRenderMode==='svg',antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
-  window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—');refreshDiagnosticStats()},500);
+  state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:treeRenderMode==='svg'||treeRenderMode==='compact',antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
+  window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—');refreshProductFillStatus();refreshDiagnosticStats()},500);
 }
 function drawPreview(canvas:HTMLCanvasElement){const p=$<HTMLCanvasElement>('previewCanvas').getContext('2d')!;p.clearRect(0,0,280,150);const s=Math.min(260/canvas.width,132/canvas.height),w=canvas.width*s,h=canvas.height*s;p.drawImage(canvas,(280-w)/2,(150-h)/2,w,h)}
 async function handleUpload(file:File){if(!file.type.startsWith('image/'))throw Error('Choose an image file');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.naturalWidth>8000||img.naturalHeight>8000)throw Error('Image is too large');const original=document.createElement('canvas');original.width=img.naturalWidth;original.height=img.naturalHeight;original.getContext('2d')!.drawImage(img,0,0);const canvas=trimLogoCanvas(original);(window as any).pendingLogoCanvas=canvas;drawPreview(canvas);$('fileName').textContent=`${file.name} · ${img.naturalWidth}×${img.naturalHeight}${canvas===original?'':` → ${canvas.width}×${canvas.height}`}`;$('uploadBox').classList.add('has-image');$('addButton').removeAttribute('disabled')}finally{URL.revokeObjectURL(url)}}
@@ -886,7 +916,7 @@ function bindProductHoverUI(){
   select.value=initialHoverMode;
   const update=()=>{
     productTileHoverMode=select.value as typeof productTileHoverMode;
-    output.textContent=productTileHoverMode==='default'?'Default':productTileHoverMode==='threshold'?'Off below 1.6×':'Off on product tiles';
+    output.textContent=productTileHoverMode==='default'?'Default':productTileHoverMode==='threshold'?'Off below 1.7×':'Off on product tiles';
     if(state.tooltipProduct&&!productTileHoverEnabled(state.scene?.getZoom()||0)){
       window.clearTimeout(state.tooltipTimer);state.tooltipProduct=undefined;tip.classList.remove('visible');
     }
