@@ -322,8 +322,8 @@ export class TreeScene extends Phaser.Scene {
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
   private treeDrawCount = 0;
-  private layoutScaleWidth = 0;
-  private layoutScaleHeight = 0;
+  private layoutHostWidth = 0;
+  private layoutHostHeight = 0;
   private treeRasterBakeCount = 0;
   private lastDrawMs = 0;
   private lastRasterBakeMs = 0;
@@ -441,8 +441,9 @@ export class TreeScene extends Phaser.Scene {
       });
     });
     this.scale.on('resize', () => {
-      const width=this.scale.width,height=this.scale.height;
-      if(width===this.layoutScaleWidth&&height===this.layoutScaleHeight)return;
+      const host=document.getElementById('gameHost');
+      const width=host?.clientWidth??this.scale.width,height=host?.clientHeight??this.scale.height;
+      if(width===this.layoutHostWidth&&height===this.layoutHostHeight)return;
       this.drawTree(false);
     });
     this.drawTree(true);
@@ -1281,8 +1282,9 @@ export class TreeScene extends Phaser.Scene {
 
   private drawTree(resetCamera: boolean, bakeOnly = false, tileTopOverride?: number, tileDensityOverride?: number): void {
     if (!this.sys.isActive() || !this.cameras?.main) return;
-    this.layoutScaleWidth=this.scale.width;
-    this.layoutScaleHeight=this.scale.height;
+    const host=document.getElementById('gameHost');
+    this.layoutHostWidth=host?.clientWidth??this.scale.width;
+    this.layoutHostHeight=host?.clientHeight??this.scale.height;
     const drawStarted=performance.now();
     this.treeDrawCount++;
     const camera = this.cameras.main;
