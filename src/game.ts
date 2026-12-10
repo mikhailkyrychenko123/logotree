@@ -800,7 +800,7 @@ export class TreeScene extends Phaser.Scene {
 
   private displayedLogoIds(): string[] {
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
-    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,padX=spanX*.08,padY=spanY*.08;
+    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,padX=spanX*.2,padY=spanY*.2;
     const centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
     return this.positionsInYRange(topLeft.y-padY,bottomRight.y+padY).map(item=>{
       const p=this.positions.get(item.id);
@@ -1610,6 +1610,30 @@ export class TreeScene extends Phaser.Scene {
       const branchInRenderWindow=this.treeRenderMode!=='svg'&&inRenderWindow(branchCenterY,branchPad);
       const branchInDisplayWindow=inDisplayWindow(branchCenterY,branchPad,branchCenterX,branchPadX);
       if(!logoOnScreen&&!branchInRenderWindow&&!branchInDisplayWindow)return;
+      if(this.treeRenderMode==='svg'&&!logoOnScreen){
+        if(branchInDisplayWindow&&index%2===1){
+          let minCellX=logo.width,minCellY=logo.height,maxCellX=-1,maxCellY=-1;
+          if(logo.shapeCells){
+            for(let cell=0;cell<logo.shapeCells.length;cell++)if(logo.shapeCells[cell]){
+              const cellX=cell%logo.width,cellY=Math.floor(cell/logo.width);
+              minCellX=Math.min(minCellX,cellX);minCellY=Math.min(minCellY,cellY);maxCellX=Math.max(maxCellX,cellX);maxCellY=Math.max(maxCellY,cellY);
+            }
+          }else for(const cell of logo.productsByCell.keys()){
+            const cellX=cell%logo.width,cellY=Math.floor(cell/logo.width);
+            minCellX=Math.min(minCellX,cellX);minCellY=Math.min(minCellY,cellY);maxCellX=Math.max(maxCellX,cellX);maxCellY=Math.max(maxCellY,cellY);
+          }
+          if(maxCellX>=0){
+            const margin=logo.stress?5:9,stepX=width/logo.width,stepY=height/logo.height;
+            const leafLeft=minCellX-margin,leafRight=maxCellX+1+margin,leafTop=minCellY-margin,leafBottom=maxCellY+1+margin;
+            const leafCenterY=(leafTop+leafBottom)/2,left=x-width/2,top=y-height/2;
+            const edge={x:left+((side<0?leafRight:leafLeft)+margin)*stepX,y:top+(leafCenterY+margin)*stepY};
+            const span=Math.abs(edge.x-attach.x),p1={x:attach.x+side*span*.30,y:attach.y-20},p2={x:edge.x-side*span*.28,y:edge.y-22};
+            const perch=cubicPoint(attach,p1,p2,edge,.31);
+            drawBird(perch.x,perch.y,side,index);
+          }
+        }
+        return;
+      }
       const occupiedCells=logo.shapeCells
         ? new Set(Array.from(logo.shapeCells,(occupied,cell)=>occupied?cell:-1).filter(cell=>cell>=0))
         : new Set(logo.productsByCell.keys());
