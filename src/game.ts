@@ -459,8 +459,8 @@ export class TreeScene extends Phaser.Scene {
       }
       this.evictDetailTextures();
       const margin=span*.2,marginX=spanX*.2;
-      const outside=this.treeRenderMode!=='svg'&&((top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight)
-        ||(topLeft.x-marginX<this.renderWindowLeft&&this.renderWindowLeft>0)||(bottomRight.x+marginX>this.renderWindowRight&&this.renderWindowRight<this.worldWidth));
+      const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight)
+        ||(topLeft.x-marginX<this.renderWindowLeft&&this.renderWindowLeft>0)||(bottomRight.x+marginX>this.renderWindowRight&&this.renderWindowRight<this.worldWidth);
       const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand||this.treeRasterDensity()!==this.renderedTreeRasterDensity;
       const previousLogos=this.logos;
       this.emitVisibleDemand();
@@ -800,7 +800,7 @@ export class TreeScene extends Phaser.Scene {
 
   private displayedLogoIds(): string[] {
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
-    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,padX=spanX*.2,padY=spanY*.2;
+    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,padX=spanX*.5,padY=spanY*.5;
     const centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
     return this.positionsInYRange(topLeft.y-padY,bottomRight.y+padY).map(item=>{
       const p=this.positions.get(item.id);
@@ -1408,11 +1408,21 @@ export class TreeScene extends Phaser.Scene {
       ?(rowToBake===null?(rows[0]??Math.floor(((viewTop+viewBottom)/2)/TREE_RASTER_TILE_SIZE))*TREE_RASTER_TILE_SIZE:rowToBake*TREE_RASTER_TILE_SIZE)
       :Math.max(0,Math.floor(tileTopOverride/TREE_RASTER_TILE_SIZE)*TREE_RASTER_TILE_SIZE);
     const renderBottom=Math.min(this.worldHeight,renderTop+TREE_RASTER_TILE_SIZE);
+    const displayTopLeft=camera.getWorldPoint(0,0),displayBottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const displaySpanX=displayBottomRight.x-displayTopLeft.x,overlayPadX=displaySpanX*.5,overlayPadY=viewportSpan*.5;
     if(!bakeOnly){
-      this.renderWindowTop=activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.top))):0;
-      this.renderWindowBottom=activeTiles.length?Math.min(this.worldHeight,Math.max(...activeTiles.map(tile=>tile.top+tile.height))):this.worldHeight;
-      this.renderWindowLeft=activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.left))):0;
-      this.renderWindowRight=activeTiles.length?Math.min(this.worldWidth,Math.max(...activeTiles.map(tile=>tile.left+tile.width))):this.worldWidth;
+      this.renderWindowTop=this.treeRenderMode==='svg'
+        ?Math.max(0,viewTop-overlayPadY)
+        :activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.top))):0;
+      this.renderWindowBottom=this.treeRenderMode==='svg'
+        ?Math.min(this.worldHeight,viewBottom+overlayPadY)
+        :activeTiles.length?Math.min(this.worldHeight,Math.max(...activeTiles.map(tile=>tile.top+tile.height))):this.worldHeight;
+      this.renderWindowLeft=this.treeRenderMode==='svg'
+        ?Math.max(0,displayTopLeft.x-overlayPadX)
+        :activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.left))):0;
+      this.renderWindowRight=this.treeRenderMode==='svg'
+        ?Math.min(this.worldWidth,displayBottomRight.x+overlayPadX)
+        :activeTiles.length?Math.min(this.worldWidth,Math.max(...activeTiles.map(tile=>tile.left+tile.width))):this.worldWidth;
       this.renderedDetailBand=this.detailBand();
       this.renderedMosaicBand=this.mosaicBand();
       this.renderedTreeRasterDensity=density;
@@ -1423,9 +1433,9 @@ export class TreeScene extends Phaser.Scene {
     rasterOriginX=0;rasterOriginY=renderTop;
     const inRenderWindow=(y:number,pad=0)=>y+pad>=renderTop&&y-pad<=renderBottom;
     const displayTop=camera.getWorldPoint(0,0).y,displayBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
-    const displayTopLeft=camera.getWorldPoint(0,0),displayBottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
-    const displaySpanX=displayBottomRight.x-displayTopLeft.x,displayPadX=displaySpanX*.2;
-    const inDisplayWindow=(y:number,pad=0,x?:number,padX=0)=>y+pad>=displayTop-viewportSpan*.2&&y-pad<=displayBottom+viewportSpan*.2
+    const displayPadX=this.treeRenderMode==='svg'?overlayPadX:displaySpanX*.2;
+    const displayPadY=this.treeRenderMode==='svg'?overlayPadY:viewportSpan*.2;
+    const inDisplayWindow=(y:number,pad=0,x?:number,padX=0)=>y+pad>=displayTop-displayPadY&&y-pad<=displayBottom+displayPadY
       &&(x===undefined||(x+padX>=displayTopLeft.x-displayPadX&&x-padX<=displayBottomRight.x+displayPadX));
     const firstTrunkSegment=Math.max(0,Math.floor((trunkRoot.y-renderBottom-150)/TIER_PITCH)-1);
     const lastTrunkSegment=Math.min(trunkSegments.length-1,Math.ceil((trunkRoot.y-renderTop+150)/TIER_PITCH));
