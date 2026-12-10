@@ -643,14 +643,19 @@ export class TreeScene extends Phaser.Scene {
         if (!pos || pos.width <= 0 || pos.height <= 0) return [];
         const overlapWidth = Math.max(0, Math.min(right, pos.x + pos.width / 2) - Math.max(left, pos.x - pos.width / 2));
         const overlapHeight = Math.max(0, Math.min(bottom, pos.y + pos.height / 2) - Math.max(top, pos.y - pos.height / 2));
-        const coverage = overlapWidth * overlapHeight / (pos.width * pos.height);
+        // Focus means that one logo occupies most of the central viewing
+        // area. Dividing by the logo's full area made the ratio collapse
+        // again as users zoomed past the logo bounds, so deep zoom never
+        // selected a product logo even when its visible pixels filled the
+        // screen.
+        const coverage = overlapWidth * overlapHeight / (focusWidth * focusHeight);
         return [{ id: item.id, coverage, distance: ((pos.x - centerX) / Math.max(1, focusWidth)) ** 2 + ((pos.y - centerY) / Math.max(1, focusHeight)) ** 2 }];
       }).sort((a, b) => b.coverage - a.coverage || a.distance - b.distance);
       const best = candidates[0];
       const current = this.activeProductLogoId ? candidates.find(item => item.id === this.activeProductLogoId) : undefined;
-      // Require 70% of a logo to fit in the central 70% focus window. Keep
-      // the current logo until it drops below 55%, or a new logo is clearly
-      // more centered, to prevent product textures thrashing while panning.
+      // Require a logo to fill at least 70% of the central focus window. Keep
+      // the current logo until its coverage drops below 55%, or a new logo is
+      // clearly more centered, to prevent product textures thrashing while panning.
       if (current && current.coverage >= .55 && (!best || best.coverage < .7 || best.coverage - current.coverage < .18)) {
         nextId = current.id;
         nextCoverage = current.coverage;
