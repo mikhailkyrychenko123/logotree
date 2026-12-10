@@ -862,7 +862,8 @@ export class TreeScene extends Phaser.Scene {
     if(focusOnlyProductMode){
       // Keep nearby logos on their saved detail WebP and request product data
       // only for the single focused logo.
-      this.callbacks.requestMosaicAssets(layerIds,2,false);
+      const nearbyLogoIds=productLogoId?layerIds.filter(id=>id!==productLogoId):layerIds;
+      if(nearbyLogoIds.length)this.callbacks.requestMosaicAssets(nearbyLogoIds,2,false);
       if(productLogoId)this.callbacks.requestMosaicAssets([productLogoId],2,true);
     }else{
       this.callbacks.requestMosaicAssets(layerIds,layerBand,productDetail);
