@@ -34,7 +34,7 @@ const directLocalStressStartup=localMosaicBuild&&diagnosticParams.get('stress')=
 const directServerStressStartup=diagnosticParams.get('mosaics')==='server'&&diagnosticParams.get('stress')==='1'&&location.hostname==='logotree.basturma.kiev.ua';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
 const colorCache=new Map<string,[number,number,number]>();
-const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
+const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean;retryAt?:number}>();
 const ASSET_CACHE_MAX_BYTES=96*1024*1024;
 const ASSET_CACHE_MAX_ENTRIES=1200;
 const PRODUCT_TILE_BITMAP_SIZE=80;
@@ -71,6 +71,9 @@ let serverProductDetailDemand=false;
 const serverProductDetailKeys=new Set<string>();
 const localProductAssetKeys=new Set<string>();
 const productBitmapQueue=new Map<string,TreeProduct>();
+const productBitmapWarming=new Set<string>();
+const productThumbnailResolved=new Set<string>();
+let productThumbnailLookupQueue:Promise<void>=Promise.resolve();
 let productBitmapWorker=false;
 function refreshDiagnosticStats(){
   if(!diagnosticEnabled)return;
@@ -93,7 +96,7 @@ function refreshDiagnosticStats(){
     `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
     `fine tune ${($('candidateLimit') as HTMLInputElement).value} photo candidates · ${($('tileSize') as HTMLInputElement).value} px cells · product tiles ${PRODUCT_TILE_BITMAP_SIZE} px · mosaics ${localMosaicBuild?'generated in browser':'server cache'}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
-    `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued | local mosaics ${lazyLogoQueue.length} queued · ${lazyLogoWorker?'working':'idle'} · ${retainedLogoIds.size} retained · ${lazyLogoFailed.size} failed`,
+    `product bitmaps ${bitmapEntries.filter(entry=>entry.bitmap).length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued · ${bitmapEntries.filter(entry=>entry.failed).length} failed | local mosaics ${lazyLogoQueue.length} queued · ${lazyLogoWorker?'working':'idle'} · ${retainedLogoIds.size} retained · ${lazyLogoFailed.size} failed`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
     `tree draw ${scene?.treeDrawCount??0} · raster bake ${scene?.treeRasterBakeCount??0} · last ${scene?.lastDrawMs?.toFixed(1)??'0.0'} ms / bake ${scene?.lastRasterBakeMs?.toFixed(1)??'0.0'} ms`,
     `tree SVG ${scene?.treeSvgReady?'ready':'building'} · ${(scene?.treeSvgBytes??0).toLocaleString()} bytes · worker ${(scene?.treeSvgBuildMs??0).toFixed(1)} ms`,
@@ -143,15 +146,46 @@ function trimAssetCache(extraProtected:Iterable<string>=[],retainedIds:ReadonlyS
     if(entry.bitmap){bytes-=entry.bitmap.width*entry.bitmap.height*4;entry.product.bitmap=undefined;entry.bitmap.close()}
   }
 }
+async function requestServerProductThumbnails(products:TreeProduct[]){
+  const task=productThumbnailLookupQueue.then(async()=>{
+    const pending=[...new Map(products.filter(product=>!productThumbnailResolved.has(product.key)).map(product=>[product.key,product])).values()];
+    for(let start=0;start<pending.length;start+=1000){
+      const batch=pending.slice(start,start+1000);
+      try{
+        const response=await fetch('/api/products/thumbnails',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({keys:batch.map(product=>product.key)})});
+        if(!response.ok)throw new Error(`Product thumbnail lookup failed (${response.status})`);
+        const payload=await response.json() as {items?:Array<{key:string;url?:string}>};
+        const urls=new Map((payload.items||[]).filter(item=>item.url).map(item=>[item.key,item.url!]));
+        for(const product of batch){
+          const localUrl=urls.get(product.key);
+          if(localUrl){if(!product.sourceImageUrl)product.sourceImageUrl=product.imageUrl;product.imageUrl=localUrl}
+          productThumbnailResolved.add(product.key);
+        }
+      }catch(error){
+        console.warn('Could not resolve cached product thumbnails; trying feed images',error);
+        for(const product of batch)productThumbnailResolved.add(product.key);
+      }
+    }
+  });
+  productThumbnailLookupQueue=task.catch(()=>{});
+  await task;
+}
 async function loadProductBitmap(product:TreeProduct){
-  try{
-    let response=await fetch(product.imageUrl,{credentials:'same-origin'});
-    if(!response.ok&&product.sourceImageUrl){response=await fetch(product.sourceImageUrl,{mode:'cors',credentials:'omit'});if(response.ok)product.imageUrl=product.sourceImageUrl}
-    if(!response.ok)throw new Error('product image unavailable');
-    const bitmap=await decodeProductBitmap(await response.blob());
-    if(useProgressiveServerMosaics&&!isProductAssetWanted(product.key)){bitmap.close();return}
-    product.bitmap=bitmap;assetCache.set(product.key,{product,bitmap});
-  }catch{if(isProductAssetWanted(product.key))assetCache.set(product.key,{product,failed:true})}
+  let lastError:unknown;
+  for(let attempt=0;attempt<3;attempt++){
+    const urls=[...new Set([product.imageUrl,product.sourceImageUrl].filter((url):url is string=>!!url))];
+    for(const url of urls){
+      try{
+        const response=await fetch(url,{...(url.startsWith('/')?{credentials:'same-origin'}:{mode:'cors' as RequestMode,credentials:'omit' as RequestCredentials})});
+        if(!response.ok){lastError=new Error(`Product image unavailable (${response.status})`);continue}
+        const bitmap=await decodeProductBitmap(await response.blob());
+        if(useProgressiveServerMosaics&&!isProductAssetWanted(product.key)){bitmap.close();return}
+        product.bitmap=bitmap;assetCache.set(product.key,{product,bitmap});return;
+      }catch(error){lastError=error}
+    }
+    if(attempt<2)await new Promise(resolve=>window.setTimeout(resolve,150*(attempt+1)));
+  }
+  if(isProductAssetWanted(product.key)){console.warn(`Could not load product image ${product.id}`,lastError);assetCache.set(product.key,{product,failed:true,retryAt:performance.now()+3000})}
 }
 async function decodeProductBitmap(blob:Blob):Promise<ImageBitmap>{
   try{
@@ -165,14 +199,25 @@ async function decodeProductBitmap(blob:Blob):Promise<ImageBitmap>{
   }
 }
 function requestProductBitmaps(products:TreeProduct[]){
+  const pending:TreeProduct[]=[];
   for(const product of products){
     if(!isProductAssetWanted(product.key))continue;
     if(product.bitmap)continue;
     const cached=assetCache.get(product.key);
     if(cached?.bitmap){product.bitmap=cached.bitmap;continue}
-    if(!cached?.failed)productBitmapQueue.set(product.key,product);
+    if(cached?.failed&&(cached.retryAt||0)>performance.now())continue;
+    if(cached?.failed)assetCache.delete(product.key);
+    if(productBitmapQueue.has(product.key)||productBitmapWarming.has(product.key))continue;
+    productBitmapWarming.add(product.key);pending.push(product);
   }
-  if(!productBitmapWorker&&productBitmapQueue.size)void processProductBitmapQueue();
+  if(!pending.length)return;
+  void requestServerProductThumbnails(pending).finally(()=>{
+    for(const product of pending){
+      productBitmapWarming.delete(product.key);
+      if(isProductAssetWanted(product.key)&&!product.bitmap&&!assetCache.get(product.key)?.bitmap)productBitmapQueue.set(product.key,product);
+    }
+    if(!productBitmapWorker&&productBitmapQueue.size)void processProductBitmapQueue();
+  });
 }
 async function processProductBitmapQueue(){
   if(productBitmapWorker)return;
