@@ -798,6 +798,23 @@ export class TreeScene extends Phaser.Scene {
     return candidates.slice(0,MAX_BUFFERED_LOGOS).map(item=>item.id);
   }
 
+  private displayedLogoIds(): string[] {
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const spanX=bottomRight.x-topLeft.x,spanY=bottomRight.y-topLeft.y,padX=spanX*.08,padY=spanY*.08;
+    const centerX=(topLeft.x+bottomRight.x)/2,centerY=(topLeft.y+bottomRight.y)/2;
+    return this.positionsInYRange(topLeft.y-padY,bottomRight.y+padY).map(item=>{
+      const p=this.positions.get(item.id);
+      if(!p)return null;
+      const halfWidth=p.width/2,halfHeight=p.height/2;
+      if(p.x+halfWidth<topLeft.x-padX||p.x-halfWidth>bottomRight.x+padX
+        ||p.y+halfHeight<topLeft.y-padY||p.y-halfHeight>bottomRight.y+padY)return null;
+      return{id:item.id,distance:(p.x-centerX)**2+(p.y-centerY)**2};
+    }).filter((item):item is {id:string;distance:number}=>!!item)
+      .sort((a,b)=>a.distance-b.distance)
+      .slice(0,MAX_BUFFERED_LOGOS)
+      .map(item=>item.id);
+  }
+
   private positionsInYRange(top:number,bottom:number):Array<{id:string;y:number;top:number;bottom:number}>{
     let low=0,high=this.positionsByY.length;
     while(low<high){const mid=(low+high)>>1;if(this.positionsByY[mid].bottom<top)low=mid+1;else high=mid}
@@ -900,6 +917,11 @@ export class TreeScene extends Phaser.Scene {
     if (this.treeRenderMode === 'svg') {
       this.treeSvgLayoutKey = nextLayout;
       this.treeSvgRequestSignature = '';
+      if(this.usesFixedStressTreeSvg()&&this.treeSvgDisplayedSignature==='fixed-130-tree-v3'){
+        if(this.treeSvgStored)this.treeSvgStored={...this.treeSvgStored,layout:nextLayout};
+        this.treeSvgCacheReady=true;
+        return;
+      }
       this.treeSvgCacheReady = false;
       this.treeSvgStored = null;
       const token = ++this.treeSvgToken;
@@ -1184,8 +1206,8 @@ export class TreeScene extends Phaser.Scene {
     if (this.treeRenderMode !== 'svg' || !this.treeSvgCacheReady) return;
     if(this.usesFixedStressTreeSvg()){
       const cached=this.treeSvgStored;
-      if(!cached||cached.layout!==this.treeSvgLayoutKey)return;
-      const signature=`${this.treeSvgLayoutKey}:fixed-130`;
+      if(!cached)return;
+      const signature='fixed-130-tree-v3';
       if(signature===this.treeSvgDisplayedSignature)return;
       this.treeSvgBytes=cached.bytes;
       this.treeSvgBuildMs=0;
@@ -1401,7 +1423,10 @@ export class TreeScene extends Phaser.Scene {
     rasterOriginX=0;rasterOriginY=renderTop;
     const inRenderWindow=(y:number,pad=0)=>y+pad>=renderTop&&y-pad<=renderBottom;
     const displayTop=camera.getWorldPoint(0,0).y,displayBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
-    const inDisplayWindow=(y:number,pad=0)=>y+pad>=displayTop-viewportSpan*.2&&y-pad<=displayBottom+viewportSpan*.2;
+    const displayTopLeft=camera.getWorldPoint(0,0),displayBottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const displaySpanX=displayBottomRight.x-displayTopLeft.x,displayPadX=displaySpanX*.2;
+    const inDisplayWindow=(y:number,pad=0,x?:number,padX=0)=>y+pad>=displayTop-viewportSpan*.2&&y-pad<=displayBottom+viewportSpan*.2
+      &&(x===undefined||(x+padX>=displayTopLeft.x-displayPadX&&x-padX<=displayBottomRight.x+displayPadX));
     const firstTrunkSegment=Math.max(0,Math.floor((trunkRoot.y-renderBottom-150)/TIER_PITCH)-1);
     const lastTrunkSegment=Math.min(trunkSegments.length-1,Math.ceil((trunkRoot.y-renderTop+150)/TIER_PITCH));
     const visibleTrunkPoints:Array<Point & {t:number}>=[];
@@ -1434,7 +1459,7 @@ export class TreeScene extends Phaser.Scene {
     });
     this.positionsByY.sort((a,b)=>a.top-b.top);
     this.ensureTreeSvg(logoLayouts,tierCount,treeWidth);
-    const visibleIds=new Set(this.visibleLogoIds());
+    const visibleIds=new Set(this.treeRenderMode==='svg'?this.displayedLogoIds():this.visibleLogoIds());
     const usedLogoTextureSources=new Set<string>();
     const tree=bakeOnly?this.make.graphics({x:0,y:0},false):this.add.graphics().setDepth(1);
 
@@ -1465,7 +1490,7 @@ export class TreeScene extends Phaser.Scene {
     };
     const drawBird=(x:number,branchY:number,direction:number,index:number)=>{
       if(this.birdSprites.length){
-        if(bakeOnly||!inDisplayWindow(branchY,160))return;
+        if(bakeOnly||!inDisplayWindow(branchY,160,x,100))return;
         const spriteIndex=(index*7)%this.birdSprites.length,sprite=this.birdSprites[spriteIndex];
         const scale=116/Math.max(sprite.width,sprite.height);
         this.add.image(x,branchY,sprite.key).setOrigin(.5,1).setDisplaySize(sprite.width*scale,sprite.height*scale)
@@ -1580,9 +1605,10 @@ export class TreeScene extends Phaser.Scene {
         }
         return;
       }
-      const branchCenterY=(attach.y+y)/2,branchPad=Math.abs(attach.y-y)/2+height/2+260;
-      const branchInRenderWindow=inRenderWindow(branchCenterY,branchPad);
-      const branchInDisplayWindow=inDisplayWindow(branchCenterY,branchPad);
+      const branchCenterX=(attach.x+x)/2,branchCenterY=(attach.y+y)/2;
+      const branchPadX=Math.abs(x-attach.x)/2+width/2+260,branchPad=Math.abs(attach.y-y)/2+height/2+260;
+      const branchInRenderWindow=this.treeRenderMode!=='svg'&&inRenderWindow(branchCenterY,branchPad);
+      const branchInDisplayWindow=inDisplayWindow(branchCenterY,branchPad,branchCenterX,branchPadX);
       if(!logoOnScreen&&!branchInRenderWindow&&!branchInDisplayWindow)return;
       const occupiedCells=logo.shapeCells
         ? new Set(Array.from(logo.shapeCells,(occupied,cell)=>occupied?cell:-1).filter(cell=>cell>=0))
