@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 
 const LOGOS_PER_TIER = 3;
 const TIER_PITCH = 520;
+const FIXED_STRESS_TREE_LOGO_COUNT = 130;
+const FIXED_STRESS_TREE_WIDTH = 1850;
+const FIXED_STRESS_TREE_HEIGHT = 23370;
 const TREE_RASTER_TILE_SIZE = 1024;
 const MAX_BUFFERED_LOGOS = 24;
 const DETAIL_CHUNK_CELLS = 4;
@@ -80,6 +83,21 @@ interface StoredTreeSvg {
   worldHeight: number;
   blob: Blob;
   bytes: number;
+}
+
+let fixedStressTreeSvgPromise: Promise<Blob> | undefined;
+
+function loadFixedStressTreeSvg(): Promise<Blob> {
+  if (!fixedStressTreeSvgPromise) {
+    fixedStressTreeSvgPromise = fetch('/phaser2/tree-130.svg?v=tree130-svg-v3', { cache: 'force-cache' }).then(response => {
+      if (!response.ok) throw new Error(`Could not load the 130-logo tree SVG (${response.status})`);
+      return response.blob();
+    }).catch(error => {
+      fixedStressTreeSvgPromise = undefined;
+      throw error;
+    });
+  }
+  return fixedStressTreeSvgPromise;
 }
 
 function treeLayoutCacheKey(logos: TreeLogo[]): string {
@@ -275,6 +293,8 @@ export class TreeScene extends Phaser.Scene {
   private treeSvgToken = 0;
   private treeSvgDisplayWidth = 0;
   private treeSvgDisplayHeight = 0;
+  private treeSvgWorldX = 0;
+  private treeSvgWorldY = 0;
   private treeSvgBytes = 0;
   private treeSvgBuildMs = 0;
   private treeRasterPersistentBytes = 0;
@@ -331,23 +351,6 @@ export class TreeScene extends Phaser.Scene {
         image.style.display = 'none';
         if (canvas) host.insertBefore(image, canvas); else host.prepend(image);
         this.treeSvgImage = image;
-      }
-      try {
-        this.treeSvgWorker = new Worker(new URL('./tree-svg-worker.ts', import.meta.url), { type: 'module' });
-        this.treeSvgWorker.onmessage = (event: MessageEvent<{token:number;layout:string;width:number;height:number;svg:string;buildMs:number}>) => {
-          const result = event.data;
-          const signature = `${result.layout}:${Math.ceil(result.width)}x${Math.ceil(result.height)}`;
-          if (result.token !== this.treeSvgToken || result.layout !== this.treeSvgLayoutKey || signature !== this.treeSvgRequestSignature) return;
-          const blob = new Blob([result.svg], { type: 'image/svg+xml' });
-          this.treeSvgBuildMs = result.buildMs;
-          this.treeSvgBytes = blob.size;
-          const record: StoredTreeSvg = { layout: result.layout, worldWidth: Math.ceil(result.width), worldHeight: Math.ceil(result.height), blob, bytes: blob.size };
-          this.treeSvgStored = record;
-          this.showTreeSvg(blob, signature, record.worldWidth, record.worldHeight);
-          saveStoredTreeSvg(record);
-        };
-      } catch (error) {
-        console.warn('SVG tree worker is unavailable', error);
       }
     }
     this.input.mouse?.disableContextMenu();
@@ -863,6 +866,34 @@ export class TreeScene extends Phaser.Scene {
     if(this.sys.isActive())this.drawTree(false);
   }
 
+  private usesFixedStressTreeSvg(): boolean {
+    return this.logos.length===FIXED_STRESS_TREE_LOGO_COUNT&&this.logos.every(logo=>logo.stress===true);
+  }
+
+  private ensureTreeSvgWorker(): Worker | undefined {
+    if(this.treeSvgWorker)return this.treeSvgWorker;
+    try {
+      const worker=new Worker(new URL('./tree-svg-worker.ts',import.meta.url),{type:'module'});
+      this.treeSvgWorker=worker;
+      worker.onmessage=(event:MessageEvent<{token:number;layout:string;width:number;height:number;svg:string;buildMs:number}>)=>{
+        const result=event.data;
+        const signature=`${result.layout}:${Math.ceil(result.width)}x${Math.ceil(result.height)}`;
+        if(result.token!==this.treeSvgToken||result.layout!==this.treeSvgLayoutKey||signature!==this.treeSvgRequestSignature)return;
+        const blob=new Blob([result.svg],{type:'image/svg+xml'});
+        this.treeSvgBuildMs=result.buildMs;
+        this.treeSvgBytes=blob.size;
+        const record:StoredTreeSvg={layout:result.layout,worldWidth:Math.ceil(result.width),worldHeight:Math.ceil(result.height),blob,bytes:blob.size};
+        this.treeSvgStored=record;
+        this.showTreeSvg(blob,signature,record.worldWidth,record.worldHeight);
+        saveStoredTreeSvg(record);
+      };
+      return worker;
+    } catch(error) {
+      console.warn('SVG tree worker is unavailable',error);
+      return undefined;
+    }
+  }
+
   private switchTreeRasterLayout(nextLayout:string):void{
     if(nextLayout===this.layoutSignature)return;
     this.layoutSignature=nextLayout;this.layoutRevision++;
@@ -872,7 +903,10 @@ export class TreeScene extends Phaser.Scene {
       this.treeSvgCacheReady = false;
       this.treeSvgStored = null;
       const token = ++this.treeSvgToken;
-      void loadStoredTreeSvg(nextLayout).then(record => {
+      const storedTree=this.usesFixedStressTreeSvg()
+        ?loadFixedStressTreeSvg().then(blob=>({layout:nextLayout,worldWidth:FIXED_STRESS_TREE_WIDTH,worldHeight:FIXED_STRESS_TREE_HEIGHT,blob,bytes:blob.size}))
+        :loadStoredTreeSvg(nextLayout);
+      void storedTree.then(record => {
         if (token !== this.treeSvgToken || nextLayout !== this.treeSvgLayoutKey) return;
         this.treeSvgStored = record;
         this.treeSvgCacheReady = true;
@@ -1117,7 +1151,7 @@ export class TreeScene extends Phaser.Scene {
     this.treeRasterPrebuildTimer=window.setTimeout(()=>this.prebuildTreeRasterTiles(token),800);
   }
 
-  private showTreeSvg(blob: Blob, signature: string, width: number, height: number): void {
+  private showTreeSvg(blob: Blob, signature: string, width: number, height: number, worldX=0, worldY=0): void {
     const image = this.treeSvgImage;
     if (!image) return;
     const nextUrl = URL.createObjectURL(blob);
@@ -1126,6 +1160,8 @@ export class TreeScene extends Phaser.Scene {
       this.treeSvgObjectUrl = nextUrl;
       this.treeSvgDisplayWidth = width;
       this.treeSvgDisplayHeight = height;
+      this.treeSvgWorldX = worldX;
+      this.treeSvgWorldY = worldY;
       this.treeSvgDisplayedSignature = signature;
       image.style.width = `${width}px`;
       image.style.height = `${height}px`;
@@ -1141,11 +1177,23 @@ export class TreeScene extends Phaser.Scene {
     const image = this.treeSvgImage;
     if (!image || !this.cameras?.main || !this.treeSvgDisplayWidth || !this.treeSvgDisplayHeight) return;
     const camera = this.cameras.main, topLeft = camera.getWorldPoint(0, 0), zoom = camera.zoom;
-    image.style.transform = `translate3d(${-topLeft.x * zoom}px,${-topLeft.y * zoom}px,0) scale(${zoom})`;
+    image.style.transform = `translate3d(${(this.treeSvgWorldX-topLeft.x)*zoom}px,${(this.treeSvgWorldY-topLeft.y)*zoom}px,0) scale(${zoom})`;
   }
 
   private ensureTreeSvg(logoLayouts: Array<{logo:TreeLogo;index:number;side:number;attach:{x:number;y:number};width:number;height:number;x:number;y:number}>, tierCount:number, treeWidth:number): void {
-    if (this.treeRenderMode !== 'svg' || !this.treeSvgCacheReady || !this.treeSvgWorker) return;
+    if (this.treeRenderMode !== 'svg' || !this.treeSvgCacheReady) return;
+    if(this.usesFixedStressTreeSvg()){
+      const cached=this.treeSvgStored;
+      if(!cached||cached.layout!==this.treeSvgLayoutKey)return;
+      const signature=`${this.treeSvgLayoutKey}:fixed-130`;
+      if(signature===this.treeSvgDisplayedSignature)return;
+      this.treeSvgBytes=cached.bytes;
+      this.treeSvgBuildMs=0;
+      this.showTreeSvg(cached.blob,signature,cached.worldWidth,cached.worldHeight,(this.worldWidth-cached.worldWidth)/2,0);
+      return;
+    }
+    const worker=this.ensureTreeSvgWorker();
+    if(!worker)return;
     const width = Math.ceil(this.worldWidth), height = Math.ceil(this.worldHeight);
     const signature = `${this.treeSvgLayoutKey}:${width}x${height}`;
     if (signature === this.treeSvgDisplayedSignature || signature === this.treeSvgRequestSignature) return;
@@ -1178,7 +1226,7 @@ export class TreeScene extends Phaser.Scene {
     });
     const token=++this.treeSvgToken;
     this.treeSvgRequestSignature=signature;
-    this.treeSvgWorker.postMessage({token,layout:this.treeSvgLayoutKey,width,height,treeWidth,tierCount,logos});
+    worker.postMessage({token,layout:this.treeSvgLayoutKey,width,height,treeWidth,tierCount,logos});
   }
 
   private pruneTreeRasterCache(keep:Set<string>): void {

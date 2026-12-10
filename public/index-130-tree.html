@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Logo Tree · 130 logo test</title>
+</head>
+<body>
+  <p>Opening the 130-logo tree test…</p>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const defaults = {
+      stress: '1',
+      diag: 'full',
+      tree: 'svg',
+      layer3: 'products',
+      hover: 'default',
+      candidateLimit: '250',
+      tileSize: '18',
+      productsFromZoom: '1.7',
+      mosaics: 'server',
+      v: 'tree130-svg-80px-v3'
+    };
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!params.has(key)) params.set(key, value);
+    }
+    params.delete('l');
+    params.delete('logo');
+    location.replace(new URL(`./index-80px-focused.html?${params}`, location.href));
+  </script>
+</body>
+</html>

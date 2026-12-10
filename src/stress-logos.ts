@@ -104,7 +104,6 @@ export async function createStressLogoCanvases(): Promise<StressLogoCanvas[]> {
       return { id: `demo-stress-generated-${index}`, name, canvas: await svgCanvas(svgForBrand(name, index)), stress: true as const };
     }));
     generated.push(...chunk);
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
   }
   return [...fromSheet, ...generated];
 }

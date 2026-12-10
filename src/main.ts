@@ -421,6 +421,7 @@ async function loadBirdSprites():Promise<HTMLCanvasElement[]>{
   return BIRD_SOURCE_RECTS.map(rect=>{const canvas=document.createElement('canvas');canvas.width=rect.width;canvas.height=rect.height;canvas.getContext('2d')!.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);return removeSheetBackground(canvas)});
 }
 document.querySelectorAll<HTMLElement>('[data-close]').forEach(b=>b.onclick=()=>hideModal(b.dataset.close!));document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)hideModal(m.id)}));window.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal.open').forEach(m=>hideModal(m.id))});
+async function loadCatalogHealthOnly(){const response=await fetch('/api/health');if(!response.ok)throw Error('health');const health=await response.json() as {products:number;palettes:number};$('paletteCount').textContent=fmt(health.palettes);$('connectionDot').style.background='#79a977';$('connectionText').textContent=`Catalog connected · ${fmt(health.products)} products`;}
 async function loadCatalog(){const t=performance.now();const [health,pal]=await Promise.all([fetch('/api/health').then(r=>{if(!r.ok)throw Error('health');return r.json()}),fetch('/api/palettes').then(r=>{if(!r.ok)throw Error('palettes');return r.json()})]);state.palettes=pal.items;$('paletteCount').textContent=fmt(pal.count);$('connectionDot').style.background='#79a977';$('connectionText').textContent=`Catalog connected · ${fmt(health.products)} products`;$('loadingOverlay').classList.add('hidden');setStatus(`${fmt(health.products)} products · ${fmt(pal.count)} palettes · catalog ${Math.round(performance.now()-t)} ms`);}
 function svgCanvas(svg:string):Promise<HTMLCanvasElement>{return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=360;c.height=240;c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);resolve(trimLogoCanvas(c))};img.onerror=reject;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 async function demoLogo(name:string,file:string,index:number):Promise<LogoRecord>{
@@ -967,6 +968,7 @@ async function start(){
   bindUI();bindRotationUI();bindProductHoverUI();connectScene();
   if(diagnosticMode==='full'||diagnosticMode==='tree')void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
   try{
+    if(directServerStressStartup)showProcessing('Preparing 130 test logos…','Opening the saved test tree without demo logos',true);
     // The export-only route skips the six-logo preview and prepares exactly the 130 test logos.
     state.logos=mapMissingProductMappings
       ?[...(await demoLogos()),...(await createStressLogoCanvases()).map(logo=>({...logo,canvas:trimLogoCanvas(logo.canvas)}))]
@@ -976,7 +978,8 @@ async function start(){
     for(const record of state.logos)record.tree=makePlaceholderTree(record);
     state.scene?.setLogos(sceneLogos(),false);updateUI();state.scene?.resetView();focusLogoFromUrl();
     showProcessing('Connecting to the catalog…','The tree is ready. Product mosaics will appear as photos load.',true);
-    await loadCatalog();
+    if(directServerStressStartup&&!exportStressMosaics&&!mapMissingProductMappings)await loadCatalogHealthOnly();
+    else await loadCatalog();
     if(exportStressMosaics){state.busy=false;await exportAllStressMosaics();return}
     if(mapMissingProductMappings){state.busy=false;await generateMissingProductMappings();return}
     if(directServerStressStartup){
