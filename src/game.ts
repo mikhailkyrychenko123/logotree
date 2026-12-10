@@ -1688,12 +1688,11 @@ export class TreeScene extends Phaser.Scene {
           this.logoTextureSources.set(sourceId,displaySource);
         }
         const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
-        if(this.diagnosticMode==='products'||this.diagnosticMode==='logos'){
-          if(!this.isFocusedProductLogo(logo))this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
-          else{
-            this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
-            this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
-          }
+        if(this.isFocusedProductLogo(logo)){
+          this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
+          this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
+        }else{
+          this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
         }
         return;
       }
