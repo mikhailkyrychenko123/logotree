@@ -322,8 +322,6 @@ export class TreeScene extends Phaser.Scene {
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
   private treeDrawCount = 0;
-  private layoutHostWidth = 0;
-  private layoutHostHeight = 0;
   private treeRasterBakeCount = 0;
   private lastDrawMs = 0;
   private lastRasterBakeMs = 0;
@@ -440,12 +438,20 @@ export class TreeScene extends Phaser.Scene {
         if (!this.dragMoved) this.clearFocusForClick(selectedId);
       });
     });
-    this.scale.on('resize', () => {
-      const host=document.getElementById('gameHost');
-      const width=host?.clientWidth??this.scale.width,height=host?.clientHeight??this.scale.height;
-      if(width===this.layoutHostWidth&&height===this.layoutHostHeight)return;
-      this.drawTree(false);
-    });
+    const host=document.getElementById('gameHost');
+    if(host&&typeof ResizeObserver!=='undefined'){
+      let hostWidth=host.clientWidth,hostHeight=host.clientHeight;
+      const observer=new ResizeObserver(entries=>{
+        const rect=entries[0]?.contentRect;
+        if(!rect)return;
+        const width=Math.round(rect.width),height=Math.round(rect.height);
+        if(width===hostWidth&&height===hostHeight)return;
+        hostWidth=width;hostHeight=height;
+        this.drawTree(false);
+      });
+      observer.observe(host);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>observer.disconnect());
+    }
     this.drawTree(true);
     if(this.pendingFocusId)this.focusLogo(this.pendingFocusId);
     else this.emitVisibleDemand(true);
@@ -1282,9 +1288,6 @@ export class TreeScene extends Phaser.Scene {
 
   private drawTree(resetCamera: boolean, bakeOnly = false, tileTopOverride?: number, tileDensityOverride?: number): void {
     if (!this.sys.isActive() || !this.cameras?.main) return;
-    const host=document.getElementById('gameHost');
-    this.layoutHostWidth=host?.clientWidth??this.scale.width;
-    this.layoutHostHeight=host?.clientHeight??this.scale.height;
     const drawStarted=performance.now();
     this.treeDrawCount++;
     const camera = this.cameras.main;
