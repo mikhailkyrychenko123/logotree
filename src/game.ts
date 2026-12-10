@@ -795,10 +795,10 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private enableTreeLabelHitZone(logo:TreeLogo,x:number,y:number,width:number,height:number):void{
-    const labelY=y-height/2-30;
+    const labelY=y-height/2-13;
     const hitWidth=Math.max(150,Math.min(360,logo.name.length*15+30));
-    const zone=this.add.zone(x,labelY,hitWidth,48).setDepth(4.5);
-    zone.setInteractive(new Phaser.Geom.Rectangle(-hitWidth/2,-24,hitWidth,48),Phaser.Geom.Rectangle.Contains);
+    const zone=this.add.zone(x,labelY-9,hitWidth,32).setDepth(4.5);
+    zone.setInteractive(new Phaser.Geom.Rectangle(-hitWidth/2,-16,hitWidth,32),Phaser.Geom.Rectangle.Contains);
     zone.on('pointerover',()=>{if(this.game.canvas)this.game.canvas.style.cursor='pointer'});
     zone.on('pointerout',()=>{if(this.game.canvas)this.game.canvas.style.cursor=''});
     zone.on('pointerup',(pointer:Phaser.Input.Pointer)=>{
@@ -1342,12 +1342,9 @@ export class TreeScene extends Phaser.Scene {
   private updateTreeLabelSvg(logoLayouts:Array<{logo:TreeLogo;side:number;width:number;height:number;x:number;y:number}>,width:number,height:number):void{
     const svg=this.treeLabelSvg;
     if(!svg)return;
-    const labels=logoLayouts.map(({logo,side,width:logoWidth,height:logoHeight,x,y})=>{
-      const labelX=x,labelY=y-logoHeight/2-30;
-      const startY=y-logoHeight/2-7,endY=labelY+8;
-      const bend=Math.max(14,Math.min(34,Math.abs(endY-startY)*.45));
-      const d=`M${x.toFixed(1)} ${startY.toFixed(1)} C${(x+side*bend).toFixed(1)} ${(startY-8).toFixed(1)} ${(x-side*bend).toFixed(1)} ${(endY+8).toFixed(1)} ${labelX.toFixed(1)} ${endY.toFixed(1)}`;
-      return `<path d="${d}" fill="none" stroke="#7b8b77" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 7"/><text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="Arial,sans-serif" font-size="24" font-weight="700">${escapeXml(logo.name)}</text>`;
+    const labels=logoLayouts.map(({logo,height:logoHeight,x,y})=>{
+      const labelX=x,labelY=y-logoHeight/2-13;
+      return `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="'Segoe Print','Bradley Hand','Comic Sans MS',cursive" font-size="24" font-weight="600">${escapeXml(logo.name)}</text>`;
     }).join('');
     const signature=`${width}x${height}:${labels}`;
     if(signature===this.treeLabelSvgSignature)return;
