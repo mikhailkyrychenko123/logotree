@@ -28,7 +28,8 @@ const requestedHoverMode=diagnosticParams.get('hover');
 const initialHoverMode: 'default'|'threshold'|'off'=requestedHoverMode==='default'||requestedHoverMode==='off'||requestedHoverMode==='threshold'?requestedHoverMode:'threshold';
 const productZoomParam=diagnosticParams.get('productsFromZoom');
 const requestedProductZoom=productZoomParam===null?undefined:Number(productZoomParam);
-const productZoomStart=diagnosticMode==='products'&&thirdLayerMode==='products'&&requestedProductZoom!==undefined&&Number.isFinite(requestedProductZoom)?Math.max(.1,Math.min(40,requestedProductZoom)):undefined;
+const productZoomStart=diagnosticMode!=='empty'&&diagnosticMode!=='tree'&&thirdLayerMode==='products'&&requestedProductZoom!==undefined&&Number.isFinite(requestedProductZoom)?Math.max(.1,Math.min(40,requestedProductZoom)):undefined;
+const focusedProductMode=productZoomStart!==undefined;
 const directLocalStressStartup=localMosaicBuild&&diagnosticParams.get('stress')==='1';
 const directServerStressStartup=diagnosticParams.get('mosaics')==='server'&&diagnosticParams.get('stress')==='1'&&location.hostname==='logotree.basturma.kiev.ua';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
@@ -36,6 +37,7 @@ const colorCache=new Map<string,[number,number,number]>();
 const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean}>();
 const ASSET_CACHE_MAX_BYTES=96*1024*1024;
 const ASSET_CACHE_MAX_ENTRIES=1200;
+const PRODUCT_TILE_BITMAP_SIZE=80;
 let retuneTimer=0;
 let rebuildQueued=false;
 let rebuildNeedsNewCandidates=false;
@@ -145,10 +147,21 @@ async function loadProductBitmap(product:TreeProduct){
     let response=await fetch(product.imageUrl,{credentials:'same-origin'});
     if(!response.ok&&product.sourceImageUrl){response=await fetch(product.sourceImageUrl,{mode:'cors',credentials:'omit'});if(response.ok)product.imageUrl=product.sourceImageUrl}
     if(!response.ok)throw new Error('product image unavailable');
-    const bitmap=await createImageBitmap(await response.blob());
+    const bitmap=await decodeProductBitmap(await response.blob());
     if(useProgressiveServerMosaics&&!isProductAssetWanted(product.key)){bitmap.close();return}
     product.bitmap=bitmap;assetCache.set(product.key,{product,bitmap});
   }catch{if(isProductAssetWanted(product.key))assetCache.set(product.key,{product,failed:true})}
+}
+async function decodeProductBitmap(blob:Blob):Promise<ImageBitmap>{
+  try{
+    return await createImageBitmap(blob,{resizeWidth:PRODUCT_TILE_BITMAP_SIZE,resizeHeight:PRODUCT_TILE_BITMAP_SIZE,resizeQuality:'high'});
+  }catch{
+    const original=await createImageBitmap(blob);
+    const canvas=document.createElement('canvas');canvas.width=PRODUCT_TILE_BITMAP_SIZE;canvas.height=PRODUCT_TILE_BITMAP_SIZE;
+    const context=canvas.getContext('2d');if(!context){original.close();throw new Error('2D canvas is unavailable')}
+    context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';context.drawImage(original,0,0,PRODUCT_TILE_BITMAP_SIZE,PRODUCT_TILE_BITMAP_SIZE);
+    original.close();return createImageBitmap(canvas);
+  }
 }
 function requestProductBitmaps(products:TreeProduct[]){
   for(const product of products){
@@ -168,7 +181,7 @@ async function processProductBitmapQueue(){
       const batch=[...productBitmapQueue.values()].slice(0,6);
       for(const product of batch)productBitmapQueue.delete(product.key);
       await Promise.all(batch.map(loadProductBitmap));
-      state.scene?.setLogos(sceneLogos());
+      scheduleServerSceneRefresh();
       trimAssetCache();
     }
   }finally{productBitmapWorker=false;if(productBitmapQueue.size)void processProductBitmapQueue()}
@@ -240,7 +253,11 @@ function applyServerMosaicMapping(record:LogoRecord,mapping:MosaicMapping){
   const bitmaps=new Map<string,ImageBitmap>();
   for(const candidate of state.candidates)if(candidate.bitmap)bitmaps.set(candidate.key,candidate.bitmap);
   for(const [key,entry] of assetCache)if(entry.bitmap)bitmaps.set(key,entry.bitmap);
-  const products=mapping.products.map(product=>({...product,bitmap:bitmaps.get(product.key)} as TreeProduct));
+  const products=mapping.products.map(product=>{
+    const treeProduct=product as TreeProduct;
+    treeProduct.bitmap=bitmaps.get(product.key);
+    return treeProduct;
+  });
   const productsByCell=new Map<number,TreeProduct>();
   for(const [cell,index] of mapping.cells){const product=products[index];if(product&&cell>=0&&cell<mapping.width*mapping.height)productsByCell.set(cell,product)}
   record.tree={...record.tree,cellSize:mapping.cellSize,productsByCell,width:mapping.width,height:mapping.height,shapeCells:undefined,tileGapRatio:mapping.tileGapRatio,tileRotationSeed:mapping.tileRotationSeed,randomTileRotation:mapping.randomTileRotation,tileTintColors:base64ToBytes(mapping.tileTintColors),tileTintAlpha:base64ToBytes(mapping.tileTintAlpha)};
@@ -248,15 +265,16 @@ function applyServerMosaicMapping(record:LogoRecord,mapping:MosaicMapping){
 }
 function requestServerMosaicMapping(id:string){
   if(!useProgressiveServerMosaics)return;
-  const saved=getServerMosaicState(id);if(saved.mapping||saved.mappingPromise||!saved.wantsProducts)return;
+  const saved=getServerMosaicState(id);if(saved.mapping||saved.mappingPromise)return;
   saved.mappingPromise=(async()=>{
     const item=(await getServerMosaicManifest()).get(id);if(!item?.mappingUrl)return;
     const response=await fetch(item.mappingUrl,{cache:'force-cache'});if(!response.ok)throw new Error(`Saved mosaic mapping unavailable (${response.status})`);
     const mapping=await response.json() as MosaicMapping;
     if(mapping.version!==1||mapping.width<1||mapping.height<1||!Array.isArray(mapping.products)||!Array.isArray(mapping.cells)||mapping.products.length>1000||mapping.cells.length>mapping.width*mapping.height)return;
-    if(!saved.retained||!saved.wantsProducts)return;
+    if(!saved.retained)return;
     saved.mapping=mapping;
     syncServerProductDemand();
+    if(focusedProductMode&&saved.wantsProducts)requestProductBitmaps(mapping.products as TreeProduct[]);
     const record=state.logos.find(logo=>logo.id===id);if(record){applyServerMosaicMapping(record,mapping);scheduleServerSceneRefresh();showPendingBrandGallery(id)}
   })().catch(error=>console.warn(`Saved mosaic mapping unavailable for ${id}`,error)).finally(()=>{saved.mappingPromise=undefined});
 }
@@ -267,6 +285,7 @@ function requestServerMosaicAssets(ids:string[],band:number,requestProducts:bool
   for(const id of ids){
     const saved=getServerMosaicState(id);saved.retained=true;saved.wantedLayer=layer;saved.wantsProducts=requestProducts;pendingServerReleases.delete(id);
     if(saved.currentLayer!==layer&&!saved.loadingLayer)serverLayerQueue.set(id,layer);
+    if(focusedProductMode&&requestProducts&&saved.mapping)requestProductBitmaps(saved.mapping.products as TreeProduct[]);
   }
   syncServerProductDemand();
   if(serverLayerQueue.size&&!serverLayerWorker)void processServerLayerQueue();
@@ -467,7 +486,7 @@ async function enrichCandidates(cands:Candidate[],imageLimit=cands.length){
     const thumbData=await thumbResponse.json();const thumbBy=new Map<string,string>();
     for(const item of thumbData.items||[])if(item.url)thumbBy.set(item.key,item.url);
     for(const c of pending){const local=thumbBy.get(c.key);if(local&&c.product){if(!c.product.sourceImageUrl)c.product.sourceImageUrl=c.product.imageUrl;c.product.imageUrl=local}}
-    let cursor=0;const worker=async()=>{while(cursor<pending.length){const item=pending[cursor++];try{let response=await fetch(item.product!.imageUrl,{credentials:'same-origin'});if(!response.ok&&item.product!.sourceImageUrl){response=await fetch(item.product!.sourceImageUrl,{mode:'cors',credentials:'omit'});if(response.ok)item.product!.imageUrl=item.product!.sourceImageUrl}if(!response.ok)throw Error('image');const blob=await response.blob();item.bitmap=await createImageBitmap(blob);item.product!.bitmap=item.bitmap;assetCache.set(item.key,{product:item.product!,bitmap:item.bitmap})}catch{item.failed=true;assetCache.set(item.key,{product:item.product!,failed:true})}}};
+    let cursor=0;const worker=async()=>{while(cursor<pending.length){const item=pending[cursor++];try{let response=await fetch(item.product!.imageUrl,{credentials:'same-origin'});if(!response.ok&&item.product!.sourceImageUrl){response=await fetch(item.product!.sourceImageUrl,{mode:'cors',credentials:'omit'});if(response.ok)item.product!.imageUrl=item.product!.sourceImageUrl}if(!response.ok)throw Error('image');const blob=await response.blob();item.bitmap=await decodeProductBitmap(blob);item.product!.bitmap=item.bitmap;assetCache.set(item.key,{product:item.product!,bitmap:item.bitmap})}catch{item.failed=true;assetCache.set(item.key,{product:item.product!,failed:true})}}};
     await Promise.all(Array.from({length:6},worker));
   }
   trimAssetCache(cands.filter(candidate=>candidate.bitmap).map(candidate=>candidate.key));
@@ -810,7 +829,7 @@ function openBrandGalleryWhenReady(id:string){
     const saved=getServerMosaicState(id);
     if(record.tree?.placeholder||!saved.mapping){
       pendingBrandGalleryIds.add(id);
-      requestServerMosaicAssets([id],serverLayerBand,true);
+      requestServerMosaicAssets([id],serverLayerBand,!focusedProductMode);
       requestServerMosaicMapping(id);
       return;
     }

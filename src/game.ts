@@ -5,6 +5,7 @@ const TIER_PITCH = 520;
 const TREE_RASTER_TILE_SIZE = 1024;
 const MAX_BUFFERED_LOGOS = 24;
 const DETAIL_CHUNK_CELLS = 4;
+const PRODUCT_TILE_TEXTURE_PIXELS = 80;
 const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DETAIL_CACHE_IDLE_MS = 1200;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
@@ -287,6 +288,7 @@ export class TreeScene extends Phaser.Scene {
   private renderedMosaicBand = -1;
   private lastTreeRootY: number | null = null;
   private lastTreeRootX: number | null = null;
+  private manuallyClearedFocusId: string | null = null;
   private cullingElapsed = 0;
   private demandSignature = '';
   private bufferedSignature = '';
@@ -309,7 +311,7 @@ export class TreeScene extends Phaser.Scene {
     this.diagnosticMode = diagnosticMode;
     this.thirdLayerMode = thirdLayerMode;
     this.treeRenderMode = treeRenderMode;
-    this.productZoomStart = diagnosticMode === 'products' && Number.isFinite(productZoomStart) ? productZoomStart : undefined;
+    this.productZoomStart = diagnosticMode !== 'empty' && diagnosticMode !== 'tree' && Number.isFinite(productZoomStart) ? productZoomStart : undefined;
   }
 
   preload(): void {
@@ -445,6 +447,11 @@ export class TreeScene extends Phaser.Scene {
     const top=topLeft.y,bottom=bottomRight.y,span=Math.max(1,bottom-top),spanX=Math.max(1,bottomRight.x-topLeft.x);
     if(this.cullingElapsed>=120){
       this.cullingElapsed=0;
+      if(this.updateFocusedLogoFromViewport()){
+        this.drawTree(false);
+        this.emitVisibleDemand(true);
+        return;
+      }
       this.evictDetailTextures();
       const margin=span*.2,marginX=spanX*.2;
       const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight)
@@ -456,6 +463,25 @@ export class TreeScene extends Phaser.Scene {
       // the updated scene. Avoid an immediate second full rebuild on this frame.
       if(needsDraw&&this.logos===previousLogos)this.drawTree(false);
     }
+  }
+
+  private updateFocusedLogoFromViewport(): boolean {
+    if(this.productZoomStart===undefined||this.cameras.main.zoom<this.productZoomStart)return false;
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
+    const viewArea=Math.max(1,(bottomRight.x-topLeft.x)*(bottomRight.y-topLeft.y));
+    let nextId:string|null=null,nextCoverage=0;
+    for(const [id,position] of this.positions){
+      const overlapWidth=Math.max(0,Math.min(bottomRight.x,position.x+position.width/2)-Math.max(topLeft.x,position.x-position.width/2));
+      if(overlapWidth<=0)continue;
+      const overlapHeight=Math.max(0,Math.min(bottomRight.y,position.y+position.height/2)-Math.max(topLeft.y,position.y-position.height/2));
+      const coverage=overlapWidth*overlapHeight/viewArea;
+      if(coverage>nextCoverage){nextCoverage=coverage;nextId=id}
+    }
+    if(!nextId||nextCoverage<.7||nextId===this.focusedLogoId||(!this.focusedLogoId&&nextId===this.manuallyClearedFocusId))return false;
+    this.focusedLogoId=nextId;
+    this.manuallyClearedFocusId=null;
+    this.focusGeneration++;
+    return true;
   }
 
   private visibleLogoSignature(): string {
@@ -511,6 +537,11 @@ export class TreeScene extends Phaser.Scene {
       && (this.productZoomStart === undefined || this.cameras.main.zoom >= this.productZoomStart);
   }
 
+  private isFocusedProductLogo(logo: TreeLogo): boolean {
+    return this.productDetailActive()
+      && (this.productZoomStart === undefined || this.focusedLogoId === logo.id);
+  }
+
   private visibleDetailSignature(): string {
     return `detail-${this.detailBand()}`;
   }
@@ -530,9 +561,9 @@ export class TreeScene extends Phaser.Scene {
     const cellsHigh = Math.min(DETAIL_CHUNK_CELLS, logo.height - startY);
     if (cellsWide <= 0 || cellsHigh <= 0) return;
     const worldWidth = cellsWide * stepX, worldHeight = cellsHigh * stepY;
-    // Keep 200×200 product sources crisp at maximum zoom. Fixed-size chunks
+    // Keep product tiles at 80×80 source pixels at maximum zoom. Fixed-size chunks
     // can then be reused while panning without regenerating the visible strip.
-    const scale = Math.min(200 / stepX, 200 / stepY, 2048 / worldWidth, 2048 / worldHeight);
+    const scale = Math.min(PRODUCT_TILE_TEXTURE_PIXELS / stepX, PRODUCT_TILE_TEXTURE_PIXELS / stepY, 2048 / worldWidth, 2048 / worldHeight);
     const width = Math.max(1, Math.ceil(worldWidth * scale));
     const height = Math.max(1, Math.ceil(worldHeight * scale));
     const token = this.detailLogoToken(logo);
@@ -738,9 +769,9 @@ export class TreeScene extends Phaser.Scene {
     };
     image.setInteractive(imageArea, isProductTile);
     this.bindProductEvents(image,logo);
-    if (this.detailBand() > 0) {
+    if (this.isFocusedProductLogo(logo)) {
       this.callbacks.requestMosaicMapping(logo.id);
-      if(this.thirdLayerMode==='products')this.addHighQualityLogoChunks(logo, x, y, width, height);
+      this.addHighQualityLogoChunks(logo, x, y, width, height);
     }
   }
 
@@ -780,17 +811,27 @@ export class TreeScene extends Phaser.Scene {
     const bufferedIds=this.getBufferedLogoIds();
     const span=bottomRight.y-topLeft.y,pad=span*1.25;
     const layerBand=this.mosaicBand(),productDetail=this.productDetailActive(),beforeProducts=this.beforeProductZoom();
+    const focusOnlyProductMode=productDetail&&this.productZoomStart!==undefined;
+    const productLogoId=focusOnlyProductMode?this.focusedLogoId:null;
     // Detail WebPs are large when decoded. Keep only the four nearest logos
     // at that zoom band and release the wider overview buffer as they arrive.
-    const layerIds=beforeProducts&&layerBand>=2?this.visibleLogoIds().slice(0,4):bufferedIds;
-    const retentionIds=beforeProducts&&layerBand>=2?layerIds:bufferedIds;
+    const cappedLayerIds=(beforeProducts&&layerBand>=2)||productDetail?this.visibleLogoIds().slice(0,4):bufferedIds;
+    const layerIds=productLogoId&&!cappedLayerIds.includes(productLogoId)?[...cappedLayerIds,productLogoId]:cappedLayerIds;
+    const retentionIds=(beforeProducts&&layerBand>=2)||productDetail?layerIds:bufferedIds;
     const bufferedSignature=retentionIds.slice().sort().join('|');
     const bufferedChanged=bufferedSignature!==this.bufferedSignature;
     if(bufferedChanged){this.bufferedSignature=bufferedSignature;this.callbacks.retainVisible(retentionIds)}
-    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}:${beforeProducts?1:0}`;
+    const stageKey=`${Math.floor((topLeft.y-pad)/(span*.55))}:${Math.floor((bottomRight.y+pad)/(span*.55))}:${layerBand}:${productDetail?1:0}:${beforeProducts?1:0}:${productLogoId||''}`;
     if(!force&&!bufferedChanged&&stageKey===this.demandSignature)return;
     this.demandSignature=stageKey;
-    this.callbacks.requestMosaicAssets(layerIds,layerBand,productDetail);
+    if(focusOnlyProductMode){
+      // Keep nearby logos on their saved detail WebP and request product data
+      // only for the single focused logo.
+      this.callbacks.requestMosaicAssets(layerIds,2,false);
+      if(productLogoId)this.callbacks.requestMosaicAssets([productLogoId],2,true);
+    }else{
+      this.callbacks.requestMosaicAssets(layerIds,layerBand,productDetail);
+    }
     const ids=this.positionsInYRange(topLeft.y-pad,bottomRight.y+pad).map(item=>item.id)
       .filter(id=>this.logoById.get(id)?.placeholder);
     if(ids.length)this.callbacks.requestVisible(ids);
@@ -851,12 +892,14 @@ export class TreeScene extends Phaser.Scene {
   private clearFocusForClick(id: string): void {
     if (this.focusedLogoId !== id) return;
     this.focusedLogoId = null;
+    this.manuallyClearedFocusId = id;
     this.focusGeneration++;
     this.drawTree(false);
   }
 
   focusLogo(id: string, requestMosaic = true): void {
     this.focusedLogoId=id;
+    this.manuallyClearedFocusId=null;
     ++this.focusGeneration;
     this.drawTree(false);
     if (!this.sys.isActive() || !this.cameras?.main) return;
@@ -877,6 +920,7 @@ export class TreeScene extends Phaser.Scene {
 
   resetView(): void {
     this.focusedLogoId=null;
+    this.manuallyClearedFocusId=null;
     this.focusGeneration++;
     // UI initialization can request the default view before Phaser creates
     // its camera. create() draws the default view and starts visible demand.
@@ -1454,10 +1498,10 @@ export class TreeScene extends Phaser.Scene {
       const logoOnScreen=visibleIds.has(logo.id);
       if(!drawTreeGeometry){
         if(!drawLogoImages||!logoOnScreen)return;
-        const band=this.mosaicBand();
+        const band=this.productDetailActive()?2:this.mosaicBand();
         const useDetail=band>=2&&!!logo.detailImage;
         const useIntermediate=band>=1&&!!logo.intermediateImage;
-        if(this.productDetailActive())this.callbacks.requestMosaicMapping(logo.id);
+        if(this.isFocusedProductLogo(logo))this.callbacks.requestMosaicMapping(logo.id);
         const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
         const sourceId=`${logo.id}|${useDetail?'detail':useIntermediate?'intermediate':'overview'}`;
         usedLogoTextureSources.add(sourceId);
@@ -1471,8 +1515,8 @@ export class TreeScene extends Phaser.Scene {
           this.logoTextureSources.set(sourceId,displaySource);
         }
         const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
-        if(this.diagnosticMode==='products'){
-          if(this.beforeProductZoom())this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
+        if(this.diagnosticMode==='products'||this.diagnosticMode==='logos'){
+          if(!this.isFocusedProductLogo(logo))this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
           else{
             this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
             this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
@@ -1563,7 +1607,7 @@ export class TreeScene extends Phaser.Scene {
       if(index%3===0)drawLeaf(forkTip.x,forkTip.y,side<0?-0.45:Math.PI-0.45,.95);
       if(index%4===2)drawLeaf(lowerTip.x,lowerTip.y,side<0?-0.38:Math.PI-0.38,.72);
       if(!drawLogoImages||!logoOnScreen)return;
-      const band=this.mosaicBand();
+      const band=this.productDetailActive()?2:this.mosaicBand();
       const useDetail=band>=2&&!!logo.detailImage;
       const useIntermediate=band>=1&&!!logo.intermediateImage;
       const displaySource=useDetail?logo.detailImage!:useIntermediate?logo.intermediateImage!:logo.mosaicImage;
@@ -1580,7 +1624,7 @@ export class TreeScene extends Phaser.Scene {
         if(!isImage)(texture as Phaser.Textures.CanvasTexture|null)?.refresh();
         this.logoTextureSources.set(sourceId,displaySource);
       }
-      if(this.focusedLogoId===logo.id){
+      if(this.focusedLogoId===logo.id&&!this.isFocusedProductLogo(logo)){
         const focusWidth=width+42,focusHeight=height+34,focusX=x-focusWidth/2,focusY=y-focusHeight/2;
         const frame=this.add.graphics().setDepth(4);
         drawDashedCornerMarks(frame,focusX,focusY,focusWidth,focusHeight);
@@ -1612,7 +1656,12 @@ export class TreeScene extends Phaser.Scene {
       ring.on('pointerout',()=>this.callbacks.leave());
       ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
       const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
-      this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
+      if(this.isFocusedProductLogo(logo)){
+        this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
+        this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
+      }else{
+        this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
+      }
 
     });
 
