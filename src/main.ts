@@ -83,6 +83,7 @@ let productBitmapWorker=false;
 let productLoadLogoId:string|undefined;
 const productLoadProducts=new Map<string,TreeProduct>();
 let productLoadDismissTimer=0;
+let productLoadError:string|undefined;
 function refreshDiagnosticStats(){
   if(!diagnosticEnabled)return;
   const panel=$<HTMLDivElement>('diagStats');
@@ -179,6 +180,7 @@ function refreshProductLoadStatus(){
   const row=$<HTMLDivElement>('productLoadStatus'),spinner=$<HTMLSpanElement>('productLoadSpinner'),label=$('productLoadLabel'),count=$('productLoadCount'),bar=$<HTMLProgressElement>('productLoadProgress');
   if(!productLoadLogoId){row.hidden=true;return}
   row.hidden=false;
+  if(productLoadError){spinner.hidden=true;label.textContent=productLoadError;count.textContent='Could not load the product map';bar.removeAttribute('value');return}
   const products=[...productLoadProducts.values()],total=products.length;
   if(!total){spinner.hidden=false;label.textContent='Loading product images';count.textContent='Waiting for the product map…';bar.removeAttribute('value');return}
   let loaded=0,failed=0,retrying=0;
@@ -197,8 +199,10 @@ function refreshProductLoadStatus(){
 }
 function setProductLoadTarget(logoId:string,products?:TreeProduct[]){
   window.clearTimeout(productLoadDismissTimer);productLoadDismissTimer=0;
-  if(productLoadLogoId!==logoId){productLoadLogoId=logoId;productLoadProducts.clear()}
+  if(productLoadLogoId!==logoId){productLoadLogoId=logoId;productLoadProducts.clear();productLoadError=undefined}
+  if(products?.length)productLoadError=undefined;
   if(products)for(const product of products)productLoadProducts.set(product.key,product);
+  if(products&&!products.length)productLoadError='No products in this logo map';
   refreshProductLoadStatus();
 }
 function scheduleProductLoadStatusDismiss(){
@@ -206,7 +210,7 @@ function scheduleProductLoadStatusDismiss(){
   productLoadDismissTimer=window.setTimeout(()=>{
     productLoadDismissTimer=0;
     if(serverProductDetailDemand)return;
-    productLoadLogoId=undefined;productLoadProducts.clear();refreshProductLoadStatus();
+    productLoadLogoId=undefined;productLoadProducts.clear();productLoadError=undefined;refreshProductLoadStatus();
   },260);
 }
 function noteProductBitmapsChanged(products:TreeProduct[]){
@@ -385,10 +389,10 @@ function requestServerMosaicMapping(id:string){
   if(!useProgressiveServerMosaics)return;
   const saved=getServerMosaicState(id);if(saved.mapping||saved.mappingPromise)return;
   saved.mappingPromise=(async()=>{
-    const item=(await getServerMosaicManifest()).get(id);if(!item?.mappingUrl)return;
+    const item=(await getServerMosaicManifest()).get(id);if(!item?.mappingUrl)throw new Error('Product map URL is missing');
     const response=await fetch(item.mappingUrl,{cache:'force-cache'});if(!response.ok)throw new Error(`Saved mosaic mapping unavailable (${response.status})`);
     const mapping=await response.json() as MosaicMapping;
-    if(mapping.version!==1||mapping.width<1||mapping.height<1||!Array.isArray(mapping.products)||!Array.isArray(mapping.cells)||mapping.products.length>1000||mapping.cells.length>mapping.width*mapping.height)return;
+    if(mapping.version!==1||mapping.width<1||mapping.height<1||!Array.isArray(mapping.products)||!Array.isArray(mapping.cells)||mapping.products.length>1000||mapping.cells.length>mapping.width*mapping.height)throw new Error('Product map format is invalid');
     if(!saved.retained)return;
     saved.mapping=mapping;
     syncServerProductDemand();
@@ -400,7 +404,7 @@ function requestServerMosaicMapping(id:string){
       requestProductBitmaps(products);
     }
     const record=state.logos.find(logo=>logo.id===id);if(record){applyServerMosaicMapping(record,mapping);scheduleServerSceneRefresh();showPendingBrandGallery(id)}
-  })().catch(error=>console.warn(`Saved mosaic mapping unavailable for ${id}`,error)).finally(()=>{saved.mappingPromise=undefined});
+  })().catch(error=>{console.warn(`Saved mosaic mapping unavailable for ${id}`,error);if(focusedProductMode&&saved.wantsProducts&&productLoadLogoId===id){productLoadError='Product map unavailable';refreshProductLoadStatus()}}).finally(()=>{saved.mappingPromise=undefined});
 }
 function requestServerMosaicAssets(ids:string[],band:number,requestProducts:boolean){
   if(!useProgressiveServerMosaics)return;
