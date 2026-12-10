@@ -1346,7 +1346,7 @@ export class TreeScene extends Phaser.Scene {
     if(!svg)return;
     const labels=logoLayouts.map(({logo,width:logoWidth,height:logoHeight,x,y})=>{
       const labelX=x-logoWidth/2,labelY=y-logoHeight/2-8;
-      return `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="start" text-decoration="underline" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="'Segoe Print','Bradley Hand','Comic Sans MS',cursive" font-size="24" font-weight="600">${escapeXml(logo.name)}</text>`;
+      return `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="start" text-decoration="underline" style="text-decoration-color:#294c3e;text-decoration-thickness:3px;text-underline-offset:15px" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="'Segoe Print','Bradley Hand','Comic Sans MS',cursive" font-size="24" font-weight="600">${escapeXml(logo.name)}</text>`;
     }).join('');
     const signature=`${width}x${height}:${labels}`;
     if(signature===this.treeLabelSvgSignature)return;
