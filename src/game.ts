@@ -248,6 +248,7 @@ export class TreeScene extends Phaser.Scene {
   private worldHeight = 1400;
   private worldWidth = 1200;
   private focusedLogoId: string | null = null;
+  private pendingFocusId: string | null = null;
   private focusGeneration = 0;
   private lastVisibleLogoSignature = '';
   private layoutSignature = '';
@@ -436,7 +437,8 @@ export class TreeScene extends Phaser.Scene {
     });
     this.scale.on('resize', () => this.drawTree(false));
     this.drawTree(true);
-    this.emitVisibleDemand(true);
+    if(this.pendingFocusId)this.focusLogo(this.pendingFocusId);
+    else this.emitVisibleDemand(true);
   }
 
   update(_time: number, delta: number): void {
@@ -844,7 +846,11 @@ export class TreeScene extends Phaser.Scene {
     const nextLayout=`${treeLayoutCacheKey(this.logos)}-${this.birdSprites.length?'birds':'no-birds'}`;
     this.switchTreeRasterLayout(nextLayout);
     if(this.focusedLogoId&&!logos.some(logo=>logo.id===this.focusedLogoId))this.focusedLogoId=null;
-    if (this.sys.isActive()) { this.drawTree(!preserveView); this.emitVisibleDemand(true); }
+    if (this.sys.isActive()) {
+      this.drawTree(!preserveView);
+      if(this.pendingFocusId)this.focusLogo(this.pendingFocusId);
+      else this.emitVisibleDemand(true);
+    }
   }
 
   setBirdSprites(sprites:HTMLCanvasElement[]):void{
@@ -901,10 +907,11 @@ export class TreeScene extends Phaser.Scene {
     this.focusedLogoId=id;
     this.manuallyClearedFocusId=null;
     ++this.focusGeneration;
+    if (!this.sys.isActive() || !this.cameras?.main) { this.pendingFocusId=id; return; }
     this.drawTree(false);
-    if (!this.sys.isActive() || !this.cameras?.main) return;
     const pos = this.positions.get(id);
-    if (!pos) return;
+    if (!pos) { this.pendingFocusId=id; return; }
+    this.pendingFocusId=null;
     const camera = this.cameras.main;
     const targetY=pos.y-Math.min(pos.height*.15,48);
     camera.setZoom(Phaser.Math.Clamp(0.78, this.fitZoom, 40));
@@ -920,6 +927,7 @@ export class TreeScene extends Phaser.Scene {
 
   resetView(): void {
     this.focusedLogoId=null;
+    this.pendingFocusId=null;
     this.manuallyClearedFocusId=null;
     this.focusGeneration++;
     // UI initialization can request the default view before Phaser creates

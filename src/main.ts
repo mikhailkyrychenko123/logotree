@@ -38,6 +38,7 @@ const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?
 const ASSET_CACHE_MAX_BYTES=96*1024*1024;
 const ASSET_CACHE_MAX_ENTRIES=1200;
 const PRODUCT_TILE_BITMAP_SIZE=80;
+const TOUCH_FIRST=window.matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
 let retuneTimer=0;
 let rebuildQueued=false;
 let rebuildNeedsNewCandidates=false;
@@ -90,7 +91,7 @@ function refreshDiagnosticStats(){
   const heap=(performance as Performance&{memory?:{usedJSHeapSize:number;jsHeapSizeLimit:number}}).memory;
   panel.textContent=[
     `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
-    `fine tune ${($('candidateLimit') as HTMLInputElement).value} photo candidates · ${($('tileSize') as HTMLInputElement).value} px · mosaics ${localMosaicBuild?'generated in browser':'server cache'}`,
+    `fine tune ${($('candidateLimit') as HTMLInputElement).value} photo candidates · ${($('tileSize') as HTMLInputElement).value} px cells · product tiles ${PRODUCT_TILE_BITMAP_SIZE} px · mosaics ${localMosaicBuild?'generated in browser':'server cache'}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
     `product bitmaps ${bitmapEntries.length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued | local mosaics ${lazyLogoQueue.length} queued · ${lazyLogoWorker?'working':'idle'} · ${retainedLogoIds.size} retained · ${lazyLogoFailed.size} failed`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
@@ -274,7 +275,9 @@ function requestServerMosaicMapping(id:string){
     if(!saved.retained)return;
     saved.mapping=mapping;
     syncServerProductDemand();
-    if(focusedProductMode&&saved.wantsProducts)requestProductBitmaps(mapping.products as TreeProduct[]);
+    // On touch devices, let visible chunks request their own product images.
+    // Desktop prefetches the focused logo so the full mosaic is ready sooner.
+    if(focusedProductMode&&saved.wantsProducts&&!TOUCH_FIRST)requestProductBitmaps(mapping.products as TreeProduct[]);
     const record=state.logos.find(logo=>logo.id===id);if(record){applyServerMosaicMapping(record,mapping);scheduleServerSceneRefresh();showPendingBrandGallery(id)}
   })().catch(error=>console.warn(`Saved mosaic mapping unavailable for ${id}`,error)).finally(()=>{saved.mappingPromise=undefined});
 }
