@@ -1,6 +1,6 @@
 type Point = { x: number; y: number };
 type CurvePoint = Point & { t: number };
-type LogoBranch = { index: number; side: number; attach: Point; edge: Point };
+type LogoBranch = { index: number; side: number; attach: Point; edge: Point; name?:string; logoX?:number; logoY?:number; logoWidth?:number; logoHeight?:number; labelX?:number; labelY?:number };
 type BuildRequest = {
   token: number;
   layout: string;
@@ -8,6 +8,7 @@ type BuildRequest = {
   height: number;
   treeWidth: number;
   tierCount: number;
+  mode?: 'organic'|'lines';
   logos: LogoBranch[];
 };
 type BuildResponse = { token: number; layout: string; width: number; height: number; svg: string; buildMs: number };
@@ -15,6 +16,72 @@ type BuildResponse = { token: number; layout: string; width: number; height: num
 const PITCH = 520;
 const number = (value: number) => Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '0';
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+const xml = (value:string) => value.replace(/[&<>"']/g,character=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;' }[character]||character));
+
+function buildLineTree(request:BuildRequest):BuildResponse{
+  const started=performance.now(),paths:string[]=[];
+  const {width,height,treeWidth,tierCount}=request,centerX=width/2;
+  const path=(d:string,stroke:string,strokeWidth:number,dash='')=>paths.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${number(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${dash?` stroke-dasharray="${dash}"`:''}/>`);
+  const curve=(p0:Point,p1:Point,p2:Point,p3:Point,weight:number,color='#70432f',highlight=true)=>{
+    const d=`M${number(p0.x)} ${number(p0.y)}C${number(p1.x)} ${number(p1.y)} ${number(p2.x)} ${number(p2.y)} ${number(p3.x)} ${number(p3.y)}`;
+    path(d,color,weight);
+    if(highlight&&weight>3)path(d,'#b57d52',Math.max(1,weight*.36));
+    if(highlight&&weight>7)path(d,'#e0b37a',1.15);
+  };
+  const rootY=700+(tierCount-1)*PITCH;
+  const knots:Point[]=Array.from({length:tierCount+1},(_,depth)=>{
+    const bend=.19*Math.sin(depth*1.5)+.045*Math.sin(depth*2.3)+.025*Math.sin(depth*.5);
+    return{x:centerX+treeWidth*Math.max(-.29,Math.min(.29,bend+(depth===0?.018:0))),y:rootY-depth*PITCH};
+  });
+  const segments=knots.slice(0,-1).map((start,index)=>{
+    const end=knots[index+1],before=knots[Math.max(0,index-1)],after=knots[Math.min(knots.length-1,index+2)];
+    return{start,c1:{x:start.x+(end.x-before.x)*.17,y:start.y+(end.y-before.y)*.17},c2:{x:end.x-(after.x-start.x)*.17,y:end.y-(after.y-start.y)*.17},end};
+  });
+  const trunk=segments.map((segment,index)=>`${index?'':'M'+number(segment.start.x)+' '+number(segment.start.y)}C${number(segment.c1.x)} ${number(segment.c1.y)} ${number(segment.c2.x)} ${number(segment.c2.y)} ${number(segment.end.x)} ${number(segment.end.y)}`).join('');
+  path(trunk,'#70432f',42);path(trunk,'#a56840',27);path(trunk,'#e2b37a',2);
+  const trunkAt=(depth:number):Point=>{
+    const scaled=Math.max(0,Math.min(depth/PITCH,Math.max(0,segments.length-.000001))),index=Math.floor(scaled),t=scaled-index,s=segments[index];
+    return cubic(s.start,s.c1,s.c2,s.end,t);
+  };
+  const rootCurves:[number,number,number,number,number,number,number,number][]=[
+    [-.045,.035,-.13,.055,-.29,.04,-4,24],[-.055,.04,-.105,.07,-.17,.05,0,13],[.055,.04,.125,.075,.29,.05,-2,21],[.07,.025,.11,.065,.18,.07,2,9],[-.065,.02,-.15,.035,-.21,.06,4,7]
+  ];
+  for(const [c1x,c1y,c2x,c2y,endX,endY,sy,weight] of rootCurves){
+    curve({x:centerX,y:rootY+sy},{x:centerX+treeWidth*c1x,y:rootY+treeWidth*c1y},{x:centerX+treeWidth*c2x,y:rootY+treeWidth*c2y},{x:centerX+treeWidth*endX,y:rootY+treeWidth*endY},weight);
+  }
+  for(let tier=0;tier<tierCount;tier++){
+    const p=trunkAt(tier*PITCH+PITCH*.5),wave=Math.sin(tier*1.71+.4),side=(tier%5===1||tier%7===4)?-1:Math.sign(Math.sin((tier+1)*2.399963229728653))||1;
+    const reach=.16+.085*(.5+.5*Math.sin(tier*1.13)),lift=96+54*(.5+.5*Math.sin(tier*1.87));
+    const end={x:p.x+side*treeWidth*reach,y:p.y-lift},c1={x:p.x+side*treeWidth*reach*.31,y:p.y-lift*.08},c2={x:end.x-side*treeWidth*.055,y:end.y+lift*.12};
+    curve(p,c1,c2,end,8.5);
+    if(tier%3===1){
+      const node=cubic(p,c1,c2,end,.67),splitSide=wave>.2?-side:side,splitEnd={x:node.x+splitSide*treeWidth*(.038+.02*Math.abs(wave)),y:node.y-(68+28*Math.abs(wave))};
+      curve(node,{x:node.x+splitSide*treeWidth*.014,y:node.y-12},{x:splitEnd.x-splitSide*treeWidth*.01,y:splitEnd.y+12},splitEnd,3.2,'#87563d');
+    }
+    if(tier%4===0){
+      const opposite=-side,twig={x:p.x+opposite*treeWidth*(.075+.025*Math.sin(tier*1.4)),y:p.y-42-18*Math.cos(tier*1.2)};
+      curve(p,{x:p.x+opposite*treeWidth*.025,y:p.y-7},{x:twig.x-opposite*treeWidth*.02,y:twig.y+16},twig,3.5,'#87563d');
+    }
+  }
+  for(const logo of request.logos){
+    const {index,side,attach,edge}=logo,span=Math.abs(edge.x-attach.x),p1={x:attach.x+side*span*.30,y:attach.y-20},p2={x:edge.x-side*span*.28,y:edge.y-22};
+    curve(attach,p1,p2,edge,8);
+    const forkStart=cubic(attach,p1,p2,edge,.55),forkLift=74+22*(.5+.5*Math.sin(index*1.93)),forkTip={x:forkStart.x+side*treeWidth*.075,y:forkStart.y-forkLift};
+    curve(forkStart,{x:forkStart.x+side*treeWidth*.035,y:forkStart.y-30},{x:forkTip.x-side*treeWidth*.018,y:forkTip.y+19},forkTip,4.4,'#87563d');
+    const forkNode=cubic(forkStart,{x:forkStart.x+side*treeWidth*.035,y:forkStart.y-30},{x:forkTip.x-side*treeWidth*.018,y:forkTip.y+19},forkTip,.64);
+    const splitTip={x:forkNode.x+side*treeWidth*.045,y:forkNode.y-(44+18*(.5+.5*Math.sin(index*1.23)))};
+    if(index%2===0)curve(forkNode,{x:forkNode.x+side*treeWidth*.025,y:forkNode.y-17},{x:splitTip.x-side*treeWidth*.012,y:splitTip.y+12},splitTip,2.8,'#87563d');
+    const lowerStart=cubic(attach,p1,p2,edge,.24),lowerTip={x:lowerStart.x-side*treeWidth*.05,y:lowerStart.y-(42+12*(.5+.5*Math.sin(index*2.31)))};
+    curve(lowerStart,{x:lowerStart.x-side*treeWidth*.022,y:lowerStart.y-10},{x:lowerTip.x+side*treeWidth*.016,y:lowerTip.y+12},lowerTip,3.2,'#87563d');
+    const logoX=logo.logoX??edge.x,logoY=logo.logoY??edge.y,logoHeight=logo.logoHeight??100,labelX=logo.labelX??logoX,labelY=logo.labelY??logoY-logoHeight/2-30;
+    const startY=logoY-logoHeight/2-7,endY=labelY+8,bend=Math.max(14,Math.min(34,Math.abs(endY-startY)*.45));
+    const connector=`M${number(logoX)} ${number(startY)}C${number(logoX+side*bend)} ${number(startY-8)} ${number(labelX-side*bend)} ${number(endY+8)} ${number(labelX)} ${number(endY)}`;
+    path(connector,'#82917c',2.2,'3 7');
+    paths.push(`<text x="${number(labelX)}" y="${number(labelY)}" text-anchor="middle" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="Arial,sans-serif" font-size="24" font-weight="700">${xml(logo.name||'')}</text>`);
+  }
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${number(width)}" height="${number(height)}" viewBox="0 0 ${number(width)} ${number(height)}">${paths.join('')}</svg>`;
+  return{token:request.token,layout:request.layout,width,height,svg,buildMs:performance.now()-started};
+}
 
 function cubic(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
   const u = 1 - t;
@@ -29,6 +96,7 @@ function sample(p0: Point, p1: Point, p2: Point, p3: Point, steps = 48): CurvePo
 }
 
 function buildTree(request: BuildRequest): BuildResponse {
+  if(request.mode==='lines')return buildLineTree(request);
   const started = performance.now();
   const paths: string[] = [];
   const { width, height, treeWidth, tierCount } = request;

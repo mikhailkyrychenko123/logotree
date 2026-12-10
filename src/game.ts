@@ -13,9 +13,13 @@ const DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DETAIL_CACHE_IDLE_MS = 1200;
 const BIRD_FACES_RIGHT = [false,true,true,false,false,true,false,false,true];
 
+function escapeXml(value:string):string{
+  return value.replace(/[&<>"']/g,character=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;' }[character]||character));
+}
+
 export type TreeDiagnosticMode = 'full' | 'empty' | 'tree' | 'logos' | 'products';
 export type ThirdLayerMode = 'webp' | 'products';
-export type TreeRenderMode = 'tiles' | 'svg';
+export type TreeRenderMode = 'tiles' | 'svg' | 'lines';
 
 export interface TreeProduct {
   key: string;
@@ -253,6 +257,7 @@ export class TreeScene extends Phaser.Scene {
   private diagnosticMode: TreeDiagnosticMode;
   private thirdLayerMode: ThirdLayerMode;
   private treeRenderMode: TreeRenderMode;
+  private treeLabelsEnabled = false;
   private productZoomStart?: number;
   private positions = new Map<string, { x: number; y: number; width: number; height: number; focusX?: number; focusY?: number; focusWidth?: number; focusHeight?: number }>();
   private positionsByY: Array<{id:string;y:number;top:number;bottom:number}> = [];
@@ -287,6 +292,8 @@ export class TreeScene extends Phaser.Scene {
   private treeRasterPrebuildTimer = 0;
   private treeSvgWorker?: Worker;
   private treeSvgImage?: HTMLImageElement;
+  private treeLabelSvg?: SVGSVGElement;
+  private treeLabelSvgSignature = '';
   private treeSvgObjectUrl = '';
   private treeSvgStored?: StoredTreeSvg | null;
   private treeSvgCacheReady = false;
@@ -329,12 +336,13 @@ export class TreeScene extends Phaser.Scene {
   private lastDrawMs = 0;
   private lastRasterBakeMs = 0;
 
-  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full', thirdLayerMode: ThirdLayerMode = 'webp', treeRenderMode: TreeRenderMode = 'tiles', productZoomStart?: number) {
+  constructor(callbacks: TreeCallbacks, diagnosticMode: TreeDiagnosticMode = 'full', thirdLayerMode: ThirdLayerMode = 'webp', treeRenderMode: TreeRenderMode = 'tiles', productZoomStart?: number, treeLabelsEnabled = false) {
     super('LogotreeScene');
     this.callbacks = callbacks;
     this.diagnosticMode = diagnosticMode;
     this.thirdLayerMode = thirdLayerMode;
     this.treeRenderMode = treeRenderMode;
+    this.treeLabelsEnabled = treeLabelsEnabled || treeRenderMode === 'lines';
     this.productZoomStart = diagnosticMode !== 'empty' && diagnosticMode !== 'tree' && Number.isFinite(productZoomStart) ? productZoomStart : undefined;
   }
 
@@ -342,7 +350,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   create(): void {
-    if (this.treeRenderMode === 'svg') {
+    if (this.treeRenderMode !== 'tiles') {
       const host = document.getElementById('gameHost');
       const canvas = host?.querySelector('canvas');
       if (host) {
@@ -354,6 +362,14 @@ export class TreeScene extends Phaser.Scene {
         image.style.display = 'none';
         if (canvas) host.insertBefore(image, canvas); else host.prepend(image);
         this.treeSvgImage = image;
+        if (this.treeLabelsEnabled && this.treeRenderMode === 'svg') {
+          const labels = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          labels.classList.add('tree-svg-label-layer');
+          labels.setAttribute('aria-hidden', 'true');
+          labels.style.display = 'none';
+          host.insertBefore(labels, canvas || null);
+          this.treeLabelSvg = labels;
+        }
       }
     }
     this.input.mouse?.disableContextMenu();
@@ -468,7 +484,7 @@ export class TreeScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (!this.logos.length || this.diagnosticMode === 'empty') return;
-    if (this.treeRenderMode === 'svg') this.updateTreeSvgViewport();
+    if (this.treeRenderMode !== 'tiles') this.updateTreeSvgViewport();
     this.cullingElapsed += delta;
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const top=topLeft.y,bottom=bottomRight.y,span=Math.max(1,bottom-top),spanX=Math.max(1,bottomRight.x-topLeft.x);
@@ -778,6 +794,21 @@ export class TreeScene extends Phaser.Scene {
     });
   }
 
+  private enableTreeLabelHitZone(logo:TreeLogo,x:number,y:number,width:number,height:number):void{
+    const labelY=y-height/2-30;
+    const hitWidth=Math.max(150,Math.min(360,logo.name.length*15+30));
+    const zone=this.add.zone(x,labelY,hitWidth,48).setDepth(4.5);
+    zone.setInteractive(new Phaser.Geom.Rectangle(-hitWidth/2,-24,hitWidth,48),Phaser.Geom.Rectangle.Contains);
+    zone.on('pointerover',()=>{if(this.game.canvas)this.game.canvas.style.cursor='pointer'});
+    zone.on('pointerout',()=>{if(this.game.canvas)this.game.canvas.style.cursor=''});
+    zone.on('pointerup',(pointer:Phaser.Input.Pointer)=>{
+      if(this.dragMoved)return;
+      this.clearFocusForClick(logo.id);
+      const world=this.cameras.main.getWorldPoint(pointer.x,pointer.y);
+      this.callbacks.activate(logo,world.x,world.y,this.cameras.main.zoom,'ring');
+    });
+  }
+
   private enableProductInteractions(
     image: Phaser.GameObjects.Image,
     logo: TreeLogo,
@@ -968,27 +999,28 @@ export class TreeScene extends Phaser.Scene {
   private switchTreeRasterLayout(nextLayout:string):void{
     if(nextLayout===this.layoutSignature)return;
     this.layoutSignature=nextLayout;this.layoutRevision++;
-    if (this.treeRenderMode === 'svg') {
-      this.treeSvgLayoutKey = nextLayout;
+    if (this.treeRenderMode !== 'tiles') {
+      const svgLayoutKey=this.treeRenderMode==='lines'?`${nextLayout}-lines`:nextLayout;
+      this.treeSvgLayoutKey = svgLayoutKey;
       this.treeSvgRequestSignature = '';
-      if(this.usesFixedStressTreeSvg()&&this.treeSvgDisplayedSignature==='fixed-130-tree-v3'){
-        if(this.treeSvgStored)this.treeSvgStored={...this.treeSvgStored,layout:nextLayout};
+      if(this.treeRenderMode==='svg'&&this.usesFixedStressTreeSvg()&&this.treeSvgDisplayedSignature==='fixed-130-tree-v3'){
+        if(this.treeSvgStored)this.treeSvgStored={...this.treeSvgStored,layout:svgLayoutKey};
         this.treeSvgCacheReady=true;
         return;
       }
       this.treeSvgCacheReady = false;
       this.treeSvgStored = null;
       const token = ++this.treeSvgToken;
-      const storedTree=this.usesFixedStressTreeSvg()
-        ?loadFixedStressTreeSvg().then(blob=>({layout:nextLayout,worldWidth:FIXED_STRESS_TREE_WIDTH,worldHeight:FIXED_STRESS_TREE_HEIGHT,blob,bytes:blob.size}))
-        :loadStoredTreeSvg(nextLayout);
+      const storedTree=this.treeRenderMode==='svg'&&this.usesFixedStressTreeSvg()
+        ?loadFixedStressTreeSvg().then(blob=>({layout:svgLayoutKey,worldWidth:FIXED_STRESS_TREE_WIDTH,worldHeight:FIXED_STRESS_TREE_HEIGHT,blob,bytes:blob.size}))
+        :loadStoredTreeSvg(svgLayoutKey);
       void storedTree.then(record => {
-        if (token !== this.treeSvgToken || nextLayout !== this.treeSvgLayoutKey) return;
+        if (token !== this.treeSvgToken || svgLayoutKey !== this.treeSvgLayoutKey) return;
         this.treeSvgStored = record;
         this.treeSvgCacheReady = true;
         if (this.sys.isActive()) this.drawTree(false);
       }).catch(() => {
-        if (token !== this.treeSvgToken || nextLayout !== this.treeSvgLayoutKey) return;
+        if (token !== this.treeSvgToken || svgLayoutKey !== this.treeSvgLayoutKey) return;
         this.treeSvgStored = null;
         this.treeSvgCacheReady = true;
         if (this.sys.isActive()) this.drawTree(false);
@@ -1201,7 +1233,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private prebuildTreeRasterTiles(token:number): void {
-    if(this.treeRenderMode==='svg'||token!==this.treeRasterPrebuildToken||!this.treeRasterStorageReady||!this.sys.isActive()||!this.logos.length)return;
+    if(this.treeRenderMode!=='tiles'||token!==this.treeRasterPrebuildToken||!this.treeRasterStorageReady||!this.sys.isActive()||!this.logos.length)return;
     if(this.diagnosticMode!=='full'&&this.diagnosticMode!=='tree')return;
     const densities=[1,...(this.worldWidth*2<=8192?[2]:[])];
     const xCount=Math.ceil(this.worldWidth/TREE_RASTER_TILE_SIZE),yCount=Math.ceil(this.worldHeight/TREE_RASTER_TILE_SIZE);
@@ -1220,7 +1252,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private scheduleTreeRasterPrebuild(): void {
-    if(this.treeRenderMode==='svg')return;
+    if(this.treeRenderMode!=='tiles')return;
     this.treeRasterPrebuildToken++;
     const token=this.treeRasterPrebuildToken;
     window.clearTimeout(this.treeRasterPrebuildTimer);
@@ -1253,12 +1285,14 @@ export class TreeScene extends Phaser.Scene {
     const image = this.treeSvgImage;
     if (!image || !this.cameras?.main || !this.treeSvgDisplayWidth || !this.treeSvgDisplayHeight) return;
     const camera = this.cameras.main, topLeft = camera.getWorldPoint(0, 0), zoom = camera.zoom;
-    image.style.transform = `translate3d(${(this.treeSvgWorldX-topLeft.x)*zoom}px,${(this.treeSvgWorldY-topLeft.y)*zoom}px,0) scale(${zoom})`;
+    const transform=`translate3d(${(this.treeSvgWorldX-topLeft.x)*zoom}px,${(this.treeSvgWorldY-topLeft.y)*zoom}px,0) scale(${zoom})`;
+    image.style.transform = transform;
+    if(this.treeLabelSvg)this.treeLabelSvg.style.transform=`translate3d(${-topLeft.x*zoom}px,${-topLeft.y*zoom}px,0) scale(${zoom})`;
   }
 
   private ensureTreeSvg(logoLayouts: Array<{logo:TreeLogo;index:number;side:number;attach:{x:number;y:number};width:number;height:number;x:number;y:number}>, tierCount:number, treeWidth:number): void {
-    if (this.treeRenderMode !== 'svg' || !this.treeSvgCacheReady) return;
-    if(this.usesFixedStressTreeSvg()){
+    if (this.treeRenderMode === 'tiles' || !this.treeSvgCacheReady) return;
+    if(this.treeRenderMode==='svg'&&this.usesFixedStressTreeSvg()){
       const cached=this.treeSvgStored;
       if(!cached)return;
       const signature='fixed-130-tree-v3';
@@ -1298,11 +1332,31 @@ export class TreeScene extends Phaser.Scene {
       const leafLeft=minX-margin,leafRight=maxX+1+margin,leafTop=minY-margin,leafBottom=maxY+1+margin;
       const leafCenterY=(leafTop+leafBottom)/2;
       const edge={x:left+((side<0?leafRight:leafLeft)+margin)*stepX,y:top+(leafCenterY+margin)*stepY};
-      return {index,side,attach,edge};
+      return {index,side,attach,edge,name:logo.name,logoX:x,logoY:y,logoWidth,logoHeight,labelX:x,labelY:y-logoHeight/2-30};
     });
     const token=++this.treeSvgToken;
     this.treeSvgRequestSignature=signature;
-    worker.postMessage({token,layout:this.treeSvgLayoutKey,width,height,treeWidth,tierCount,logos});
+    worker.postMessage({token,layout:this.treeSvgLayoutKey,width,height,treeWidth,tierCount,mode:this.treeRenderMode==='lines'?'lines':'organic',logos});
+  }
+
+  private updateTreeLabelSvg(logoLayouts:Array<{logo:TreeLogo;side:number;width:number;height:number;x:number;y:number}>,width:number,height:number):void{
+    const svg=this.treeLabelSvg;
+    if(!svg)return;
+    const labels=logoLayouts.map(({logo,side,width:logoWidth,height:logoHeight,x,y})=>{
+      const labelX=x,labelY=y-logoHeight/2-30;
+      const startY=y-logoHeight/2-7,endY=labelY+8;
+      const bend=Math.max(14,Math.min(34,Math.abs(endY-startY)*.45));
+      const d=`M${x.toFixed(1)} ${startY.toFixed(1)} C${(x+side*bend).toFixed(1)} ${(startY-8).toFixed(1)} ${(x-side*bend).toFixed(1)} ${(endY+8).toFixed(1)} ${labelX.toFixed(1)} ${endY.toFixed(1)}`;
+      return `<path d="${d}" fill="none" stroke="#7b8b77" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 7"/><text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="Arial,sans-serif" font-size="24" font-weight="700">${escapeXml(logo.name)}</text>`;
+    }).join('');
+    const signature=`${width}x${height}:${labels}`;
+    if(signature===this.treeLabelSvgSignature)return;
+    this.treeLabelSvgSignature=signature;
+    svg.setAttribute('width',String(width));svg.setAttribute('height',String(height));
+    svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    svg.innerHTML=labels;
+    svg.style.display='block';
+    this.updateTreeSvgViewport();
   }
 
   private pruneTreeRasterCache(keep:Set<string>): void {
@@ -1439,10 +1493,10 @@ export class TreeScene extends Phaser.Scene {
 
     const viewTop=camera.getWorldPoint(0,0).y,viewBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
     const viewportSpan=Math.max(1,viewBottom-viewTop);
-    const fixedSvgTree=!bakeOnly&&this.treeRenderMode==='svg'&&this.usesFixedStressTreeSvg();
-    // The fixed 130-logo SVG already contains its branches. Keep it as the
-    // branch renderer and avoid rebuilding those paths through Phaser.
-    const drawTreeGeometry=(bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree')&&!fixedSvgTree;
+    const vectorTree=!bakeOnly&&(this.treeRenderMode==='lines'||(this.treeRenderMode==='svg'&&this.usesFixedStressTreeSvg()));
+    // Vector tree modes render fixed geometry in a world-space SVG layer, so
+    // avoid rebuilding the same branches through Phaser on every viewport draw.
+    const drawTreeGeometry=(bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree')&&!vectorTree;
     const drawLogoImages=!bakeOnly&&(this.diagnosticMode==='full'||this.diagnosticMode==='logos'||this.diagnosticMode==='products');
     const density=tileDensityOverride||this.treeRasterDensity();
     const activeTiles=!bakeOnly&&drawTreeGeometry&&this.treeRenderMode==='tiles'?this.activeTreeRasterTiles(density):[];
@@ -1468,16 +1522,16 @@ export class TreeScene extends Phaser.Scene {
     const displayTopLeft=camera.getWorldPoint(0,0),displayBottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const displaySpanX=displayBottomRight.x-displayTopLeft.x,overlayPadX=displaySpanX*.5,overlayPadY=viewportSpan*.5;
     if(!bakeOnly){
-      this.renderWindowTop=this.treeRenderMode==='svg'
+      this.renderWindowTop=this.treeRenderMode!=='tiles'
         ?Math.max(0,viewTop-overlayPadY)
         :activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.top))):0;
-      this.renderWindowBottom=this.treeRenderMode==='svg'
+      this.renderWindowBottom=this.treeRenderMode!=='tiles'
         ?Math.min(this.worldHeight,viewBottom+overlayPadY)
         :activeTiles.length?Math.min(this.worldHeight,Math.max(...activeTiles.map(tile=>tile.top+tile.height))):this.worldHeight;
-      this.renderWindowLeft=this.treeRenderMode==='svg'
+      this.renderWindowLeft=this.treeRenderMode!=='tiles'
         ?Math.max(0,displayTopLeft.x-overlayPadX)
         :activeTiles.length?Math.max(0,Math.min(...activeTiles.map(tile=>tile.left))):0;
-      this.renderWindowRight=this.treeRenderMode==='svg'
+      this.renderWindowRight=this.treeRenderMode!=='tiles'
         ?Math.min(this.worldWidth,displayBottomRight.x+overlayPadX)
         :activeTiles.length?Math.min(this.worldWidth,Math.max(...activeTiles.map(tile=>tile.left+tile.width))):this.worldWidth;
       this.renderedDetailBand=this.detailBand();
@@ -1490,8 +1544,8 @@ export class TreeScene extends Phaser.Scene {
     rasterOriginX=0;rasterOriginY=renderTop;
     const inRenderWindow=(y:number,pad=0)=>y+pad>=renderTop&&y-pad<=renderBottom;
     const displayTop=camera.getWorldPoint(0,0).y,displayBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
-    const displayPadX=this.treeRenderMode==='svg'?overlayPadX:displaySpanX*.2;
-    const displayPadY=this.treeRenderMode==='svg'?overlayPadY:viewportSpan*.2;
+    const displayPadX=this.treeRenderMode!=='tiles'?overlayPadX:displaySpanX*.2;
+    const displayPadY=this.treeRenderMode!=='tiles'?overlayPadY:viewportSpan*.2;
     const inDisplayWindow=(y:number,pad=0,x?:number,padX=0)=>y+pad>=displayTop-displayPadY&&y-pad<=displayBottom+displayPadY
       &&(x===undefined||(x+padX>=displayTopLeft.x-displayPadX&&x-padX<=displayBottomRight.x+displayPadX));
     const firstTrunkSegment=Math.max(0,Math.floor((trunkRoot.y-renderBottom-150)/TIER_PITCH)-1);
@@ -1526,7 +1580,8 @@ export class TreeScene extends Phaser.Scene {
     });
     this.positionsByY.sort((a,b)=>a.top-b.top);
     this.ensureTreeSvg(logoLayouts,tierCount,treeWidth);
-    const visibleIds=new Set(this.treeRenderMode==='svg'?this.displayedLogoIds():this.visibleLogoIds());
+    if(this.treeLabelsEnabled&&this.treeRenderMode==='svg')this.updateTreeLabelSvg(logoLayouts,this.worldWidth,this.worldHeight);
+    const visibleIds=new Set(this.treeRenderMode!=='tiles'?this.displayedLogoIds():this.visibleLogoIds());
     const usedLogoTextureSources=new Set<string>();
     const tree=bakeOnly?this.make.graphics({x:0,y:0},false):this.add.graphics().setDepth(1);
 
@@ -1646,9 +1701,9 @@ export class TreeScene extends Phaser.Scene {
       const logoOnScreen=visibleIds.has(logo.id);
       const branchCenterX=(attach.x+x)/2,branchCenterY=(attach.y+y)/2;
       const branchPadX=Math.abs(x-attach.x)/2+width/2+260,branchPad=Math.abs(attach.y-y)/2+height/2+260;
-      const branchInRenderWindow=this.treeRenderMode!=='svg'&&inRenderWindow(branchCenterY,branchPad);
+      const branchInRenderWindow=this.treeRenderMode==='tiles'&&inRenderWindow(branchCenterY,branchPad);
       const branchInDisplayWindow=inDisplayWindow(branchCenterY,branchPad,branchCenterX,branchPadX);
-      if(fixedSvgTree&&this.birdSprites.length&&branchInDisplayWindow&&index%2===1){
+      if(vectorTree&&this.birdSprites.length&&branchInDisplayWindow&&index%2===1){
         let minCellX=logo.width,minCellY=logo.height,maxCellX=-1,maxCellY=-1;
         if(logo.shapeCells){
           for(let cell=0;cell<logo.shapeCells.length;cell++)if(logo.shapeCells[cell]){
@@ -1669,6 +1724,7 @@ export class TreeScene extends Phaser.Scene {
           drawBird(perch.x,perch.y,side,index);
         }
       }
+      if(this.treeLabelsEnabled&&logoOnScreen)this.enableTreeLabelHitZone(logo,x,y,width,height);
       if(!drawTreeGeometry){
         if(!drawLogoImages||!logoOnScreen)return;
         const band=this.productDetailActive()?2:this.mosaicBand();
@@ -1690,14 +1746,14 @@ export class TreeScene extends Phaser.Scene {
         const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
         if(this.isFocusedProductLogo(logo)){
           this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
-          this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
-        }else{
+          if(!this.treeLabelsEnabled)this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
+        }else if(!this.treeLabelsEnabled){
           this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
         }
         return;
       }
       if(!logoOnScreen&&!branchInRenderWindow&&!branchInDisplayWindow)return;
-      if(this.treeRenderMode==='svg'&&!logoOnScreen){
+      if(this.treeRenderMode!=='tiles'&&!logoOnScreen){
         if(branchInDisplayWindow&&index%2===1){
           let minCellX=logo.width,minCellY=logo.height,maxCellX=-1,maxCellY=-1;
           if(logo.shapeCells){
@@ -1843,16 +1899,18 @@ export class TreeScene extends Phaser.Scene {
       const isInRing=(shape:Phaser.Geom.Rectangle,lx:number,ly:number)=>{if(!Phaser.Geom.Rectangle.Contains(shape,lx,ly))return false;
         const cx=Math.floor(lx/stepX)-marginCells,cy=Math.floor(ly/stepY)-marginCells,k=key(cx,cy),d=distance.get(k);
         return d!==undefined&&d>1.5&&exterior.has(k)&&!occupied.has(k)&&Phaser.Geom.Polygon.Contains(leafPolygon,lx/stepX-marginCells,ly/stepY-marginCells)};
-      ring.setInteractive(area,isInRing);
-      ring.on('pointerover',(pointer:Phaser.Input.Pointer)=>{const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,w.x,w.y,this.cameras.main.zoom,pointer,'ring')});
-      ring.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,w.x,w.y,this.cameras.main.zoom,pointer,'ring')});
-      ring.on('pointerout',()=>this.callbacks.leave());
-      ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
+      if(!this.treeLabelsEnabled){
+        ring.setInteractive(area,isInRing);
+        ring.on('pointerover',(pointer:Phaser.Input.Pointer)=>{const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,w.x,w.y,this.cameras.main.zoom,pointer,'ring')});
+        ring.on('pointermove',(pointer:Phaser.Input.Pointer)=>{const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.hover(logo,w.x,w.y,this.cameras.main.zoom,pointer,'ring')});
+        ring.on('pointerout',()=>this.callbacks.leave());
+        ring.on('pointerup',(pointer:Phaser.Input.Pointer)=>{if(this.dragMoved)return;this.clearFocusForClick(logo.id);const w=this.cameras.main.getWorldPoint(pointer.x,pointer.y);this.callbacks.activate(logo,w.x,w.y,this.cameras.main.zoom,'ring')});
+      }
       const image=this.add.image(x,y,textureKey).setDisplaySize(width,height).setDepth(3);
       if(this.isFocusedProductLogo(logo)){
         this.enableProductInteractions(image,logo,x,y,width,height,displaySource);
-        this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
-      }else{
+        if(!this.treeLabelsEnabled)this.enableBrandGalleryHitZone(logo,x,y,width,height,false);
+      }else if(!this.treeLabelsEnabled){
         this.enableBrandGalleryHitZone(logo,x,y,width,height,true);
       }
 
