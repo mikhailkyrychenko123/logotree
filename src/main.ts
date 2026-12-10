@@ -417,7 +417,7 @@ function removeSheetBackground(source:HTMLCanvasElement):HTMLCanvasElement{
   context.putImageData(image,0,0);return trimLogoCanvas(source);
 }
 async function loadBirdSprites():Promise<HTMLCanvasElement[]>{
-  const image=new Image();image.src='/phaser2/birds-reference.png';await image.decode();
+  const image=new Image();image.src='/phaser2/birds-reference.png?v=birds-opt-48';await image.decode();
   return BIRD_SOURCE_RECTS.map(rect=>{const canvas=document.createElement('canvas');canvas.width=rect.width;canvas.height=rect.height;canvas.getContext('2d')!.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);return removeSheetBackground(canvas)});
 }
 document.querySelectorAll<HTMLElement>('[data-close]').forEach(b=>b.onclick=()=>hideModal(b.dataset.close!));document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)hideModal(m.id)}));window.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal.open').forEach(m=>hideModal(m.id))});
