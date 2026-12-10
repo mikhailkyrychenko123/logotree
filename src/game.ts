@@ -259,6 +259,9 @@ export class TreeScene extends Phaser.Scene {
   private logoById = new Map<string, TreeLogo>();
   private logoIndexById = new Map<string, number>();
   private panning: { x: number; y: number; scrollX: number; scrollY: number } | null = null;
+  private viewportDrawPending = false;
+  private lastPanEndedAt = 0;
+  private panSettleTimer = 0;
   private activeTouches = new Map<number, Phaser.Input.Pointer>();
   private pinchDistance = 0;
   private dragMoved = false;
@@ -425,6 +428,12 @@ export class TreeScene extends Phaser.Scene {
           this.panning = { x: remaining.x, y: remaining.y, scrollX: camera.scrollX, scrollY: camera.scrollY };
         } else if (this.activeTouches.size === 0) this.panning = null;
       } else if (this.activeTouches.size === 0) this.panning = null;
+      if (!this.panning && this.activeTouches.size === 0 && this.dragMoved) {
+        this.lastPanEndedAt = performance.now();
+      }
+      if (!this.panning && this.activeTouches.size === 0 && this.viewportDrawPending) {
+        this.schedulePanSettledDraw();
+      }
       if (this.dragMoved) window.setTimeout(() => { this.dragMoved = false; }, 120);
     };
     this.input.on('pointerup', endPointer);
@@ -465,16 +474,21 @@ export class TreeScene extends Phaser.Scene {
     const top=topLeft.y,bottom=bottomRight.y,span=Math.max(1,bottom-top),spanX=Math.max(1,bottomRight.x-topLeft.x);
     if(this.cullingElapsed>=120){
       this.cullingElapsed=0;
-      if(this.updateFocusedLogoFromViewport()){
-        this.drawTree(false);
-        this.emitVisibleDemand(true);
-        return;
-      }
-      this.evictDetailTextures();
+      const focusChanged=this.updateFocusedLogoFromViewport();
       const margin=span*.2,marginX=spanX*.2;
       const outside=(top-margin<this.renderWindowTop&&this.renderWindowTop>0)||(bottom+margin>this.renderWindowBottom&&this.renderWindowBottom<this.worldHeight)
         ||(topLeft.x-marginX<this.renderWindowLeft&&this.renderWindowLeft>0)||(bottomRight.x+marginX>this.renderWindowRight&&this.renderWindowRight<this.worldWidth);
       const needsDraw=outside||this.detailBand()!==this.renderedDetailBand||this.mosaicBand()!==this.renderedMosaicBand||this.treeRasterDensity()!==this.renderedTreeRasterDensity;
+      if(this.panning||this.activeTouches.size){
+        this.viewportDrawPending=this.viewportDrawPending||focusChanged||needsDraw;
+        return;
+      }
+      this.evictDetailTextures();
+      if(focusChanged){
+        this.drawTree(false);
+        this.emitVisibleDemand(true);
+        return;
+      }
       const previousLogos=this.logos;
       this.emitVisibleDemand();
       // If retention replaced off-screen mosaics, its callback already drew
@@ -881,6 +895,11 @@ export class TreeScene extends Phaser.Scene {
     this.switchTreeRasterLayout(nextLayout);
     if(this.focusedLogoId&&!logos.some(logo=>logo.id===this.focusedLogoId))this.focusedLogoId=null;
     if (this.sys.isActive()) {
+      if(this.shouldDeferPanDraw()){
+        this.viewportDrawPending=true;
+        this.schedulePanSettledDraw();
+        return;
+      }
       this.drawTree(!preserveView);
       if(this.pendingFocusId)this.focusLogo(this.pendingFocusId);
       else this.emitVisibleDemand(true);
@@ -894,7 +913,28 @@ export class TreeScene extends Phaser.Scene {
       return{key,width:canvas.width,height:canvas.height,facesRight:BIRD_FACES_RIGHT[index% BIRD_FACES_RIGHT.length]};
     });
     this.switchTreeRasterLayout(`${treeLayoutCacheKey(this.logos)}-${this.birdSprites.length?'birds':'no-birds'}`);
-    if(this.sys.isActive())this.drawTree(false);
+    if(this.sys.isActive()){
+      if(this.shouldDeferPanDraw()){
+        this.viewportDrawPending=true;
+        this.schedulePanSettledDraw();
+      }else this.drawTree(false);
+    }
+  }
+
+  private shouldDeferPanDraw():boolean{
+    return !!this.panning||this.activeTouches.size>0||performance.now()-this.lastPanEndedAt<500;
+  }
+
+  private schedulePanSettledDraw():void{
+    window.clearTimeout(this.panSettleTimer);
+    const wait=Math.max(0,500-(performance.now()-this.lastPanEndedAt));
+    this.panSettleTimer=window.setTimeout(()=>{
+      this.panSettleTimer=0;
+      if(!this.sys.isActive()||this.panning||this.activeTouches.size||!this.viewportDrawPending)return;
+      this.viewportDrawPending=false;
+      this.drawTree(false);
+      this.emitVisibleDemand(true);
+    },wait);
   }
 
   private usesFixedStressTreeSvg(): boolean {
@@ -1399,7 +1439,10 @@ export class TreeScene extends Phaser.Scene {
 
     const viewTop=camera.getWorldPoint(0,0).y,viewBottom=camera.getWorldPoint(this.scale.width,this.scale.height).y;
     const viewportSpan=Math.max(1,viewBottom-viewTop);
-    const drawTreeGeometry=bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree';
+    const fixedSvgTree=!bakeOnly&&this.treeRenderMode==='svg'&&this.usesFixedStressTreeSvg();
+    // The fixed 130-logo SVG already contains its branches. Keep it as the
+    // branch renderer and avoid rebuilding those paths through Phaser.
+    const drawTreeGeometry=(bakeOnly||this.diagnosticMode==='full'||this.diagnosticMode==='tree')&&!fixedSvgTree;
     const drawLogoImages=!bakeOnly&&(this.diagnosticMode==='full'||this.diagnosticMode==='logos'||this.diagnosticMode==='products');
     const density=tileDensityOverride||this.treeRasterDensity();
     const activeTiles=!bakeOnly&&drawTreeGeometry&&this.treeRenderMode==='tiles'?this.activeTreeRasterTiles(density):[];
@@ -1601,6 +1644,31 @@ export class TreeScene extends Phaser.Scene {
 
     logoLayouts.forEach(({logo,index,side,attach,width,height,x,y}) => {
       const logoOnScreen=visibleIds.has(logo.id);
+      const branchCenterX=(attach.x+x)/2,branchCenterY=(attach.y+y)/2;
+      const branchPadX=Math.abs(x-attach.x)/2+width/2+260,branchPad=Math.abs(attach.y-y)/2+height/2+260;
+      const branchInRenderWindow=this.treeRenderMode!=='svg'&&inRenderWindow(branchCenterY,branchPad);
+      const branchInDisplayWindow=inDisplayWindow(branchCenterY,branchPad,branchCenterX,branchPadX);
+      if(fixedSvgTree&&this.birdSprites.length&&branchInDisplayWindow&&index%2===1){
+        let minCellX=logo.width,minCellY=logo.height,maxCellX=-1,maxCellY=-1;
+        if(logo.shapeCells){
+          for(let cell=0;cell<logo.shapeCells.length;cell++)if(logo.shapeCells[cell]){
+            const cellX=cell%logo.width,cellY=Math.floor(cell/logo.width);
+            minCellX=Math.min(minCellX,cellX);minCellY=Math.min(minCellY,cellY);maxCellX=Math.max(maxCellX,cellX);maxCellY=Math.max(maxCellY,cellY);
+          }
+        }else for(const cell of logo.productsByCell.keys()){
+          const cellX=cell%logo.width,cellY=Math.floor(cell/logo.width);
+          minCellX=Math.min(minCellX,cellX);minCellY=Math.min(minCellY,cellY);maxCellX=Math.max(maxCellX,cellX);maxCellY=Math.max(maxCellY,cellY);
+        }
+        if(maxCellX>=0){
+          const margin=logo.stress?5:9,stepX=width/logo.width,stepY=height/logo.height;
+          const leafLeft=minCellX-margin,leafRight=maxCellX+1+margin,leafTop=minCellY-margin,leafBottom=maxCellY+1+margin;
+          const leafCenterY=(leafTop+leafBottom)/2,left=x-width/2,top=y-height/2;
+          const edge={x:left+((side<0?leafRight:leafLeft)+margin)*stepX,y:top+(leafCenterY+margin)*stepY};
+          const span=Math.abs(edge.x-attach.x),p1={x:attach.x+side*span*.30,y:attach.y-20},p2={x:edge.x-side*span*.28,y:edge.y-22};
+          const perch=cubicPoint(attach,p1,p2,edge,.31);
+          drawBird(perch.x,perch.y,side,index);
+        }
+      }
       if(!drawTreeGeometry){
         if(!drawLogoImages||!logoOnScreen)return;
         const band=this.productDetailActive()?2:this.mosaicBand();
@@ -1629,10 +1697,6 @@ export class TreeScene extends Phaser.Scene {
         }
         return;
       }
-      const branchCenterX=(attach.x+x)/2,branchCenterY=(attach.y+y)/2;
-      const branchPadX=Math.abs(x-attach.x)/2+width/2+260,branchPad=Math.abs(attach.y-y)/2+height/2+260;
-      const branchInRenderWindow=this.treeRenderMode!=='svg'&&inRenderWindow(branchCenterY,branchPad);
-      const branchInDisplayWindow=inDisplayWindow(branchCenterY,branchPad,branchCenterX,branchPadX);
       if(!logoOnScreen&&!branchInRenderWindow&&!branchInDisplayWindow)return;
       if(this.treeRenderMode==='svg'&&!logoOnScreen){
         if(branchInDisplayWindow&&index%2===1){

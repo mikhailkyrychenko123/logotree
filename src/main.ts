@@ -20,6 +20,7 @@ const diagnosticValue=diagnosticParams.get('diag');
 const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'||diagnosticValue==='products'?diagnosticValue:'full';
 const thirdLayerMode:ThirdLayerMode=diagnosticParams.get('layer3')==='products'?'products':'webp';
 const treeRenderMode:TreeRenderMode=diagnosticParams.get('tree')==='svg'?'svg':'tiles';
+const disableTreeBirdSprites=diagnosticParams.get('birds')==='off';
 const localMosaicBuild=diagnosticParams.get('mosaics')==='local';
 function numericParam(name:string,min:number,max:number,step:number){const raw=diagnosticParams.get(name);if(raw===null)return;const value=Number(raw);if(!Number.isFinite(value))return;return min+Math.round((Math.max(min,Math.min(max,value))-min)/step)*step}
 const initialCandidateLimit=numericParam('candidateLimit',100,1000,50);
@@ -1011,7 +1012,7 @@ async function rebuildBuffered(){
 }
 async function start(){
   bindUI();bindRotationUI();bindProductHoverUI();connectScene();
-  if(diagnosticMode==='full'||diagnosticMode==='tree')void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
+  if(!disableTreeBirdSprites&&(diagnosticMode==='full'||diagnosticMode==='tree'))void loadBirdSprites().then(sprites=>state.scene?.setBirdSprites(sprites)).catch(error=>console.warn('Bird sprites could not be loaded',error));
   try{
     if(directServerStressStartup)showProcessing('Preparing 130 test logos…','Opening the saved test tree without demo logos',true);
     // The export-only route skips the six-logo preview and prepares exactly the 130 test logos.
