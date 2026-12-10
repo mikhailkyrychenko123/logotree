@@ -322,6 +322,8 @@ export class TreeScene extends Phaser.Scene {
   private activeDetailTextureKeys = new Set<string>();
   private birdSprites: Array<{key:string;width:number;height:number;facesRight:boolean}> = [];
   private treeDrawCount = 0;
+  private layoutScaleWidth = 0;
+  private layoutScaleHeight = 0;
   private treeRasterBakeCount = 0;
   private lastDrawMs = 0;
   private lastRasterBakeMs = 0;
@@ -438,7 +440,11 @@ export class TreeScene extends Phaser.Scene {
         if (!this.dragMoved) this.clearFocusForClick(selectedId);
       });
     });
-    this.scale.on('resize', () => this.drawTree(false));
+    this.scale.on('resize', () => {
+      const width=this.scale.width,height=this.scale.height;
+      if(width===this.layoutScaleWidth&&height===this.layoutScaleHeight)return;
+      this.drawTree(false);
+    });
     this.drawTree(true);
     if(this.pendingFocusId)this.focusLogo(this.pendingFocusId);
     else this.emitVisibleDemand(true);
@@ -1275,6 +1281,8 @@ export class TreeScene extends Phaser.Scene {
 
   private drawTree(resetCamera: boolean, bakeOnly = false, tileTopOverride?: number, tileDensityOverride?: number): void {
     if (!this.sys.isActive() || !this.cameras?.main) return;
+    this.layoutScaleWidth=this.scale.width;
+    this.layoutScaleHeight=this.scale.height;
     const drawStarted=performance.now();
     this.treeDrawCount++;
     const camera = this.cameras.main;
