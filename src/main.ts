@@ -41,7 +41,6 @@ const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?
 const ASSET_CACHE_MAX_BYTES=96*1024*1024;
 const ASSET_CACHE_MAX_ENTRIES=1200;
 const PRODUCT_TILE_BITMAP_SIZE=80;
-const TOUCH_FIRST=window.matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
 let retuneTimer=0;
 let rebuildQueued=false;
 let rebuildNeedsNewCandidates=false;
@@ -76,8 +75,14 @@ const localProductAssetKeys=new Set<string>();
 const productBitmapQueue=new Map<string,TreeProduct>();
 const productBitmapWarming=new Set<string>();
 const productThumbnailResolved=new Set<string>();
+const productBitmapRetryCounts=new Map<string,number>();
+const productBitmapRetryTimers=new Map<string,number>();
+const MAX_PRODUCT_BITMAP_ATTEMPTS=4;
 let productThumbnailLookupQueue:Promise<void>=Promise.resolve();
 let productBitmapWorker=false;
+let productLoadLogoId:string|undefined;
+const productLoadProducts=new Map<string,TreeProduct>();
+let productLoadDismissTimer=0;
 function refreshDiagnosticStats(){
   if(!diagnosticEnabled)return;
   const panel=$<HTMLDivElement>('diagStats');
@@ -91,6 +96,8 @@ function refreshDiagnosticStats(){
   const mappedCells=mappings.reduce((sum,saved)=>sum+(saved.mapping?.cells.length||0),0);
   const retained=[...serverMosaicStates.values()].filter(saved=>saved.retained).length;
   const loading=[...serverMosaicStates.values()].filter(saved=>saved.loadingLayer).length;
+  const focusedProductLoaded=[...productLoadProducts.values()].filter(product=>product.bitmap||assetCache.get(product.key)?.bitmap).length;
+  const focusedProductFailed=[...productLoadProducts.values()].filter(product=>assetCache.get(product.key)?.retryAt===Number.POSITIVE_INFINITY).length;
   const residentCells=state.logos.reduce((sum,logo)=>sum+(logo.tree?.productsByCell.size||0),0);
   const scene=state.scene?.getDiagnosticStats();
   const mb=(bytes:number)=>(bytes/1024/1024).toFixed(1);
@@ -99,7 +106,7 @@ function refreshDiagnosticStats(){
     `mode ${scene?.mode||diagnosticMode} · tree ${scene?.treeRenderer||treeRenderMode} · layer3 ${scene?.thirdLayer||thirdLayerMode}`,
     `fine tune ${($('candidateLimit') as HTMLInputElement).value} photo candidates · ${($('tileSize') as HTMLInputElement).value} px cells · product tiles ${PRODUCT_TILE_BITMAP_SIZE} px · mosaics ${localMosaicBuild?'generated in browser':'server cache'}`,
     `server WebP ${images.size} / ${retained} retained · ~${mb(serverImageBytes)} MiB decoded · ${pendingServerReleases.size} pending release · ${loading} loading · ${serverLayerQueue.size} queued · states ${serverMosaicStates.size}`,
-    `product bitmaps ${bitmapEntries.filter(entry=>entry.bitmap).length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued · ${bitmapEntries.filter(entry=>entry.failed).length} failed | local mosaics ${lazyLogoQueue.length} queued · ${lazyLogoWorker?'working':'idle'} · ${retainedLogoIds.size} retained · ${lazyLogoFailed.size} failed`,
+    `product bitmaps ${bitmapEntries.filter(entry=>entry.bitmap).length} · ~${mb(productBitmapBytes)} MiB · ${productBitmapQueue.size} queued · ${bitmapEntries.filter(entry=>entry.failed).length} failed · focused ${focusedProductLoaded}/${productLoadProducts.size} (${focusedProductFailed} unavailable) | local mosaics ${lazyLogoQueue.length} queued · ${lazyLogoWorker?'working':'idle'} · ${retainedLogoIds.size} retained · ${lazyLogoFailed.size} failed`,
     `mappings ${mappings.length} retained · ${fmt(mappedProducts)} products / ${fmt(mappedCells)} cells · scene cells ${fmt(residentCells)}`,
     `tree draw ${scene?.treeDrawCount??0} · raster bake ${scene?.treeRasterBakeCount??0} · last ${scene?.lastDrawMs?.toFixed(1)??'0.0'} ms / bake ${scene?.lastRasterBakeMs?.toFixed(1)??'0.0'} ms`,
     `tree SVG ${scene?.treeSvgReady?'ready':'building'} · ${(scene?.treeSvgBytes??0).toLocaleString()} bytes · worker ${(scene?.treeSvgBuildMs??0).toFixed(1)} ms`,
@@ -123,11 +130,8 @@ function syncServerProductDemand(){
     for(const product of saved.mapping.products)serverProductDetailKeys.add(product.key);
   }
   for(const key of productBitmapQueue.keys())if(!isProductAssetWanted(key))productBitmapQueue.delete(key);
-  for(const [key,entry] of assetCache){
-    if(isProductAssetWanted(key))continue;
-    assetCache.delete(key);
-    if(entry.bitmap){entry.product.bitmap=undefined;entry.bitmap.close()}
-  }
+  // Keep successful bitmaps warm while the user zooms away and back. The LRU
+  // cache still enforces the memory limit; only detach them from inactive logos.
   for(const record of state.logos)for(const product of record.tree?.productsByCell.values()||[]){
     if(!isProductAssetWanted(product.key))product.bitmap=undefined;
   }
@@ -161,17 +165,57 @@ async function requestServerProductThumbnails(products:TreeProduct[]){
         const urls=new Map((payload.items||[]).filter(item=>item.url).map(item=>[item.key,item.url!]));
         for(const product of batch){
           const localUrl=urls.get(product.key);
-          if(localUrl){if(!product.sourceImageUrl)product.sourceImageUrl=product.imageUrl;product.imageUrl=localUrl}
-          productThumbnailResolved.add(product.key);
+          if(localUrl){if(!product.sourceImageUrl)product.sourceImageUrl=product.imageUrl;product.imageUrl=localUrl;productThumbnailResolved.add(product.key)}
         }
       }catch(error){
         console.warn('Could not resolve cached product thumbnails; trying feed images',error);
-        for(const product of batch)productThumbnailResolved.add(product.key);
       }
     }
   });
   productThumbnailLookupQueue=task.catch(()=>{});
   await task;
+}
+function refreshProductLoadStatus(){
+  const row=$<HTMLDivElement>('productLoadStatus'),spinner=$<HTMLSpanElement>('productLoadSpinner'),label=$('productLoadLabel'),count=$('productLoadCount'),bar=$<HTMLProgressElement>('productLoadProgress');
+  if(!productLoadLogoId){row.hidden=true;return}
+  row.hidden=false;
+  const products=[...productLoadProducts.values()],total=products.length;
+  if(!total){spinner.hidden=false;label.textContent='Loading product images';count.textContent='Waiting for the product map…';bar.removeAttribute('value');return}
+  let loaded=0,failed=0,retrying=0;
+  for(const product of products){
+    const entry=assetCache.get(product.key);
+    if(product.bitmap||entry?.bitmap)loaded++;
+    else if(entry?.failed&&(entry.retryAt||0)===Number.POSITIVE_INFINITY)failed++;
+    else if(entry?.failed)retrying++;
+  }
+  const percent=Math.floor(loaded/total*100),pending=total-loaded-failed;
+  bar.value=percent;
+  spinner.hidden=pending===0;
+  if(pending>0){label.textContent=`Loading product images · ${percent}%`;count.textContent=`${loaded}/${total} loaded · ${retrying} retrying`}
+  else if(failed>0){label.textContent=`Product images · ${percent}% · ${failed} unavailable`;count.textContent=`${loaded}/${total} loaded · retries exhausted`}
+  else{label.textContent='Product images loaded · 100%';count.textContent=`${loaded}/${total} loaded`}
+}
+function setProductLoadTarget(logoId:string,products?:TreeProduct[]){
+  window.clearTimeout(productLoadDismissTimer);productLoadDismissTimer=0;
+  if(productLoadLogoId!==logoId){productLoadLogoId=logoId;productLoadProducts.clear()}
+  if(products)for(const product of products)productLoadProducts.set(product.key,product);
+  refreshProductLoadStatus();
+}
+function scheduleProductLoadStatusDismiss(){
+  window.clearTimeout(productLoadDismissTimer);
+  productLoadDismissTimer=window.setTimeout(()=>{
+    productLoadDismissTimer=0;
+    if(serverProductDetailDemand)return;
+    productLoadLogoId=undefined;productLoadProducts.clear();refreshProductLoadStatus();
+  },260);
+}
+function noteProductBitmapsChanged(products:TreeProduct[]){
+  const keys=new Set(products.filter(product=>product.bitmap).map(product=>product.key));
+  if(!keys.size)return;
+  for(const record of state.logos){
+    const tree=record.tree;if(!tree?.productsByCell.size)continue;
+    for(const product of tree.productsByCell.values())if(keys.has(product.key)){tree.productBitmapRevision=(tree.productBitmapRevision||0)+1;break}
+  }
 }
 async function loadProductBitmap(product:TreeProduct){
   let lastError:unknown;
@@ -182,8 +226,9 @@ async function loadProductBitmap(product:TreeProduct){
         const response=await fetch(url,{...(url.startsWith('/')?{credentials:'same-origin'}:{mode:'cors' as RequestMode,credentials:'omit' as RequestCredentials})});
         if(!response.ok){lastError=new Error(`Product image unavailable (${response.status})`);continue}
         const bitmap=await decodeProductBitmap(await response.blob());
-        if(useProgressiveServerMosaics&&!isProductAssetWanted(product.key)){bitmap.close();return}
-        product.bitmap=bitmap;assetCache.set(product.key,{product,bitmap});return;
+        productThumbnailResolved.add(product.key);
+        if(isProductAssetWanted(product.key))product.bitmap=bitmap;
+        assetCache.set(product.key,{product,bitmap});return;
       }catch(error){lastError=error}
     }
     if(attempt<2)await new Promise(resolve=>window.setTimeout(resolve,150*(attempt+1)));
@@ -202,17 +247,19 @@ async function decodeProductBitmap(blob:Blob):Promise<ImageBitmap>{
   }
 }
 function requestProductBitmaps(products:TreeProduct[]){
-  const pending:TreeProduct[]=[];
+  const pending:TreeProduct[]=[],restored:TreeProduct[]=[];
   for(const product of products){
     if(!isProductAssetWanted(product.key))continue;
     if(product.bitmap)continue;
     const cached=assetCache.get(product.key);
-    if(cached?.bitmap){product.bitmap=cached.bitmap;continue}
+    if(cached?.bitmap){assetCache.delete(product.key);assetCache.set(product.key,cached);product.bitmap=cached.bitmap;restored.push(product);continue}
     if(cached?.failed&&(cached.retryAt||0)>performance.now())continue;
     if(cached?.failed)assetCache.delete(product.key);
     if(productBitmapQueue.has(product.key)||productBitmapWarming.has(product.key))continue;
     productBitmapWarming.add(product.key);pending.push(product);
   }
+  if(restored.length){noteProductBitmapsChanged(restored);scheduleServerSceneRefresh()}
+  refreshProductLoadStatus();
   if(!pending.length)return;
   void requestServerProductThumbnails(pending).finally(()=>{
     for(const product of pending){
@@ -220,7 +267,22 @@ function requestProductBitmaps(products:TreeProduct[]){
       if(isProductAssetWanted(product.key)&&!product.bitmap&&!assetCache.get(product.key)?.bitmap)productBitmapQueue.set(product.key,product);
     }
     if(!productBitmapWorker&&productBitmapQueue.size)void processProductBitmapQueue();
+    refreshProductLoadStatus();
   });
+}
+function scheduleProductBitmapRetry(product:TreeProduct,entry:{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean;retryAt?:number}){
+  const attempts=(productBitmapRetryCounts.get(product.key)||0)+1;
+  productBitmapRetryCounts.set(product.key,attempts);
+  if(attempts>=MAX_PRODUCT_BITMAP_ATTEMPTS){entry.retryAt=Number.POSITIVE_INFINITY;console.warn(`Product image retries exhausted for ${product.id}`);return}
+  const delay=600*2**(attempts-1);
+  entry.retryAt=performance.now()+delay;
+  productThumbnailResolved.delete(product.key);
+  const oldTimer=productBitmapRetryTimers.get(product.key);if(oldTimer)window.clearTimeout(oldTimer);
+  productBitmapRetryTimers.set(product.key,window.setTimeout(()=>{
+    productBitmapRetryTimers.delete(product.key);
+    if(isProductAssetWanted(product.key))requestProductBitmaps([product]);
+    else refreshProductLoadStatus();
+  },delay+40));
 }
 async function processProductBitmapQueue(){
   if(productBitmapWorker)return;
@@ -230,7 +292,14 @@ async function processProductBitmapQueue(){
       const batch=[...productBitmapQueue.values()].slice(0,6);
       for(const product of batch)productBitmapQueue.delete(product.key);
       await Promise.all(batch.map(loadProductBitmap));
+      const loaded=batch.filter(product=>product.bitmap);
+      if(loaded.length){
+        for(const product of loaded){productBitmapRetryCounts.delete(product.key);const timer=productBitmapRetryTimers.get(product.key);if(timer)window.clearTimeout(timer);productBitmapRetryTimers.delete(product.key)}
+        noteProductBitmapsChanged(loaded);
+      }
+      for(const product of batch){const entry=assetCache.get(product.key);if(entry?.failed&&isProductAssetWanted(product.key))scheduleProductBitmapRetry(product,entry)}
       scheduleServerSceneRefresh();
+      refreshProductLoadStatus();
       trimAssetCache();
     }
   }finally{productBitmapWorker=false;if(productBitmapQueue.size)void processProductBitmapQueue()}
@@ -323,20 +392,29 @@ function requestServerMosaicMapping(id:string){
     if(!saved.retained)return;
     saved.mapping=mapping;
     syncServerProductDemand();
-    // On touch devices, let visible chunks request their own product images.
-    // Desktop prefetches the focused logo so the full mosaic is ready sooner.
-    if(focusedProductMode&&saved.wantsProducts&&!TOUCH_FIRST)requestProductBitmaps(mapping.products as TreeProduct[]);
+    // A focused product logo is small enough to load as one bounded batch on
+    // desktop and mobile. This keeps every detail chunk available after a pan.
+    if(focusedProductMode&&saved.wantsProducts){
+      const products=mapping.products as TreeProduct[];
+      setProductLoadTarget(id,products);
+      requestProductBitmaps(products);
+    }
     const record=state.logos.find(logo=>logo.id===id);if(record){applyServerMosaicMapping(record,mapping);scheduleServerSceneRefresh();showPendingBrandGallery(id)}
   })().catch(error=>console.warn(`Saved mosaic mapping unavailable for ${id}`,error)).finally(()=>{saved.mappingPromise=undefined});
 }
 function requestServerMosaicAssets(ids:string[],band:number,requestProducts:boolean){
   if(!useProgressiveServerMosaics)return;
   serverLayerBand=band;serverProductDetailDemand=requestProducts;
+  if(focusedProductMode&&requestProducts){
+    window.clearTimeout(productLoadDismissTimer);productLoadDismissTimer=0;
+    const id=ids[0],saved=id?getServerMosaicState(id):undefined;
+    if(id){setProductLoadTarget(id,saved?.mapping?.products as TreeProduct[]|undefined);if(saved?.mapping)requestProductBitmaps(saved.mapping.products as TreeProduct[])}
+  }else scheduleProductLoadStatusDismiss();
   const layer:ServerMosaicLayer=band>=2?'detail':band>=1?'intermediate':'overview';
   for(const id of ids){
     const saved=getServerMosaicState(id);saved.retained=true;saved.wantedLayer=layer;saved.wantsProducts=requestProducts;pendingServerReleases.delete(id);
     if(saved.currentLayer!==layer&&!saved.loadingLayer)serverLayerQueue.set(id,layer);
-    if(focusedProductMode&&requestProducts&&saved.mapping)requestProductBitmaps(saved.mapping.products as TreeProduct[]);
+    if(focusedProductMode&&requestProducts&&saved.mapping){setProductLoadTarget(id,saved.mapping.products as TreeProduct[]);requestProductBitmaps(saved.mapping.products as TreeProduct[])}
   }
   syncServerProductDemand();
   if(serverLayerQueue.size&&!serverLayerWorker)void processServerLayerQueue();
@@ -941,7 +1019,7 @@ function connectScene(){
   state.scene=treeScene;
   if(diagnosticEnabled)$('diagStats').removeAttribute('hidden');
   state.game=new Phaser.Game({type:Phaser.AUTO,parent:'gameHost',backgroundColor:'#ffffff',transparent:treeRenderMode!=='tiles',antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%'},render:{powerPreference:'high-performance'},scene:[treeScene]});
-  window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—');refreshDiagnosticStats()},500);
+  window.setInterval(()=>{const loop=state.game?.loop as (typeof state.game.loop & {actualFps?:number})|undefined;$('fpsStat').textContent='FPS '+String(Math.round(loop?.actualFps||0));const zoom=state.scene?.getZoom();$('zoomStat').textContent='Zoom '+(zoom?zoom.toFixed(2)+'×':'—');refreshProductLoadStatus();refreshDiagnosticStats()},500);
 }
 function drawPreview(canvas:HTMLCanvasElement){const p=$<HTMLCanvasElement>('previewCanvas').getContext('2d')!;p.clearRect(0,0,280,150);const s=Math.min(260/canvas.width,132/canvas.height),w=canvas.width*s,h=canvas.height*s;p.drawImage(canvas,(280-w)/2,(150-h)/2,w,h)}
 async function handleUpload(file:File){if(!file.type.startsWith('image/'))throw Error('Choose an image file');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.naturalWidth>8000||img.naturalHeight>8000)throw Error('Image is too large');const original=document.createElement('canvas');original.width=img.naturalWidth;original.height=img.naturalHeight;original.getContext('2d')!.drawImage(img,0,0);const canvas=trimLogoCanvas(original);(window as any).pendingLogoCanvas=canvas;drawPreview(canvas);$('fileName').textContent=`${file.name} · ${img.naturalWidth}×${img.naturalHeight}${canvas===original?'':` → ${canvas.width}×${canvas.height}`}`;$('uploadBox').classList.add('has-image');$('addButton').removeAttribute('disabled')}finally{URL.revokeObjectURL(url)}}

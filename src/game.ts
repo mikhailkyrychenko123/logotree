@@ -55,6 +55,7 @@ export interface TreeLogo {
   randomTileRotation?: boolean;
   tileTintColors?: Uint8Array;
   tileTintAlpha?: Uint8Array;
+  productBitmapRevision?: number;
 }
 
 export interface TreeCallbacks {
@@ -615,7 +616,8 @@ export class TreeScene extends Phaser.Scene {
     const width = Math.max(1, Math.ceil(worldWidth * scale));
     const height = Math.max(1, Math.ceil(worldHeight * scale));
     const token = this.detailLogoToken(logo);
-    const cacheId = `${token}:${chunkX}:${chunkY}`;
+    const bitmapRevision=logo.productBitmapRevision||0;
+    const cacheId = `${token}:${bitmapRevision}:${chunkX}:${chunkY}`;
     const cached = this.detailTextureCache.get(cacheId);
     if (cached) {
       cached.usedAt = performance.now();
@@ -671,11 +673,10 @@ export class TreeScene extends Phaser.Scene {
     }
     if (missing.length) {
       this.callbacks.requestProducts([...new Map(missing.map(product => [product.key, product])).values()]);
-      return;
     }
     if (!painted) return;
 
-    const textureKey = `logo-detail-${token}-${chunkX}-${chunkY}`;
+    const textureKey = `logo-detail-${token}-${bitmapRevision}-${chunkX}-${chunkY}`;
     const texture = this.textures.addCanvas(textureKey, canvas);
     if (!texture) return;
     texture.setFilter(this.mosaicFilterMode);
@@ -795,9 +796,10 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private enableTreeLabelHitZone(logo:TreeLogo,x:number,y:number,width:number,height:number):void{
-    const labelY=y-height/2-13;
+    const labelX=x-width/2;
+    const labelY=y-height/2-8;
     const hitWidth=Math.max(150,Math.min(360,logo.name.length*15+30));
-    const zone=this.add.zone(x,labelY-9,hitWidth,32).setDepth(4.5);
+    const zone=this.add.zone(labelX+hitWidth/2,labelY-9,hitWidth,32).setDepth(4.5);
     zone.setInteractive(new Phaser.Geom.Rectangle(-hitWidth/2,-16,hitWidth,32),Phaser.Geom.Rectangle.Contains);
     zone.on('pointerover',()=>{if(this.game.canvas)this.game.canvas.style.cursor='pointer'});
     zone.on('pointerout',()=>{if(this.game.canvas)this.game.canvas.style.cursor=''});
@@ -1342,9 +1344,9 @@ export class TreeScene extends Phaser.Scene {
   private updateTreeLabelSvg(logoLayouts:Array<{logo:TreeLogo;side:number;width:number;height:number;x:number;y:number}>,width:number,height:number):void{
     const svg=this.treeLabelSvg;
     if(!svg)return;
-    const labels=logoLayouts.map(({logo,height:logoHeight,x,y})=>{
-      const labelX=x,labelY=y-logoHeight/2-13;
-      return `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="'Segoe Print','Bradley Hand','Comic Sans MS',cursive" font-size="24" font-weight="600">${escapeXml(logo.name)}</text>`;
+    const labels=logoLayouts.map(({logo,width:logoWidth,height:logoHeight,x,y})=>{
+      const labelX=x-logoWidth/2,labelY=y-logoHeight/2-8;
+      return `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="start" text-decoration="underline" fill="#294c3e" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-family="'Segoe Print','Bradley Hand','Comic Sans MS',cursive" font-size="24" font-weight="600">${escapeXml(logo.name)}</text>`;
     }).join('');
     const signature=`${width}x${height}:${labels}`;
     if(signature===this.treeLabelSvgSignature)return;
