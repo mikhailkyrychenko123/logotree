@@ -1,0 +1,1578 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf4df">
+  <title>Player Office Map — Paper Theatre RTS</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #214638;
+      --muted: #708779;
+      --paper: #fffdf5;
+      --edge: #cbdcc0;
+      --green: #5d8b63;
+      --gold: #e2b957;
+      --map-width: 100%;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      padding: 18px clamp(10px, 2vw, 30px) 24px;
+      color: var(--ink);
+      background: radial-gradient(ellipse at 8% 3%, rgba(255,255,255,.95), transparent 34rem), #edf4e6;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    }
+    .page { width: min(1500px, 100%); margin: 0 auto; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 13px;
+      padding: 13px 17px;
+      border: 1px solid rgba(194, 213, 182, .92);
+      border-radius: 18px;
+      background: rgba(255, 253, 245, .89);
+      box-shadow: 0 9px 28px rgba(60, 87, 58, .09);
+    }
+    .heading { min-width: 0; }
+    .eyebrow { margin: 0 0 4px; color: #779170; font-size: 10px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0; font-family: Georgia, serif; font-size: clamp(20px, 3vw, 29px); }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .controls { display: flex; flex: 0 0 auto; gap: 8px; }
+    button { font: inherit; }
+    .control-button {
+      min-height: 40px;
+      padding: 0 14px;
+      border: 1px solid #c8d9bd;
+      border-radius: 12px;
+      color: #28543f;
+      background: #f8fbf2;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 2px 0 rgba(66, 94, 61, .08);
+    }
+    .control-button:hover { background: #eef6e6; }
+    .control-button:focus-visible, .location:focus-visible, .recruit-button:focus-visible, .close-button:focus-visible {
+      outline: 3px solid #e2b957;
+      outline-offset: 2px;
+    }
+    .control-button.primary { border-color: #668d67; color: #fffdf5; background: #668d67; }
+    .control-button.primary:hover { background: #547a56; }
+    .orientation-button { display: none; }
+
+    .map-frame {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      aspect-ratio: 1672 / 941;
+      isolation: isolate;
+      border: 7px solid rgba(255, 253, 245, .94);
+      border-radius: 24px;
+      background: #87bd70;
+      box-shadow: 0 20px 55px rgba(50, 81, 52, .2), 0 2px 8px rgba(30, 61, 40, .12);
+      container-type: inline-size;
+    }
+    .terrain, .world { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .map-camera {
+      position: absolute;
+      inset: 0;
+      transform: translate3d(0, 0, 0) scale(1);
+      transform-origin: 0 0;
+      transition: transform .72s cubic-bezier(.2, .75, .22, 1);
+    }
+    .terrain { object-fit: fill; user-select: none; pointer-events: none; }
+    .terrain-portrait { display: none; }
+    .world { overflow: hidden; }
+    .map-frame.portrait-layout { width: min(100%, 520px, 50vh); height: auto; aspect-ratio: 2 / 3; margin-inline: auto; }
+    .map-frame.portrait-layout .terrain-landscape { display: none; }
+    .map-frame.portrait-layout .terrain-portrait { display: block; }
+
+    .resources {
+      position: absolute;
+      z-index: 100;
+      top: clamp(9px, 1.2cqw, 18px);
+      right: clamp(9px, 1.2cqw, 18px);
+      display: flex;
+      gap: 6px;
+      max-width: calc(100% - 18px);
+      padding: 6px;
+      border: 1px solid rgba(249, 244, 216, .92);
+      border-radius: 15px;
+      background: rgba(30, 65, 54, .9);
+      box-shadow: 0 5px 16px rgba(25, 53, 41, .24);
+      backdrop-filter: blur(5px);
+    }
+    .resource {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 75px;
+      padding: 5px 8px;
+      border: 1px solid rgba(238, 226, 176, .2);
+      border-radius: 10px;
+      color: #fff7d5;
+      background: rgba(255, 255, 255, .08);
+      font-size: clamp(9px, .8cqw, 12px);
+      line-height: 1.05;
+    }
+    .resource-icon {
+      display: grid;
+      width: 23px;
+      height: 23px;
+      flex: 0 0 23px;
+      place-items: center;
+      border: 2px solid rgba(255,255,255,.38);
+      border-radius: 50%;
+      color: #514127;
+      background: #f5cd65;
+      font-size: 12px;
+      font-weight: 1000;
+    }
+    .resource.files .resource-icon { border-radius: 6px; color: #f5f1dc; background: #7e9db0; }
+    .resource.influence .resource-icon { color: #fff4d4; background: #bf8169; }
+    .resource-value { display: block; color: #fffdf0; font-size: 12px; font-weight: 900; }
+    .resource-label { display: block; margin-top: 2px; color: #d8e4d5; font-size: 8px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+
+    .location {
+      position: absolute;
+      left: var(--x);
+      top: var(--y);
+      z-index: 10;
+      display: block;
+      width: var(--w);
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      transform: translate(-50%, -92%);
+      border: 0;
+      border-radius: 0;
+      color: inherit;
+      background: transparent;
+      font: inherit;
+      filter: drop-shadow(0 5px 4px rgba(62, 57, 34, .15));
+      user-select: none;
+      pointer-events: none;
+      box-shadow: none;
+    }
+    .location img { display: block; width: 100%; height: auto; pointer-events: none; }
+    .location.player-office { z-index: 12; cursor: pointer; pointer-events: auto; }
+    .location.player-office:hover { filter: drop-shadow(0 7px 6px rgba(43, 84, 49, .3)) brightness(1.025); }
+    .nameplate {
+      position: absolute;
+      top: calc(100% - 8px);
+      left: 50%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      padding: 5px 9px 5px 7px;
+      transform: translateX(-50%);
+      border: 1px solid rgba(185, 198, 150, .85);
+      border-radius: 999px;
+      color: #315b43;
+      background: rgba(255, 252, 232, .97);
+      box-shadow: 0 2px 5px rgba(58, 75, 48, .12);
+      white-space: nowrap;
+      font-size: clamp(7px, .7cqw, 10px);
+      font-weight: 900;
+      letter-spacing: .025em;
+    }
+    .nameplate::before { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #78a46d; content: ""; }
+    .training .nameplate::before { background: #e49d63; }
+    .entry-cue {
+      position: absolute;
+      top: 5%;
+      left: 50%;
+      padding: 4px 9px;
+      transform: translateX(-50%);
+      border: 1px solid #f4d97b;
+      border-radius: 999px;
+      color: #31553f;
+      background: #fff7ce;
+      box-shadow: 0 3px 9px rgba(50, 58, 36, .18);
+      font-size: clamp(7px, .68cqw, 10px);
+      font-weight: 1000;
+      letter-spacing: .08em;
+      white-space: nowrap;
+      animation: cue-bob 1.7s ease-in-out infinite;
+    }
+    @keyframes cue-bob { 50% { transform: translate(-50%, -4px); } }
+
+    .actor {
+      position: absolute;
+      z-index: 20;
+      width: clamp(35px, 3.3cqw, 60px);
+      aspect-ratio: 1;
+      transform: translate(-50%, -78%);
+      pointer-events: none;
+      isolation: isolate;
+      will-change: left, top;
+    }
+    .actor-shadow {
+      position: absolute;
+      z-index: 1;
+      right: 15%; bottom: 9%; left: 15%;
+      height: 15%;
+      border-radius: 50%;
+      background: rgba(51, 63, 40, .26);
+      filter: blur(1.4px);
+    }
+    .actor .sprite { transform: scaleX(var(--facing, 1)); }
+    .actor.striking .sprite { animation: patrol-strike .68s cubic-bezier(.2, .8, .25, 1) both; }
+    .actor .impact-mark {
+      position: absolute;
+      z-index: 4;
+      top: 13%; right: 2%;
+      color: #f2b94f;
+      font-size: clamp(15px, 1.2cqw, 22px);
+      font-weight: 1000;
+      line-height: 1;
+      opacity: 0;
+      pointer-events: none;
+      text-shadow: 0 1px 2px rgba(104, 65, 20, .24);
+    }
+    .actor.striking .impact-mark { animation: impact-pop .54s ease-out both; }
+    .actor.strike-left .impact-mark { right: auto; left: 2%; }
+    @keyframes patrol-strike {
+      0%, 100% { transform: scaleX(var(--facing, 1)) translateX(0) rotate(0); }
+      28% { transform: scaleX(var(--facing, 1)) translateX(13%) rotate(-6deg); }
+      48% { transform: scaleX(var(--facing, 1)) translateX(18%) rotate(4deg); }
+      72% { transform: scaleX(var(--facing, 1)) translateX(-3%) rotate(-2deg); }
+    }
+    @keyframes impact-pop {
+      0% { opacity: 0; transform: scale(.35) rotate(-20deg); }
+      28% { opacity: 1; transform: scale(1.2) rotate(12deg); }
+      70% { opacity: 1; transform: scale(1) rotate(-4deg); }
+      100% { opacity: 0; transform: scale(.75) rotate(10deg); }
+    }
+    .sprite {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      background-repeat: no-repeat;
+      image-rendering: auto;
+      transform-origin: 50% 70%;
+      filter: drop-shadow(0 2px 1px rgba(47, 42, 26, .18));
+    }
+    .actor .identity {
+      position: absolute;
+      z-index: 3;
+      right: 50%; bottom: 1%;
+      padding: 2px 5px;
+      transform: translateX(50%);
+      border: 1px solid rgba(219, 197, 135, .72);
+      border-radius: 999px;
+      color: #564a37;
+      background: rgba(255, 251, 228, .93);
+      font-size: 8px;
+      font-weight: 900;
+      line-height: 1.1;
+      white-space: nowrap;
+      opacity: .94;
+    }
+    .actor.spawned::before, .actor.spawned::after {
+      position: absolute;
+      z-index: 1;
+      top: 45%; left: 50%;
+      width: 42%; height: 42%;
+      transform: translate(-50%, -50%) scale(.2);
+      border: 3px solid rgba(249, 214, 104, .96);
+      border-radius: 50%;
+      box-shadow: 0 0 12px rgba(255, 230, 123, .72);
+      content: "";
+      animation: recruit-ring .9s ease-out forwards;
+    }
+    .actor.spawned::after { border-color: rgba(115, 191, 123, .95); animation-delay: .18s; }
+    @keyframes recruit-ring {
+      70% { opacity: .75; }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(2.9); }
+    }
+    .actor.spawned { animation: recruit-land .62s cubic-bezier(.18, .82, .28, 1) both; }
+    @keyframes recruit-land {
+      0% { opacity: 0; transform: translate(-50%, -120%) scale(.58); }
+      62% { opacity: 1; transform: translate(-50%, -68%) scale(1.12); }
+      100% { opacity: 1; transform: translate(-50%, -78%) scale(1); }
+    }
+    .arrival-label {
+      position: absolute;
+      z-index: 5;
+      left: 50%; bottom: 68%;
+      padding: 4px 7px;
+      transform: translateX(-50%);
+      border: 1px solid #f2d77d;
+      border-radius: 999px;
+      color: #31553f;
+      background: #fff7d6;
+      box-shadow: 0 3px 9px rgba(55, 59, 34, .2);
+      font-size: 8px;
+      font-weight: 1000;
+      letter-spacing: .05em;
+      white-space: nowrap;
+      animation: arrival-note 1.8s ease-out forwards;
+    }
+    @keyframes arrival-note { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 16% { opacity: 1; transform: translate(-50%, 0) scale(1); } 76% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -15px); } }
+
+    .drop-layer { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+    .supply-drop {
+      position: absolute;
+      left: var(--x); top: var(--y);
+      width: 56px; height: 66px;
+      padding: 0;
+      transform: translate(-50%, -50%);
+      border: 0;
+      color: #3f593e;
+      background: transparent;
+      cursor: pointer;
+      pointer-events: auto;
+      animation: drop-in 1.6s cubic-bezier(.24,.66,.35,1) both, drop-hover 2.1s 1.6s ease-in-out infinite;
+      filter: drop-shadow(0 3px 3px rgba(53, 60, 34, .22));
+    }
+    .drop-canopy {
+      position: absolute;
+      top: 1px; left: 6px;
+      width: 44px; height: 25px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.94);
+      border-radius: 50% 50% 34% 34% / 92% 92% 35% 35%;
+      background: repeating-linear-gradient(90deg, #f0bc50 0 10px, #fff0b9 10px 20px);
+      clip-path: polygon(0 71%,4% 43%,16% 18%,32% 5%,50% 0,68% 5%,84% 18%,96% 43%,100% 71%,88% 67%,75% 82%,62% 69%,50% 84%,38% 69%,25% 82%,12% 67%);
+    }
+    .drop-canopy i { position: absolute; top: 3px; bottom: 4px; width: 1px; background: rgba(255,255,255,.78); }
+    .drop-canopy i:nth-child(1) { left: 23%; transform: rotate(-19deg); }
+    .drop-canopy i:nth-child(2) { left: 43%; transform: rotate(-7deg); }
+    .drop-canopy i:nth-child(3) { left: 63%; transform: rotate(7deg); }
+    .drop-canopy i:nth-child(4) { left: 81%; transform: rotate(19deg); }
+    .drop-lines { position: absolute; top: 21px; left: 8px; width: 40px; height: 17px; pointer-events: none; }
+    .drop-lines i { position: absolute; top: 0; width: 1px; height: 17px; transform-origin: top center; background: #75634d; }
+    .drop-lines i:nth-child(1) { left: 2px; transform: rotate(30deg); }
+    .drop-lines i:nth-child(2) { left: 13px; transform: rotate(10deg); }
+    .drop-lines i:nth-child(3) { left: 26px; transform: rotate(-10deg); }
+    .drop-lines i:nth-child(4) { left: 37px; transform: rotate(-30deg); }
+    .gift-crate {
+      position: absolute;
+      top: 36px; left: 18px;
+      width: 20px; height: 14px;
+      border: 1px solid #a87334;
+      border-radius: 2px 2px 4px 4px;
+      background: linear-gradient(135deg, #e8b863, #c98c43);
+      box-shadow: inset 0 2px 0 rgba(255,244,194,.55), 0 2px 0 #936330;
+    }
+    .gift-crate::before { position: absolute; top: -4px; left: -2px; width: 22px; height: 4px; border: 1px solid #a87334; border-radius: 2px; background: #f5d58a; content: ""; }
+    .gift-crate::after { position: absolute; top: -2px; left: 8px; width: 3px; height: 14px; background: #b94f4b; box-shadow: 0 0 0 1px rgba(255,240,194,.55); content: ""; }
+    .gift-crate i { position: absolute; z-index: 1; top: -8px; left: 7px; width: 6px; height: 4px; }
+    .gift-crate i::before, .gift-crate i::after { position: absolute; top: 0; width: 4px; height: 3px; border: 1px solid #a84440; border-radius: 50% 50% 0 50%; background: #e88472; content: ""; }
+    .gift-crate i::before { left: -1px; transform: rotate(25deg); }
+    .gift-crate i::after { right: -1px; transform: scaleX(-1) rotate(25deg); }
+    .supply-drop .drop-label { position: absolute; top: 53px; left: 50%; padding: 2px 4px; transform: translateX(-50%); border-radius: 5px; background: rgba(255,253,239,.95); font-size: 8px; font-weight: 1000; line-height: 1; white-space: nowrap; }
+    .supply-drop.files .drop-canopy { background: repeating-linear-gradient(90deg, #7ca0ae 0 10px, #eaf2ed 10px 20px); }
+    .supply-drop.influence .drop-canopy { background: repeating-linear-gradient(90deg, #bd8275 0 10px, #fff0d4 10px 20px); }
+    @keyframes drop-in { from { opacity: 0; transform: translate(-50%, calc(-50% - 110px)) rotate(-5deg); } to { opacity: 1; transform: translate(-50%, -50%) rotate(0); } }
+    @keyframes drop-hover { 50% { margin-top: -4px; } }
+    .supply-drop.collecting { animation: drop-collect .25s ease-in forwards; }
+    @keyframes drop-collect { to { opacity: 0; transform: translate(-50%, -90%) scale(.7); } }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 10px;
+      padding: 9px 13px;
+      border: 1px solid rgba(194, 213, 182, .8);
+      border-radius: 13px;
+      color: #567663;
+      background: rgba(255, 253, 245, .8);
+      font-size: 11px;
+    }
+    .status { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: #75a66e; box-shadow: 0 0 0 3px rgba(117, 166, 110, .15); }
+    .paused .dot { background: #d49b52; box-shadow: 0 0 0 3px rgba(212, 155, 82, .16); }
+    .legend strong { color: #315a42; }
+
+    .army-toggle {
+      position: fixed;
+      z-index: 249;
+      left: 50%; bottom: max(12px, env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 0 18px;
+      transform: translateX(-50%);
+      border: 1px solid #4d7455;
+      border-radius: 999px;
+      color: #fffdf2;
+      background: linear-gradient(180deg, #668d68, #416c50);
+      box-shadow: 0 8px 26px rgba(35, 67, 48, .32), inset 0 1px 0 rgba(255,255,255,.28);
+      font-size: 12px;
+      font-weight: 1000;
+      letter-spacing: .035em;
+      cursor: pointer;
+      transition: opacity .2s ease, transform .24s ease;
+      white-space: nowrap;
+    }
+    .army-toggle .toggle-plus { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; color: #4a6641; background: #fff2c7; font-size: 20px; line-height: 1; }
+    .army-toggle .toggle-count { padding: 4px 7px; border-radius: 999px; color: #395443; background: #e4edcf; font-size: 10px; }
+    .army-toggle[aria-expanded="true"] { transform: translate(-50%, 130%); opacity: 0; pointer-events: none; }
+    .army-drawer {
+      position: fixed;
+      z-index: 250;
+      left: 50%; bottom: 0;
+      width: min(1240px, calc(100vw - 24px));
+      max-height: min(70vh, 680px);
+      overflow: auto;
+      padding: 0 18px max(15px, env(safe-area-inset-bottom));
+      transform: translate(-50%, calc(100% + 24px));
+      border: 1px solid #c4d6b9;
+      border-bottom: 0;
+      border-radius: 22px 22px 0 0;
+      color: var(--ink);
+      background: rgba(255, 253, 245, .94);
+      box-shadow: 0 -16px 55px rgba(31, 59, 42, .27);
+      transition: transform .34s cubic-bezier(.2, .8, .25, 1);
+      overscroll-behavior: contain;
+    }
+    .army-drawer.open { transform: translate(-50%, 0); }
+    .drawer-grip { width: 48px; height: 5px; margin: 9px auto 12px; border-radius: 5px; background: #c7d4bc; }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .drawer-heading h2 { margin: 0; font-family: Georgia, serif; font-size: 21px; }
+    .drawer-heading p { margin: 4px 0 0; color: #718273; font-size: 11px; }
+    .drawer-head-actions { display: flex; align-items: center; gap: 8px; }
+    .army-total { padding: 6px 9px; border: 1px solid #d1dfc5; border-radius: 999px; color: #496b4f; background: #eff5e7; font-size: 10px; font-weight: 900; white-space: nowrap; }
+    .drawer-close { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #d1deca; border-radius: 11px; color: #48694e; background: #fffef8; font-size: 19px; cursor: pointer; }
+    .drawer-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .recruit-card { padding: 11px; }
+    .card-portrait { border-radius: 18px; box-shadow: inset 0 0 0 3px rgba(255,255,255,.35), 0 5px 12px rgba(56,70,44,.1); }
+    .card-portrait .sprite {
+      inset: 0;
+      background-size: var(--portrait-sheet-size, 600% 600%);
+      background-position: 5% var(--portrait-y, 0%);
+      animation: portrait-frames 1.55s steps(1, end) infinite, portrait-nod 2.6s ease-in-out infinite;
+      transform-origin: 50% 62%;
+      filter: drop-shadow(0 1px 1px rgba(47,42,26,.16));
+    }
+    .card-portrait.storyboard-16 .sprite { animation: portrait-storyboard-16 3.5s steps(1, end) infinite, portrait-nod 2.6s ease-in-out infinite; }
+    @keyframes portrait-frames {
+      0%, 24% { background-position-x: 5%; }
+      25%, 49% { background-position-x: 35%; }
+      50%, 74% { background-position-x: 65%; }
+      75%, 100% { background-position-x: 95%; }
+    }
+    @keyframes portrait-storyboard-16 {
+      0% { background-position: 5% 0%; }
+      6.25% { background-position: 35% 0%; }
+      12.5% { background-position: 65% 0%; }
+      18.75% { background-position: 95% 0%; }
+      25% { background-position: 5% 30%; }
+      31.25% { background-position: 35% 30%; }
+      37.5% { background-position: 65% 30%; }
+      43.75% { background-position: 95% 30%; }
+      50% { background-position: 5% 60%; }
+      56.25% { background-position: 35% 60%; }
+      62.5% { background-position: 65% 60%; }
+      68.75% { background-position: 95% 60%; }
+      75% { background-position: 5% 90%; }
+      81.25% { background-position: 35% 90%; }
+      87.5% { background-position: 65% 90%; }
+      93.75%, 100% { background-position: 95% 90%; }
+    }
+    @keyframes portrait-nod { 0%, 67%, 100% { transform: rotate(0) translateY(0) scale(1); } 73% { transform: rotate(-7deg) translateY(-5px) scale(1.04); } 80% { transform: rotate(6deg) translateY(2px) scale(1.02); } 88% { transform: rotate(-2deg) translateY(-2px) scale(1.03); } 94% { transform: rotate(0) translateY(0) scale(1); } }
+    .card-top { margin-bottom: 7px; }
+    .card-title h4 { font-size: 15px; }
+    .role-pill { margin-top: 2px; }
+    .card-desc { min-height: 30px; }
+    .mobile-slider-hint { display: none; }
+    .card-cost { margin-bottom: 8px; }
+    .owned-line { display: flex; justify-content: space-between; gap: 7px; margin: 0 0 8px; color: #667b6b; font-size: 10px; }
+    .owned-line strong { color: #315b42; }
+    .balance-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; }
+    .balance-box { padding: 9px 11px; border: 1px solid #dce4d3; border-radius: 11px; color: #6b7b6d; background: #f7f8f0; font-size: 10px; line-height: 1.45; }
+    .balance-box strong { display: block; margin-bottom: 3px; color: #365c43; font-size: 11px; }
+    .balance-footnote { margin: 8px 1px 0; color: #889286; font-size: 9px; line-height: 1.4; }
+
+    dialog {
+      width: min(860px, calc(100vw - 30px));
+      max-width: none;
+      max-height: min(88vh, 850px);
+      padding: 0;
+      overflow: auto;
+      border: 1px solid #cadbbd;
+      border-radius: 22px;
+      color: var(--ink);
+      background: var(--paper);
+      box-shadow: 0 25px 80px rgba(22, 45, 35, .32);
+      animation: panel-in .24s ease-out both;
+    }
+    dialog::backdrop { background: rgba(26, 46, 40, .48); backdrop-filter: blur(4px); }
+    @keyframes panel-in { from { opacity: 0; transform: translateY(13px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .office-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 17px 20px;
+      border-bottom: 1px solid #dbe5d2;
+      background: linear-gradient(110deg, #f3f7e9, #fffaf0);
+    }
+    .office-title { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .office-thumb { width: 90px; height: 65px; flex: 0 0 90px; object-fit: contain; }
+    .office-header h2 { margin: 0; font-family: Georgia, serif; font-size: 23px; }
+    .office-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .close-button {
+      display: grid;
+      width: 38px; height: 38px;
+      flex: 0 0 38px;
+      place-items: center;
+      border: 1px solid #cad9c2;
+      border-radius: 11px;
+      color: #42694f;
+      background: #fffef7;
+      font-size: 22px;
+      cursor: pointer;
+    }
+    .office-content { padding: 17px 20px 20px; }
+    .office-live-scene {
+      position: relative;
+      height: 118px;
+      overflow: hidden;
+      margin-bottom: 15px;
+      border: 1px solid #d7e0c9;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #eaf1e4 0 67%, #d8e7cd 67% 100%);
+    }
+    .office-live-scene::before {
+      position: absolute;
+      right: 10%; bottom: 19px; left: 10%;
+      height: 21px;
+      border: 1px solid #c8a873;
+      border-radius: 8px 8px 3px 3px;
+      background: linear-gradient(#c99450 0 18%, #e8c78c 18% 100%);
+      box-shadow: 0 6px 0 #b58349;
+      content: "";
+    }
+    .office-live-scene::after {
+      position: absolute;
+      bottom: 10px; left: 50%;
+      width: 62%; height: 2px;
+      transform: translateX(-50%);
+      background: rgba(77, 118, 77, .35);
+      content: "";
+    }
+    .scene-tag {
+      position: absolute;
+      z-index: 3;
+      top: 8px; left: 10px;
+      padding: 4px 7px;
+      border: 1px solid #c8d9bd;
+      border-radius: 999px;
+      color: #527553;
+      background: rgba(255, 253, 242, .9);
+      font-size: 8px;
+      font-weight: 1000;
+      letter-spacing: .1em;
+    }
+    .mini-unit {
+      position: absolute;
+      z-index: 2;
+      bottom: 15px;
+      width: 56px; height: 56px;
+      background-repeat: no-repeat;
+      background-size: 400% 500%;
+      filter: drop-shadow(0 2px 1px rgba(47, 42, 26, .2));
+      animation: mini-walk .88s steps(4, end) infinite;
+    }
+    .mini-unit.one { left: 24%; animation-delay: -.18s; }
+    .mini-unit.two { left: 44%; animation-delay: -.56s; }
+    .mini-unit.three { left: 64%; animation-delay: -.37s; }
+    @keyframes mini-walk {
+      from { background-position-x: 0%; }
+      to { background-position-x: 100%; }
+    }
+    .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+    .section-heading h3 { margin: 0; font-size: 16px; }
+    .section-heading span { color: #7b8b78; font-size: 11px; }
+    .recruit-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+    .recruit-card {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      align-items: stretch;
+      padding: 13px;
+      border: 1px solid #d5e0cb;
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(255, 254, 248, .96), rgba(247, 248, 236, .94));
+      box-shadow: 0 4px 12px rgba(61, 79, 52, .08);
+    }
+    .card-top { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+    .card-portrait {
+      position: relative;
+      width: 66px; height: 66px;
+      flex: 0 0 66px;
+      overflow: hidden;
+      border: 1px solid #d5ddc8;
+      border-radius: 13px;
+      background: radial-gradient(ellipse at center, #f8efcf, #e6eddb);
+    }
+    .drawer-cards .card-portrait {
+      width: 30%;
+      height: auto;
+      aspect-ratio: 1;
+      flex: 0 0 30%;
+      min-width: 78px;
+      max-width: 112px;
+      border-radius: 18px;
+      box-shadow: inset 0 0 0 3px rgba(255,255,255,.35), 0 5px 12px rgba(56,70,44,.1);
+    }
+    .card-portrait .sprite { filter: drop-shadow(0 1px 1px rgba(47,42,26,.2)); }
+    .card-title { min-width: 0; }
+    .card-title h4 { margin: 0 0 5px; font-family: Georgia, serif; font-size: 16px; line-height: 1.05; }
+    .role-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 7px;
+      border: 1px solid #c9d7bd;
+      border-radius: 999px;
+      color: #41634b;
+      background: #eaf2e2;
+      font-size: 9px;
+      font-weight: 1000;
+      letter-spacing: .06em;
+    }
+    .role-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5e9568; }
+    .role-pill.attack { color: #8b5145; background: #f9e9df; border-color: #e7c2a8; }
+    .role-pill.attack::before { background: #d27854; }
+    .role-pill.support { color: #5e568e; background: #efecfb; border-color: #d2cbea; }
+    .role-pill.support::before { background: #8a79c6; }
+    .card-desc { min-height: 35px; margin: 2px 0 9px; color: #6f8071; font-size: 11px; line-height: 1.4; }
+    .card-cost { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; margin-bottom: 9px; }
+    .cost-chip { padding: 4px 6px; border: 1px solid #e1d7b0; border-radius: 7px; color: #685631; background: #fbf4d9; font-size: 10px; font-weight: 900; }
+    .cost-chip.files { color: #456072; border-color: #c7d4dc; background: #eaf0f2; }
+    .drawer-cards .recruit-card {
+      display: grid;
+      grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
+      grid-template-rows: auto auto auto;
+      align-items: center;
+      gap: 5px 8px;
+      min-height: 166px;
+      padding: 8px;
+    }
+    .drawer-cards .card-top {
+      grid-column: 1;
+      grid-row: 1 / span 3;
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      gap: 7px;
+      margin: 0;
+    }
+    .drawer-cards .card-title { width: 100%; min-height: 42px; }
+    .drawer-cards .card-title h4 { margin-bottom: 4px; font-size: 14px; }
+    .drawer-cards .card-portrait {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+      flex: 0 0 auto;
+      min-width: 0;
+      max-width: none;
+      border-radius: 14px;
+    }
+    .drawer-cards .card-desc { display: none; }
+    .drawer-cards .owned-line { grid-column: 2; grid-row: 1; align-items: center; margin: 0; }
+    .drawer-cards .owned-line strong { font-size: 15px; font-weight: 1000; }
+    .drawer-cards .card-cost {
+      grid-column: 2;
+      grid-row: 2;
+      display: flex;
+      min-height: 40px;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-content: center;
+      align-items: flex-start;
+      justify-content: flex-start;
+      text-align: left;
+      gap: 3px 4px;
+      margin: 0;
+    }
+    .drawer-cards .cost-chip { align-self: flex-start; white-space: nowrap; text-align: left; }
+    .drawer-cards .recruit-button { grid-column: 2; grid-row: 3; width: 100%; min-height: 42px; }
+    .recruit-button {
+      min-height: 38px;
+      border: 1px solid #547e5b;
+      border-radius: 10px;
+      color: #fffdf5;
+      background: #628b65;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .recruit-button:hover { background: #4e7654; }
+    .recruit-button:disabled { color: #8d9b8c; border-color: #d9e0d5; background: #e9eee6; cursor: not-allowed; }
+    .recruit-button.unavailable { color: #758176; border-color: #d9e0d5; background: #e9eee6; cursor: not-allowed; }
+    @media (min-width: 821px) {
+      .orientation-button { display: inline-flex; align-items: center; }
+    }
+
+    .toast {
+      position: fixed;
+      z-index: 300;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      left: 50%;
+      max-width: calc(100vw - 30px);
+      padding: 10px 16px;
+      transform: translate(-50%, 12px);
+      border: 1px solid #dae3d1;
+      border-radius: 999px;
+      color: #294c3b;
+      background: rgba(255, 253, 244, .97);
+      box-shadow: 0 8px 26px rgba(36, 63, 47, .21);
+      font-size: 12px;
+      font-weight: 900;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .toast.visible { transform: translate(-50%, 0); opacity: 1; }
+
+    @media (max-width: 700px) {
+      body { padding: max(8px, env(safe-area-inset-top)) 9px max(12px, env(safe-area-inset-bottom)); }
+      .toolbar { align-items: flex-start; flex-direction: column; gap: 10px; margin-bottom: 9px; padding: 11px 12px; border-radius: 15px; }
+      .controls { width: 100%; }
+      .control-button { flex: 1; min-height: 38px; padding: 0 7px; font-size: 11px; }
+      .subtitle { font-size: 10px; }
+      .map-frame { border-width: 4px; border-radius: 15px; }
+      .legend { align-items: flex-start; flex-direction: column; gap: 5px; padding: 8px 10px; font-size: 10px; }
+      .actor .identity { display: none; }
+      .resources { gap: 3px; padding: 4px; border-radius: 11px; }
+      .resource { min-width: 0; gap: 4px; padding: 4px 5px; border-radius: 8px; }
+      .resource-icon { width: 20px; height: 20px; flex-basis: 20px; font-size: 10px; }
+      .resource-value { font-size: 10px; }
+      .resource-label { font-size: 7px; }
+      .nameplate { gap: 4px; padding: 4px 6px; }
+      .nameplate::before { width: 5px; height: 5px; flex-basis: 5px; }
+      .entry-cue { top: 2%; padding: 3px 6px; }
+      dialog { width: calc(100vw - 16px); max-height: 84svh; border-radius: 19px; }
+      .office-header { gap: 9px; padding: 11px 13px; }
+      .office-thumb { width: 65px; height: 50px; flex-basis: 65px; }
+      .office-header h2 { font-size: 19px; }
+      .office-header p { font-size: 10px; }
+      .office-content { padding: 12px; }
+      .office-live-scene { height: 92px; margin-bottom: 11px; }
+      .mini-unit { bottom: 13px; width: 47px; height: 47px; }
+      .section-heading { align-items: flex-start; flex-direction: column; gap: 3px; margin-bottom: 9px; }
+      .recruit-cards { grid-template-columns: 1fr; gap: 7px; }
+      .recruit-card { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 8px; border-radius: 13px; }
+      .card-top { grid-column: 1; gap: 8px; margin: 0; }
+      .card-portrait { width: 50px; height: 50px; flex-basis: 50px; }
+      .card-title h4 { font-size: 14px; }
+      .card-desc { grid-column: 1; min-height: 0; margin: 0; padding-left: 58px; font-size: 10px; }
+      .card-cost { grid-column: 1; margin: 0; padding-left: 58px; }
+      .recruit-button { grid-column: 2; grid-row: 1 / span 3; align-self: center; min-width: 78px; min-height: 42px; }
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      body { padding-left: 0; padding-right: 0; }
+      .map-frame.portrait-layout { width: 100%; max-width: none; margin-inline: 0; }
+      .map-frame {
+        width: 100%;
+        max-width: none;
+        aspect-ratio: 2 / 3;
+        margin-inline: 0;
+      }
+      .map-frame .terrain-landscape { display: none; }
+      .map-frame .terrain-portrait { display: block; }
+      .map-frame .location { transform: translate(-50%, -92%); }
+      .resources { top: 7px; right: 7px; }
+      .actor { width: clamp(17px, 4.25cqw, 24px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+      .actor { will-change: auto; }
+      .map-camera, .army-drawer { transition: none !important; }
+    }
+
+    @media (max-width: 700px) {
+      .army-toggle { bottom: max(9px, env(safe-area-inset-bottom)); min-height: 44px; gap: 7px; padding: 0 12px; font-size: 10px; }
+      .army-drawer { width: calc(100vw - 12px); max-height: 76svh; padding: 0 10px max(11px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+      .drawer-grip { margin: 7px auto 9px; }
+      .drawer-head { align-items: flex-start; margin-bottom: 9px; }
+      .drawer-heading h2 { font-size: 18px; }
+      .drawer-heading p { max-width: 240px; font-size: 9px; }
+      .army-total { padding: 5px 7px; font-size: 9px; }
+      .balance-strip { grid-template-columns: 1fr; gap: 6px; margin-top: 8px; }
+      .balance-box { padding: 7px 9px; font-size: 9px; }
+      .supply-drop { transform: translate(-50%, -50%) scale(.88); }
+    }
+    @media (max-width: 820px) and (orientation: portrait) {
+      .drawer-cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
+        overflow: visible;
+        padding: 2px 0 8px;
+      }
+      .drawer-cards .recruit-card {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex-direction: column;
+        align-self: stretch;
+        gap: 5px;
+        padding: 6px 5px;
+        border-radius: 12px;
+      }
+      .drawer-cards .card-top {
+        display: flex;
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 7px;
+        margin: 0;
+      }
+      .drawer-cards .card-title { min-height: 30px; text-align: center; }
+      .drawer-cards .card-title h4 { margin: 0; font-size: clamp(9px, 3.2vw, 14px); line-height: 1.05; overflow-wrap: anywhere; }
+      .drawer-cards .role-pill { gap: 3px; padding: 3px 4px; font-size: 7px; }
+      .drawer-cards .role-pill::before { width: 5px; height: 5px; }
+      .drawer-cards .card-portrait {
+        align-self: center;
+        width: min(100%, 148px);
+        height: auto;
+        aspect-ratio: 1;
+        flex: 0 0 auto;
+        min-width: 0;
+        max-width: none;
+        border-radius: 13px;
+      }
+      .drawer-cards .owned-line { flex-direction: row; align-items: center; justify-content: space-between; gap: 2px; min-height: 18px; margin: 0; font-size: clamp(7px, 2.1vw, 9px); white-space: nowrap; }
+      .drawer-cards .owned-line strong { font-size: 13px; font-weight: 1000; }
+      .drawer-cards .card-cost { min-height: 38px; align-content: center; align-items: center; justify-content: center; gap: 3px 4px; margin: 0 auto; text-align: center; }
+      .drawer-cards .cost-chip { align-self: flex-start; padding: 3px 5px; border-radius: 6px; font-size: clamp(7px, 2vw, 9px); line-height: 1.1; white-space: nowrap; }
+      .drawer-cards .recruit-button { width: 100%; min-height: 38px; margin-top: auto; padding: 4px 2px; border-radius: 9px; font-size: clamp(8px, 2.4vw, 10px); line-height: 1.05; }
+      .mobile-slider-hint { display: none; }
+    }
+
+    @media (max-width: 920px) and (orientation: landscape) {
+      body { padding: 5px 0; }
+      .toolbar { margin-bottom: 6px; padding: 6px 10px; border-radius: 11px; }
+      h1 { font-size: 18px; }
+      .eyebrow { margin-bottom: 1px; font-size: 8px; }
+      .subtitle { margin-top: 1px; font-size: 9px; }
+      .control-button { min-height: 32px; padding: 0 8px; font-size: 10px; }
+      .map-frame { border-width: 3px; border-radius: 11px; }
+      .actor { width: clamp(17px, 1.65cqw, 30px); }
+      .legend { margin-top: 5px; padding: 5px 8px; font-size: 9px; }
+    }
+
+    @media (max-width: 920px) and (orientation: landscape) {
+      .army-drawer { max-height: 84svh; padding-inline: 10px; }
+      .drawer-grip { margin: 5px auto 7px; }
+      .drawer-head { margin-bottom: 7px; }
+      .drawer-heading h2 { font-size: 18px; }
+      .drawer-cards { gap: 6px; }
+      .drawer-cards .recruit-card {
+        box-sizing: border-box;
+        grid-template-columns: minmax(0, 1.2fr) minmax(88px, 1fr);
+        grid-template-rows: 20px 18px 124px;
+        align-items: stretch;
+        gap: 4px 7px;
+        height: 184px;
+        min-height: 184px;
+        padding: 6px;
+      }
+      .drawer-cards .card-top { display: contents; }
+      .drawer-cards .card-title { grid-column: 1; grid-row: 1; align-self: center; min-height: 0; width: auto; text-align: left; }
+      .drawer-cards .card-title h4 { overflow: hidden; margin: 0; font-size: 12px; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
+      .drawer-cards .card-portrait {
+        box-sizing: border-box;
+        grid-column: 1;
+        grid-row: 3;
+        align-self: start;
+        justify-self: center;
+        width: 124px !important;
+        min-width: 124px !important;
+        max-width: 124px !important;
+        height: 124px !important;
+        flex: 0 0 124px !important;
+        aspect-ratio: auto;
+        border-radius: 11px;
+      }
+      .drawer-cards .owned-line {
+        grid-column: 1;
+        grid-row: 2;
+        display: flex;
+        min-height: 0;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 5px;
+        margin: 0;
+        font-size: 9px;
+        white-space: nowrap;
+      }
+      .drawer-cards .owned-line strong { font-size: 13px; }
+      .drawer-cards .card-cost {
+        box-sizing: border-box;
+        grid-column: 2;
+        grid-row: 3;
+        align-content: flex-start;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 3px 4px;
+        margin: 0;
+        padding: 2px 0 41px;
+        text-align: left;
+      }
+      .drawer-cards .cost-chip { padding: 3px 4px; font-size: 8px; }
+      .drawer-cards .recruit-button {
+        grid-column: 2;
+        grid-row: 3;
+        align-self: end;
+        width: 100%;
+        min-height: 36px;
+        margin: 0;
+        font-size: 9px;
+      }
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .drawer-cards .card-cost { width: 100%; align-items: flex-start; justify-content: flex-start; text-align: left; }
+      .drawer-cards .cost-chip { align-self: flex-start; text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section id="mapFrame" class="map-frame" aria-label="Isometric player office map with walking patrols">
+      <div id="mapCamera" class="map-camera">
+        <img class="terrain terrain-landscape" src="maps/first-player-office-base.png" alt="">
+        <img class="terrain terrain-portrait" src="maps/first-player-office-base-portrait.png" alt="">
+        <div id="world" class="world"></div>
+        <div id="dropLayer" class="drop-layer" aria-label="Supply drops"></div>
+      </div>
+
+      <aside class="resources" aria-label="Player resources">
+        <div class="resource gold"><span class="resource-icon" aria-hidden="true">$</span><span><b id="goldValue" class="resource-value">1,250</b><small class="resource-label">Credits</small></span></div>
+        <div class="resource files"><span class="resource-icon" aria-hidden="true">≡</span><span><b id="filesValue" class="resource-value">18</b><small class="resource-label">Case files</small></span></div>
+        <div class="resource influence"><span class="resource-icon" aria-hidden="true">✦</span><span><b id="influenceValue" class="resource-value">8</b><small class="resource-label">Influence</small></span></div>
+      </aside>
+    </section>
+
+    <footer id="legend" class="legend">
+      <div class="status"><span class="dot"></span><span><strong id="unitCount">12 crew members</strong> · tap <strong>Paper &amp; Co.</strong> or open Army &amp; Training</span></div>
+      <span>Player office · rival legal firm · training center</span>
+    </footer>
+  </main>
+
+  <dialog id="officeDialog" aria-labelledby="officeTitle">
+    <header class="office-header">
+      <div class="office-title">
+        <img class="office-thumb" src="buildings/office-modern-01.png" alt="">
+        <div>
+          <h2 id="officeTitle">Paper &amp; Co. Office</h2>
+          <p>Train a crew member. New recruits join the patrol outside.</p>
+        </div>
+      </div>
+      <button class="close-button" id="closeOffice" type="button" aria-label="Close office">×</button>
+    </header>
+    <div class="office-content">
+      <div class="office-live-scene" aria-label="A small animated crew training scene">
+        <span class="scene-tag">CREW TRAINING · LIVE</span>
+        <span class="mini-unit one"></span>
+        <span class="mini-unit two"></span>
+        <span class="mini-unit three"></span>
+      </div>
+      <div class="section-heading">
+        <h3>Ready to build the team?</h3>
+        <span>Recruitment happens in the field panel.</span>
+      </div>
+      <button id="openArmyButton" class="control-button primary" type="button">Open Army &amp; Training&nbsp; ↓</button>
+    </div>
+  </dialog>
+  <button id="armyToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="armyDrawer">
+    <span class="toggle-plus" aria-hidden="true">+</span><span>OPEN ARMY &amp; TRAINING</span><span id="armyToggleCount" class="toggle-count">12</span>
+  </button>
+  <section id="armyDrawer" class="army-drawer" aria-label="Army and unit training" aria-hidden="true">
+    <div class="drawer-grip" aria-hidden="true"></div>
+    <header class="drawer-head">
+      <div class="drawer-heading"><h2>Your Army &amp; Training</h2></div>
+      <div class="drawer-head-actions"><span id="armyTotal" class="army-total">12 units</span><button id="closeArmy" class="drawer-close" type="button" aria-label="Close army panel">×</button></div>
+    </header>
+    <div class="drawer-cards">
+      <article class="recruit-card" data-card="defense">
+        <div class="card-top"><div class="card-portrait" data-hero="defense"><span class="sprite"></span></div><div class="card-title"><h4>Office Guard</h4></div></div>
+        <p class="card-desc">Reliable protection. Hard to move, harder to invoice.</p>
+        <div class="owned-line"><span>Уже нанят</span><strong data-owned>0</strong></div>
+        <div class="card-cost"><span class="cost-chip">$90 Credits</span><span class="cost-chip files">1 Case File</span></div>
+        <button class="recruit-button" type="button">Train Guard</button>
+      </article>
+      <article class="recruit-card" data-card="attack">
+        <div class="card-top"><div class="card-portrait" data-hero="attack"><span class="sprite"></span></div><div class="card-title"><h4>Trial Advocate</h4></div></div>
+        <p class="card-desc">Fast offense with a talent for finding the weak clause.</p>
+        <div class="owned-line"><span>Уже нанят</span><strong data-owned>0</strong></div>
+        <div class="card-cost"><span class="cost-chip">$150 Credits</span><span class="cost-chip files">2 Case Files</span></div>
+        <button class="recruit-button" type="button">Train Advocate</button>
+      </article>
+      <article class="recruit-card" data-card="support">
+        <div class="card-top"><div class="card-portrait" data-hero="support"><span class="sprite"></span></div><div class="card-title"><h4>Case Analyst</h4></div></div>
+        <p class="card-desc">Finds leverage and keeps nearby allies coordinated.</p>
+        <div class="owned-line"><span>Уже нанят</span><strong data-owned>0</strong></div>
+        <div class="card-cost"><span class="cost-chip">$120 Credits</span><span class="cost-chip files" title="1 Case File and 1 Influence">1 File + 1 Influence</span></div>
+        <button class="recruit-button" type="button">Train Analyst</button>
+      </article>
+    </div>
+  </section>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const world = document.getElementById("world");
+      const mapFrame = document.getElementById("mapFrame");
+      const mapCamera = document.getElementById("mapCamera");
+      const dropLayer = document.getElementById("dropLayer");
+      const legend = document.getElementById("legend");
+      const dialog = document.getElementById("officeDialog");
+      const armyDrawer = document.getElementById("armyDrawer");
+      const armyToggle = document.getElementById("armyToggle");
+      const toastElement = document.getElementById("toast");
+      const portraitQuery = window.matchMedia("(max-width: 820px) and (orientation: portrait)");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const officePool = [
+        { src: "buildings/office-modern-01.png", name: "PAPER & CO." },
+        { src: "buildings/office-modern-02.png", name: "NORTHSTAR LEGAL" }
+      ];
+      const trainingCenter = { src: "buildings/training-center.png", name: "TRAINING CENTER" };
+
+      const walkers = [
+        { atlas: "units/attacker-walk-atlas-a.png", row: 0, rows: 5, gait: "walk", role: "support", name: "Associate" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 1, rows: 5, gait: "walk", role: "attack", name: "Field Counsel" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 2, rows: 5, gait: "walk", role: "defense", name: "Senior Partner" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 3, rows: 5, gait: "walk", role: "attack", name: "Trial Counsel" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 4, rows: 5, gait: "walk", role: "support", name: "Brief Clerk" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 0, rows: 5, gait: "walk", role: "support", name: "Case Investigator" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 1, rows: 5, gait: "walk", role: "support", name: "Legal Analyst" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 2, rows: 5, gait: "walk", role: "attack", name: "Barrister" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 3, rows: 5, gait: "walk", role: "defense", name: "Records Clerk" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 4, rows: 5, gait: "walk", role: "defense", name: "Partner" }
+      ];
+      const guardUnit = { atlas: "units/guard-spritesheet-4x4.png", row: 0, rows: 4, attackRow: 1, gait: "walk", role: "defense", name: "Office Guard" };
+      const trialUnit = { atlas: "units/trial-attorney-spritesheet-4x4.png", row: 0, rows: 4, attackRow: 1, gait: "walk", role: "attack", name: "Trial Attorney" };
+      const associateUnit = { atlas: "units/associate-attorney-spritesheet-4x4.png", row: 0, rows: 4, attackRow: 2, gait: "walk", role: "support", name: "Office Associate" };
+      const crewCatalog = [guardUnit, trialUnit, associateUnit, ...walkers.slice(0, 9)];
+      const recruitCards = {
+        defense: { person: guardUnit, name: "Office Guard", role: "defense", hp: 190, vsCrew: 14, vsOffice: 6, cost: { gold: 90, files: 1, influence: 0 } },
+        attack: { person: walkers[7], name: "Trial Advocate", role: "attack", hp: 112, vsCrew: 22, vsOffice: 18, cost: { gold: 150, files: 2, influence: 0 } },
+        support: { person: walkers[4], name: "Case Analyst", role: "support", hp: 100, vsCrew: 9, vsOffice: 7, supportBoost: .15, cost: { gold: 120, files: 1, influence: 1 } }
+      };
+      const fieldStatuses = [
+        "Clause spotted", "Still on record", "Due diligence", "A brief objection", "Exhibit A secured", "Noted for appeal",
+        "Calmly proceeding", "Within policy", "The file is watching", "Waiting on counsel", "Motion carried", "Coffee pending",
+        "No loose ends", "Confidence: documented", "Checking the footnotes", "Proceeding professionally"
+      ];
+      const supplyCycle = [
+        { type: "credits", amount: 160, className: "credits", label: "+160" },
+        { type: "files", amount: 2, className: "files", label: "+2 files" },
+        { type: "influence", amount: 1, className: "influence", label: "+1 influence" }
+      ];
+      const MAX_ARMY_SIZE = 18;
+
+      const routes = {
+        landscape: [
+          [[.30,.45],[.36,.51],[.40,.58],[.45,.65],[.52,.70],[.61,.72]],
+          [[.67,.34],[.64,.42],[.62,.50],[.68,.57],[.74,.64],[.82,.69]],
+          [[.31,.22],[.40,.18],[.49,.16],[.58,.17],[.66,.20],[.73,.26]],
+          [[.26,.70],[.36,.75],[.47,.78],[.58,.77],[.69,.74],[.78,.70]],
+          [[.09,.58],[.17,.64],[.27,.68],[.37,.70],[.47,.72],[.55,.73]],
+          [[.89,.43],[.85,.50],[.81,.58],[.80,.65],[.85,.70],[.91,.72]],
+          [[.29,.34],[.36,.40],[.44,.45],[.52,.47],[.60,.45],[.66,.42]]
+        ],
+        portrait: [
+          [[.34,.03],[.30,.11],[.32,.20],[.39,.28],[.47,.34]],
+          [[.25,.18],[.31,.27],[.39,.34],[.49,.39],[.58,.43]],
+          [[.63,.29],[.57,.37],[.50,.45],[.45,.52],[.50,.60]],
+          [[.34,.48],[.43,.55],[.52,.61],[.57,.69],[.50,.76]],
+          [[.53,.56],[.49,.64],[.43,.71],[.48,.78],[.60,.83]],
+          [[.24,.60],[.34,.67],[.43,.74],[.55,.79],[.67,.83]],
+          [[.63,.62],[.56,.70],[.49,.77],[.58,.85],[.69,.93]]
+        ]
+      };
+
+      const officeSlots = {
+        landscape: [{ x: 20, y: 60, w: 19 }, { x: 81, y: 54, w: 17 }],
+        portrait: [{ x: 70, y: 22, w: 36 }, { x: 27, y: 52, w: 35 }]
+      };
+      const academySlots = {
+        landscape: { x: 54, y: 70, w: 19 },
+        portrait: { x: 65, y: 85, w: 38 }
+      };
+      const resources = { gold: 1250, files: 18, influence: 8 };
+      let isPortrait = portraitQuery.matches;
+      let forcedPortrait = null;
+      let isPaused = false;
+      let rafId = 0;
+      let lastTime = 0;
+      let toastTimer = 0;
+      let cameraReturnTimer = 0;
+      let nextSupplyIndex = 0;
+      let ownOfficeAnchor = { x: 0.24, y: 0.59 };
+      let officeOrder = shuffle(officePool);
+      let unitSpecs = shuffle(crewCatalog).map(person => ({ person }));
+      let actors = [];
+      let routeOccupancy = [];
+
+      const frameX = [0, 33.333333, 66.666667, 100];
+      const frameY = rows => Array.from({ length: rows }, (_, i) => rows === 1 ? 0 : i * 100 / (rows - 1));
+
+      function shuffle(items) {
+        const copy = [...items];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function activeMode() { return isPortrait ? "portrait" : "landscape"; }
+
+      function makeLocation(item, slot, kind, own = false) {
+        const location = document.createElement(own ? "button" : "div");
+        location.className = `location ${kind}${own ? " player-office" : ""}`;
+        if (own) {
+          location.type = "button";
+          location.setAttribute("aria-label", "Enter Paper and Company office to train a crew");
+          location.addEventListener("click", openOffice);
+          ownOfficeAnchor = { x: slot.x / 100 + (isPortrait ? .075 : .075), y: slot.y / 100 - (isPortrait ? .035 : .025) };
+        }
+        location.style.setProperty("--x", `${slot.x}%`);
+        location.style.setProperty("--y", `${slot.y}%`);
+        location.style.setProperty("--w", `${slot.w}%`);
+        const image = document.createElement("img");
+        image.src = item.src;
+        image.alt = "";
+        image.draggable = false;
+        const label = document.createElement("span");
+        label.className = "nameplate";
+        label.textContent = item.name;
+        location.append(image, label);
+        if (own) {
+          const cue = document.createElement("span");
+          cue.className = "entry-cue";
+          cue.textContent = "↗ ENTER";
+          location.append(cue);
+        }
+        world.append(location);
+      }
+
+      function routeMetrics(route) {
+        const width = world.clientWidth;
+        const height = world.clientHeight;
+        const points = route.map(([x, y]) => ({ x: x * width, y: y * height }));
+        const lengths = [];
+        let total = 0;
+        for (let i = 0; i < points.length - 1; i++) {
+          const length = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+          lengths.push(length);
+          total += length;
+        }
+        return { points, lengths, total };
+      }
+
+      function pointAtDistance(metrics, distance) {
+        let rest = distance;
+        for (let i = 0; i < metrics.lengths.length; i++) {
+          const length = metrics.lengths[i];
+          if (rest <= length || i === metrics.lengths.length - 1) {
+            const a = metrics.points[i];
+            const b = metrics.points[i + 1];
+            const t = length ? Math.min(1, rest / length) : 0;
+            return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          }
+          rest -= length;
+        }
+        return metrics.points[0];
+      }
+
+      function closestRoutePosition(routesForMode, target) {
+        let best = { routeIndex: 0, distance: 0, d2: Infinity };
+        routesForMode.forEach((route, routeIndex) => {
+          const metrics = routeMetrics(route);
+          let travelled = 0;
+          metrics.points.forEach((point, pointIndex) => {
+            const d2 = (point.x - target.x * world.clientWidth) ** 2 + (point.y - target.y * world.clientHeight) ** 2;
+            if (d2 < best.d2) best = { routeIndex, distance: travelled, d2 };
+            travelled += metrics.lengths[pointIndex] || 0;
+          });
+        });
+        return best;
+      }
+
+      function makeActor(spec, withArrivalEffect = false) {
+        const person = spec.person;
+        const routeSet = routes[activeMode()];
+        let routeIndex;
+        let start;
+        if (withArrivalEffect) {
+          const target = {
+            x: Math.min(.94, ownOfficeAnchor.x + (Math.random() - .5) * .04),
+            y: Math.max(.04, ownOfficeAnchor.y + (Math.random() - .5) * .035)
+          };
+          const closest = closestRoutePosition(routeSet, target);
+          routeIndex = closest.routeIndex;
+          start = closest.distance;
+        } else {
+          routeIndex = actors.length % routeSet.length;
+        }
+        const metrics = routeMetrics(routeSet[routeIndex]);
+        const routeSlot = routeOccupancy[routeIndex] || 0;
+        routeOccupancy[routeIndex] = routeSlot + 1;
+        if (!withArrivalEffect) start = metrics.total * 2 * ((routeSlot + .5) / 3);
+        const actor = document.createElement("div");
+        actor.className = `actor${withArrivalEffect ? " spawned" : ""}`;
+        const quip = fieldStatuses[Math.floor(Math.random() * fieldStatuses.length)];
+        actor.title = `${spec.recruitedName || person.name} · ${quip}`;
+        actor.setAttribute("aria-label", actor.title);
+        const shadow = document.createElement("span");
+        shadow.className = "actor-shadow";
+        const sprite = document.createElement("span");
+        sprite.className = "sprite";
+        sprite.style.backgroundImage = `url("${person.atlas}")`;
+        sprite.style.backgroundSize = `400% ${person.rows === 5 ? 500 : 400}%`;
+        const impact = document.createElement("span");
+        impact.className = "impact-mark";
+        impact.textContent = "✦";
+        impact.setAttribute("aria-hidden", "true");
+        const identity = document.createElement("span");
+        identity.className = "identity";
+        identity.textContent = quip;
+        actor.append(shadow, sprite, impact, identity);
+        if (withArrivalEffect) {
+          const arrival = document.createElement("span");
+          arrival.className = "arrival-label";
+          arrival.textContent = "NEW TEAMMATE";
+          actor.append(arrival);
+        }
+        world.append(actor);
+
+        const point = pointAtDistance(metrics, start <= metrics.total ? start : metrics.total * 2 - start);
+        actor.style.left = `${point.x}px`;
+        actor.style.top = `${point.y}px`;
+        const speedRatio = .014 + Math.random() * .002;
+        const instance = {
+          el: actor,
+          sprite,
+          row: person.row,
+          rows: person.rows,
+          rowY: frameY(person.rows)[person.row],
+          walkRowY: frameY(person.rows)[person.row],
+          attackRowY: person.attackRow == null ? null : frameY(person.rows)[person.attackRow],
+          gait: person.gait,
+          metrics,
+          distance: start,
+          speed: world.clientWidth * speedRatio,
+          interval: .32 + Math.random() * .08,
+          strikeTimer: .8 + Math.random() * 3.5,
+          strikeRemaining: 0,
+          strikeInterval: 3.5 + Math.random() * 2.2,
+          frameTimer: Math.random() * .2,
+          frameIndex: Math.floor(Math.random() * 4),
+          direction: 1,
+          previousX: point.x,
+          role: spec.role || person.role || "support"
+        };
+        actors.push(instance);
+        if (withArrivalEffect) window.setTimeout(() => actor.classList.remove("spawned"), 1850);
+        return instance;
+      }
+
+      function renderScene() {
+        window.clearTimeout(cameraReturnTimer);
+        mapCamera.style.transform = "translate3d(0, 0, 0) scale(1)";
+        world.replaceChildren();
+        actors = [];
+        routeOccupancy = Array(routes[activeMode()].length).fill(0);
+        mapFrame.classList.toggle("portrait-layout", isPortrait);
+        const mode = activeMode();
+        officeOrder.forEach((office, index) => {
+          makeLocation(office, officeSlots[mode][index], "office", office.name === "PAPER & CO.");
+        });
+        makeLocation(trainingCenter, academySlots[mode], "training");
+        unitSpecs.forEach(spec => makeActor(spec, false));
+        renderActors(0);
+        updateHud();
+      }
+
+      function renderActors(deltaSeconds) {
+        for (const actor of actors) {
+          actor.distance = (actor.distance + actor.speed * deltaSeconds) % (actor.metrics.total * 2);
+          const forward = actor.distance <= actor.metrics.total;
+          const distance = forward ? actor.distance : actor.metrics.total * 2 - actor.distance;
+          const point = pointAtDistance(actor.metrics, distance);
+          const dx = point.x - actor.previousX;
+          if (dx < -.1) actor.direction = -1;
+          else if (dx > .1) actor.direction = 1;
+          actor.previousX = point.x;
+          actor.el.style.left = `${point.x}px`;
+          actor.el.style.top = `${point.y}px`;
+          actor.el.style.zIndex = `${20 + Math.round(point.y / Math.max(1, world.clientHeight) * 20)}`;
+
+          if (actor.strikeRemaining > 0) {
+            actor.strikeRemaining -= deltaSeconds;
+            if (actor.strikeRemaining <= 0) {
+              actor.el.classList.remove("striking", "strike-left");
+              actor.rowY = actor.walkRowY;
+              actor.frameIndex = 0;
+              actor.frameTimer = 0;
+              actor.strikeTimer = actor.strikeInterval;
+            }
+          } else {
+            actor.strikeTimer -= deltaSeconds;
+            if (actor.strikeTimer <= 0) {
+              actor.strikeRemaining = .68;
+              actor.el.classList.add("striking");
+              actor.el.classList.toggle("strike-left", actor.direction < 0);
+              actor.rowY = actor.attackRowY ?? actor.walkRowY;
+              actor.frameIndex = 0;
+              actor.frameTimer = 0;
+            }
+          }
+
+          const duringAttack = actor.strikeRemaining > 0;
+          const frameInterval = duringAttack && actor.attackRowY != null ? .14 : actor.interval;
+          if (duringAttack && actor.attackRowY == null) actor.frameIndex = 0;
+          else actor.frameTimer += deltaSeconds;
+          if (!(duringAttack && actor.attackRowY == null) && actor.frameTimer >= frameInterval) {
+            const steps = Math.floor(actor.frameTimer / frameInterval);
+            actor.frameIndex = (actor.frameIndex + steps) % 4;
+            actor.frameTimer %= frameInterval;
+          }
+          actor.sprite.style.backgroundPosition = `${frameX[actor.frameIndex]}% ${actor.rowY}%`;
+          actor.sprite.style.setProperty("--facing", String(actor.direction));
+        }
+      }
+
+      function animate(now) {
+        if (!lastTime) lastTime = now;
+        const delta = Math.min(.045, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+        renderActors(delta);
+        rafId = window.requestAnimationFrame(animate);
+      }
+
+      function openOffice() {
+        setArmyOpen(false);
+        if (!dialog.open) dialog.showModal();
+      }
+      function closeOffice() { if (dialog.open) dialog.close(); }
+
+      function setArmyOpen(open) {
+        armyDrawer.classList.toggle("open", open);
+        armyDrawer.setAttribute("aria-hidden", String(!open));
+        armyDrawer.inert = !open;
+        armyToggle.setAttribute("aria-expanded", String(open));
+      }
+
+      function focusCameraOn(actor) {
+        if (reducedMotion) return;
+        window.clearTimeout(cameraReturnTimer);
+        const scale = 1.12;
+        const x = Number.parseFloat(actor.el.style.left) || 0;
+        const y = Number.parseFloat(actor.el.style.top) || 0;
+        const targetX = mapFrame.clientWidth * .5;
+        const targetY = mapFrame.clientHeight * (isPortrait ? .39 : .43);
+        const tx = targetX - x * scale;
+        const ty = targetY - y * scale;
+        mapCamera.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+        cameraReturnTimer = window.setTimeout(() => {
+          mapCamera.style.transform = "translate3d(0, 0, 0) scale(1)";
+        }, 2400);
+      }
+
+      function showToast(message) {
+        toastElement.textContent = message;
+        toastElement.classList.add("visible");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => toastElement.classList.remove("visible"), 1900);
+      }
+
+      function getResourceShortages(cost) {
+        const shortages = [];
+        if (resources.gold < cost.gold) shortages.push(`${cost.gold - resources.gold} Credits`);
+        if (resources.files < cost.files) {
+          const missingFiles = cost.files - resources.files;
+          shortages.push(`${missingFiles} Case File${missingFiles === 1 ? "" : "s"}`);
+        }
+        if (resources.influence < cost.influence) shortages.push(`${cost.influence - resources.influence} Influence`);
+        return shortages;
+      }
+
+      function updateHud() {
+        document.getElementById("goldValue").textContent = resources.gold.toLocaleString("en-US");
+        document.getElementById("filesValue").textContent = resources.files.toLocaleString("en-US");
+        document.getElementById("influenceValue").textContent = resources.influence.toLocaleString("en-US");
+        const armySize = unitSpecs.length;
+        const armyFull = armySize >= MAX_ARMY_SIZE;
+        const capacityLabel = `${armySize} / ${MAX_ARMY_SIZE}`;
+        document.getElementById("unitCount").textContent = `${capacityLabel} crew members`;
+        const armyTotal = document.getElementById("armyTotal");
+        armyTotal.textContent = capacityLabel;
+        armyTotal.title = `${armySize} of ${MAX_ARMY_SIZE} army spaces used`;
+        armyTotal.setAttribute("aria-label", `${armySize} of ${MAX_ARMY_SIZE} army spaces used`);
+        document.getElementById("armyToggleCount").textContent = `${armySize}/${MAX_ARMY_SIZE}`;
+        const counts = { defense: 0, attack: 0, support: 0 };
+        unitSpecs.forEach(spec => { counts[spec.role || spec.person.role || "support"]++; });
+        for (const cardElement of document.querySelectorAll(".recruit-card")) {
+          const key = cardElement.dataset.card;
+          const template = recruitCards[key];
+          const cost = template.cost;
+          const shortages = getResourceShortages(cost);
+          const canAfford = !armyFull && shortages.length === 0;
+          const button = cardElement.querySelector(".recruit-button");
+          cardElement.querySelector("[data-owned]").textContent = String(counts[key]);
+          button.disabled = false;
+          button.setAttribute("aria-disabled", String(!canAfford));
+          button.classList.toggle("unavailable", !canAfford);
+          if (!button.dataset.trainLabel) button.dataset.trainLabel = button.textContent;
+          button.textContent = canAfford ? button.dataset.trainLabel : armyFull ? "Army full" : "Cannot train";
+          button.title = canAfford
+            ? `Train ${template.name}; it joins the map immediately`
+            : armyFull
+              ? `Army limit reached (${armySize}/${MAX_ARMY_SIZE}). Time to fight a rival office.`
+              : `Cannot train. Missing: ${shortages.join(", ")}`;
+        }
+      }
+
+      function buildUnit(key) {
+        const template = recruitCards[key];
+        if (!template) return;
+        if (unitSpecs.length >= MAX_ARMY_SIZE) {
+          showToast(`Army full (${unitSpecs.length}/${MAX_ARMY_SIZE}). Time to fight a rival office.`);
+          return;
+        }
+        const { cost } = template;
+        const shortages = getResourceShortages(cost);
+        if (shortages.length) {
+          showToast(`Can't train ${template.name}: missing ${shortages.join(", ")}.`);
+          return;
+        }
+        resources.gold -= cost.gold;
+        resources.files -= cost.files;
+        resources.influence -= cost.influence;
+        const spec = { person: template.person, recruitedName: template.name, role: template.role };
+        unitSpecs.push(spec);
+        const newActor = makeActor(spec, true);
+        updateHud();
+        focusCameraOn(newActor);
+        if (unitSpecs.length >= MAX_ARMY_SIZE) showToast(`Army full (${unitSpecs.length}/${MAX_ARMY_SIZE}). Time to fight a rival office.`);
+        else showToast(`${template.name} joined · camera following briefly`);
+      }
+
+      function dropSupply() {
+        if (document.hidden) return;
+        const supply = supplyCycle[nextSupplyIndex % supplyCycle.length];
+        nextSupplyIndex++;
+        const drop = document.createElement("button");
+        drop.type = "button";
+        drop.className = `supply-drop ${supply.className}`;
+        drop.style.setProperty("--x", `${12 + Math.random() * 76}%`);
+        drop.style.setProperty("--y", `${18 + Math.random() * 68}%`);
+        drop.setAttribute("aria-label", `Collect supply drop: ${supply.label}`);
+        drop.title = `Collect ${supply.label}`;
+        drop.innerHTML = `<span class="drop-canopy" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="drop-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="gift-crate" aria-hidden="true"><i></i></span><span class="drop-label">${supply.label}</span>`;
+        drop.addEventListener("click", () => {
+          if (supply.type === "credits") resources.gold += supply.amount;
+          else if (supply.type === "files") resources.files += supply.amount;
+          else resources.influence += supply.amount;
+          drop.classList.add("collecting");
+          drop.disabled = true;
+          window.setTimeout(() => drop.remove(), 260);
+          updateHud();
+          showToast(`Supply secured: ${supply.label}`);
+        }, { once: true });
+        dropLayer.append(drop);
+        window.setTimeout(() => drop.remove(), 22000);
+      }
+
+      function handleOrientation() {
+        const nextPortrait = forcedPortrait === null ? portraitQuery.matches : forcedPortrait;
+        if (nextPortrait !== isPortrait) {
+          isPortrait = nextPortrait;
+          renderScene();
+        }
+      }
+
+      function configureCardPortraits() {
+        const cardPeople = {
+          defense: guardUnit,
+          attack: walkers[7],
+          support: walkers[4]
+        };
+        document.querySelectorAll(".recruit-card").forEach(card => {
+          const person = cardPeople[card.dataset.card];
+          const sprite = card.querySelector(".card-portrait .sprite");
+          sprite.style.backgroundImage = `url("${person.atlas}")`;
+          sprite.style.setProperty("--portrait-sheet-size", `600% ${person.rows * 150}%`);
+          sprite.style.setProperty("--portrait-y", `${((person.row + 0.32 - 1 / 3) / (person.rows - 2 / 3)) * 100}%`);
+          card.querySelector(".card-portrait").classList.toggle("storyboard-16", card.dataset.card === "defense");
+          sprite.style.animationDelay = `${Math.random() * -2.7}s, ${Math.random() * -2.7}s`;
+        });
+        const previewPeople = [walkers[0], walkers[5], walkers[2]];
+        document.querySelectorAll(".office-live-scene .mini-unit").forEach((sprite, index) => {
+          const person = previewPeople[index];
+          sprite.style.backgroundImage = `url("${person.atlas}")`;
+          sprite.style.backgroundPosition = `0% ${frameY(person.rows)[person.row]}%`;
+        });
+      }
+
+      document.getElementById("closeOffice").addEventListener("click", closeOffice);
+      document.getElementById("openArmyButton").addEventListener("click", () => {
+        closeOffice();
+        setArmyOpen(true);
+      });
+      armyToggle.addEventListener("click", () => setArmyOpen(armyToggle.getAttribute("aria-expanded") !== "true"));
+      document.getElementById("closeArmy").addEventListener("click", () => setArmyOpen(false));
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && armyToggle.getAttribute("aria-expanded") === "true") {
+          setArmyOpen(false);
+          armyToggle.focus();
+        }
+      });
+      dialog.addEventListener("click", event => { if (event.target === dialog) closeOffice(); });
+      document.querySelectorAll(".recruit-card").forEach(card => {
+        card.querySelector(".recruit-button").addEventListener("click", () => buildUnit(card.dataset.card));
+      });
+      portraitQuery.addEventListener?.("change", handleOrientation);
+      window.addEventListener("resize", handleOrientation, { passive: true });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && !isPaused) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+          lastTime = 0;
+        } else if (!document.hidden && !isPaused && !rafId) {
+          rafId = window.requestAnimationFrame(animate);
+        }
+      });
+
+      configureCardPortraits();
+      setArmyOpen(false);
+      renderScene();
+      window.setTimeout(dropSupply, 6500);
+      window.setInterval(dropSupply, 24000);
+      if (!reducedMotion) {
+        rafId = window.requestAnimationFrame(animate);
+      } else {
+        isPaused = true;
+        legend.classList.add("paused");
+      }
+    })();
+  </script>
+</body>
+</html>
