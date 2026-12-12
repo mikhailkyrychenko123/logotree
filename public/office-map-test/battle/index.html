@@ -32,6 +32,7 @@
     .field-world.is-trap-focused { transform:translate(var(--camera-pan-x,0px),var(--camera-pan-y,0px)) scale(1.4); }
     .field.trap-replaying .field-world * { animation-play-state:paused!important; }
     .field.trap-replaying .field-world .battle-unit.down .unit-sprite,.field.trap-replaying .field-world .unit-rip-sign:not(.is-pending) { animation-play-state:running!important; }
+    /* Map props stay below units; hit effects and replay toasts live in the higher battle-fx layer. */
     #unitLayer { position:absolute; z-index:8; inset:0; pointer-events:none; }
     .field-note,.battle-clock { position:absolute; z-index:30; top:10px; padding:6px 9px; border:1px solid rgba(204,221,187,.9); border-radius:999px; color:#365a40; background:rgba(255,253,241,.92); box-shadow:0 3px 10px #385c3326; font-size:9px; font-weight:1000; letter-spacing:.06em; }
     .field-note { left:10px; }
@@ -269,17 +270,19 @@
     .deployment-zone { overflow:visible; background:transparent; }
     .lane-name { position:absolute; z-index:5; left:7px; padding:2px 5px; border-radius:999px; color:#385a3d; background:rgba(255,253,239,.76); font-size:7px; font-weight:1000; letter-spacing:.08em; pointer-events:none; }
     .lane-name[data-lane="1"] { top:20%; }.lane-name[data-lane="2"] { top:48%; }.lane-name[data-lane="3"] { top:76%; }
+    .lane-name.is-unknown { color:#385a3d; background:rgba(255,253,239,.72); }
     .lane-name.is-trapped { color:#70441e; background:rgba(255,219,145,.98); box-shadow:0 0 0 2px rgba(255,247,217,.88),0 2px 7px rgba(72,47,22,.46); }
     .lane-name.is-clear { color:#3e694a; background:rgba(234,246,223,.88); }
     .lane-route-layer { position:absolute; z-index:2; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
     .lane-route { fill:none; stroke:rgba(255,255,231,.78); stroke-width:2.4; stroke-dasharray:5 9; stroke-linecap:round; filter:drop-shadow(0 1px 2px #425d3155); }
-    .lane-trap { position:absolute; z-index:9; left:42%; width:clamp(42px,7vw,72px); height:clamp(24px,4vw,40px); transform:translate(-50%,-50%); background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 2px 3px #21321c80); pointer-events:none; }
+    .lane-trap { position:absolute; z-index:7; left:42%; width:clamp(42px,7vw,72px); height:clamp(24px,4vw,40px); transform:translate(-50%,-50%); background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 2px 3px #21321c80); pointer-events:none; }
+    .field:not(.battle-started) .lane-trap { visibility:hidden; opacity:0; animation:none!important; }
     .lane-trap[data-lane="1"] { top:29%; }.lane-trap[data-lane="2"] { top:54%; }.lane-trap[data-lane="3"] { top:79%; }
     .lane-trap[data-trap="mine"] { background-image:url("../units/storyboards/laser-mine-strip-30f.png"); }
     .lane-trap[data-trap="net"] { background-image:url("../units/storyboards/capture-net-strip-30f.png"); }
     .lane-trap:not(.is-triggered) { animation:portrait-storyboard-30 4.2s steps(1,end) infinite!important; }
     .lane-trap::after { position:absolute; left:50%; bottom:-15px; padding:2px 5px; transform:translateX(-50%); border-radius:999px; color:#fffdf5; background:rgba(43,65,45,.94); box-shadow:0 1px 3px #1f2f22aa; content:attr(data-label); font-size:clamp(7px,.65vw,9px); font-weight:1000; white-space:nowrap; }
-    .lane-trap.is-triggered { z-index:15; width:clamp(52px,8vw,78px); height:clamp(30px,4.6vw,46px); opacity:1!important; scale:1!important; outline:2px solid rgba(255,236,176,.94); outline-offset:2px; border-radius:7px; box-shadow:0 0 0 5px rgba(197,91,62,.27); animation:portrait-storyboard-30 4.2s steps(1,end) infinite!important; }
+    .lane-trap.is-triggered { z-index:7; width:clamp(52px,8vw,78px); height:clamp(30px,4.6vw,46px); opacity:1!important; scale:1!important; outline:2px solid rgba(255,236,176,.94); outline-offset:2px; border-radius:7px; box-shadow:0 0 0 5px rgba(197,91,62,.27); animation:portrait-storyboard-30 4.2s steps(1,end) infinite!important; }
     .trap-impact-sheet { position:absolute; z-index:22; width:clamp(58px,8vw,92px); aspect-ratio:2/1; transform:translate(-50%,-50%); background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 3px 6px #1f2d2480); animation:storyboard-row 1.05s steps(1,end) 1 forwards; pointer-events:none; }
     .trap-impact-sheet.mine { --anim-row:75%; }
     .trap-impact-sheet.net { --anim-row:50%; }
@@ -327,24 +330,26 @@
     .battle-unit.down .unit-cause { display:block; }
     .battle-unit.trap-casualty .unit-cause { color:#49361c; background:#f5d990; border-color:#fff2c6; }
     .battle-unit.trap-casualty .unit-hp { opacity:.5; }
-    .unit-rip-sign { position:absolute; z-index:12; display:block; width:clamp(37px,4vw,50px); height:clamp(42px,4.56vw,56px); transform:translate(-50%,-72%) rotate(-9deg); filter:drop-shadow(0 3px 3px rgba(38,35,22,.55)); animation:rip-sign-arrive .38s cubic-bezier(.2,.8,.2,1) both; pointer-events:none; }
+    .unit-rip-sign { position:absolute; z-index:12; display:block; width:clamp(31px,3.4vw,43px); height:clamp(36px,3.876vw,48px); transform:translate(-50%,-72%) rotate(-9deg); filter:drop-shadow(0 3px 3px rgba(38,35,22,.55)); animation:rip-sign-arrive .38s cubic-bezier(.2,.8,.2,1) both; pointer-events:none; }
     .unit-rip-sign.is-pending { visibility:hidden; animation:none!important; }
     .unit-rip-sign svg { display:block; width:100%; height:100%; overflow:visible; }
     @keyframes rip-sign-arrive { from{opacity:0;transform:translate(-50%,-58%) rotate(-16deg) scale(.72)}to{opacity:1;transform:translate(-50%,-72%) rotate(-9deg) scale(1)} }
-    .trap-replay-overlay { position:fixed; z-index:900; inset:0; display:grid; place-items:center; padding:16px; background:rgba(18,35,27,.28); backdrop-filter:blur(1px); }
+    .trap-replay-overlay { position:fixed; z-index:900; inset:0; display:grid; place-items:center; padding:clamp(14px,4vw,30px); background:radial-gradient(ellipse at center,rgba(27,44,34,.42),rgba(18,35,27,.68)); backdrop-filter:blur(4px) saturate(.82); }
     .trap-replay-overlay[hidden] { display:none; }
-    .trap-replay-card { width:min(560px,94vw); padding:clamp(18px,4vw,30px); border:1px solid rgba(255,246,212,.94); border-radius:25px; color:#31513d; background:linear-gradient(145deg,rgba(255,254,244,.99),rgba(239,244,220,.99)); box-shadow:0 22px 70px rgba(8,22,15,.48),inset 0 1px 0 #fff; text-align:center; animation:result-in .38s cubic-bezier(.2,.8,.2,1) both; }
-    .trap-replay-kicker { display:inline-flex; gap:6px; align-items:center; padding:4px 9px; border:1px solid #dec99b; border-radius:999px; color:#8c6534; background:#fff3cf; font-size:9px; font-weight:1000; letter-spacing:.13em; }
-    .trap-replay-card h2 { margin:9px 0 3px; color:#b44939; font:700 clamp(21px,5vw,30px)/1.05 Georgia,serif; letter-spacing:.035em; text-shadow:0 1px 0 #fff; }
-    .trap-replay-subtitle { margin:0; color:#667567; font-size:11px; font-weight:800; }
-    .trap-replay-scene { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:9px; margin:18px 0 14px; padding:14px; border:1px solid #dae3ce; border-radius:19px; background:radial-gradient(ellipse at 50% 58%,rgba(255,228,160,.82),transparent 56%),linear-gradient(135deg,#e8f0dd,#f8f4e3); }
-    .trap-replay-victim { display:flex; align-items:center; justify-content:center; gap:7px; min-width:0; }
+    .trap-replay-card { position:relative; isolation:isolate; overflow:hidden; width:min(600px,94vw); padding:clamp(20px,4vw,32px); border:1px solid #d8bf82; border-radius:28px; color:#31513d; background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.96),transparent 55%),linear-gradient(145deg,#fffef5,#edf3df); box-shadow:0 26px 80px rgba(8,22,15,.58),inset 0 1px 0 #fff; text-align:center; animation:result-in .38s cubic-bezier(.2,.8,.2,1) both; }
+    .trap-replay-card::before { position:absolute; z-index:-1; inset:8px; border:1px solid rgba(178,145,78,.28); border-radius:21px; content:""; pointer-events:none; }
+    .trap-replay-card::after { position:absolute; z-index:-1; top:0; left:0; right:0; height:6px; background:linear-gradient(90deg,#d0a950,#f0d99a 48%,#c2864c); content:""; }
+    .trap-replay-kicker { display:inline-flex; gap:7px; align-items:center; padding:5px 11px; border:1px solid #dec99b; border-radius:999px; color:#825d31; background:linear-gradient(180deg,#fff8dc,#f8e8bc); box-shadow:0 2px 5px rgba(107,80,39,.12); font-size:9px; font-weight:1000; letter-spacing:.13em; }
+    .trap-replay-card h2 { margin:11px 0 4px; color:#b44939; font:800 clamp(23px,5.3vw,34px)/1.02 Georgia,serif; letter-spacing:.045em; text-shadow:0 1px 0 #fff,0 3px 0 rgba(157,84,56,.1); }
+    .trap-replay-subtitle { margin:0; color:#536a5b; font-size:11px; font-weight:900; letter-spacing:.06em; }
+    .trap-replay-scene { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:10px; margin:19px 0 15px; padding:14px; border:1px solid #d8c78f; border-radius:21px; background:radial-gradient(ellipse at 50% 63%,rgba(255,222,139,.92),transparent 52%),linear-gradient(135deg,#e3edd9,#fbf4dc); box-shadow:inset 0 1px 7px rgba(112,99,55,.1),0 5px 14px rgba(83,95,65,.12); }
+    .trap-replay-victim { display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; width:max-content; max-width:100%; margin:0 auto; padding:4px 12px 4px 6px; border:1px solid rgba(206,215,192,.9); border-radius:999px; background:rgba(255,255,248,.76); box-shadow:0 2px 6px rgba(43,65,45,.08); }
     .trap-replay-victim i { display:block; width:38px; aspect-ratio:1; background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 2px 2px #33453255); animation:none; }
-    .trap-replay-victim span { color:#405f46; font-size:8px; font-weight:1000; letter-spacing:.04em; }
-    .trap-replay-action { display:grid; justify-items:center; gap:5px; width:100%; padding:12px; border:1px solid rgba(255,255,255,.92); border-radius:17px; background:rgba(255,255,248,.82); }
-    .trap-replay-sprite { display:block; width:clamp(210px,52vw,300px); aspect-ratio:2.2; background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 6px 7px #35433355); animation:portrait-storyboard-30 4.2s steps(1,end) 2 forwards!important; }
-    .trap-replay-action span { color:#6a603e; font-size:8px; font-weight:1000; letter-spacing:.08em; text-transform:uppercase; }
-    .trap-replay-progress { display:inline-flex; justify-content:center; min-width:112px; padding:6px 11px; border-radius:999px; color:#fffdf3; background:linear-gradient(180deg,#678e68,#41694e); box-shadow:0 3px 9px #33573d44; font-size:9px; font-weight:1000; letter-spacing:.08em; }
+    .trap-replay-victim span { color:#405f46; font-size:8px; font-weight:1000; letter-spacing:.06em; }
+    .trap-replay-action { position:relative; display:grid; justify-items:center; gap:7px; width:100%; padding:14px 12px 11px; border:1px solid rgba(255,255,255,.98); border-radius:18px; background:linear-gradient(180deg,rgba(255,255,251,.94),rgba(250,247,231,.88)); box-shadow:0 3px 10px rgba(50,62,43,.12),inset 0 1px 0 #fff; }
+    .trap-replay-sprite { display:block; width:clamp(230px,54vw,330px); aspect-ratio:2.2; background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 7px 8px #35433366); animation:portrait-storyboard-30 4.62s steps(1,end) 2 forwards!important; }
+    .trap-replay-action span { display:inline-flex; align-items:center; gap:5px; color:#80653a; font-size:8px; font-weight:1000; letter-spacing:.1em; text-transform:uppercase; }
+    .trap-replay-progress { display:inline-flex; justify-content:center; min-width:124px; padding:7px 13px; border:1px solid rgba(255,255,255,.42); border-radius:999px; color:#fffdf3; background:linear-gradient(180deg,#718f63,#3e684d); box-shadow:0 4px 10px #33573d55,inset 0 1px 0 rgba(255,255,255,.2); font-size:9px; font-weight:1000; letter-spacing:.1em; }
     .trap-replay-resume { margin:9px 0 0; color:#718072; font-size:9px; font-weight:800; }
     @keyframes portrait-storyboard-30 {
       0%{background-position:0% 0%}3.333%{background-position:20% 0%}6.666%{background-position:40% 0%}10%{background-position:60% 0%}13.333%{background-position:80% 0%}16.666%{background-position:100% 0%}
@@ -354,7 +359,7 @@
       80%{background-position:0% 100%}83.333%{background-position:20% 100%}86.666%{background-position:40% 100%}90%{background-position:60% 100%}93.333%{background-position:80% 100%}96.666%,100%{background-position:100% 100%}
     }
     @keyframes replay-victim-fall { 0%{transform:translateY(0) rotate(0);opacity:1}60%{transform:translateY(7px) rotate(18deg);opacity:1}100%{transform:translateY(8px) rotate(22deg);opacity:.84} }
-    @media(max-width:420px) { .trap-replay-scene { gap:6px; padding:9px; }.trap-replay-sprite { width:min(70vw,250px); }.trap-replay-action { padding:8px; } }
+    @media(max-width:420px) { .trap-replay-scene { gap:6px; padding:9px; }.trap-replay-sprite { width:min(70vw,250px); }.trap-replay-action { padding:9px 8px 8px; } }
     .unit-banter { display:none; position:absolute; z-index:16; left:50%; bottom:calc(100% + 7px); max-width:138px; padding:3px 7px; transform:translateX(-50%); border:1px solid rgba(255,255,255,.9); border-radius:9px; color:#36523d; background:rgba(255,253,239,.96); box-shadow:0 2px 6px #23351f55; font-size:clamp(6px,.72vw,9px); font-weight:1000; line-height:1.15; text-align:center; white-space:nowrap; pointer-events:none; }
     .unit-banter::after { position:absolute; left:50%; bottom:-4px; width:7px; height:7px; transform:translateX(-50%) rotate(45deg); border-right:1px solid #fff; border-bottom:1px solid #fff; background:#fffdf0; content:""; }
     .battle-unit.banter-visible:not(.down) .unit-banter { display:block; }
@@ -387,7 +392,7 @@
           <path class="lane-route" d="M42 370 C155 366 250 370 345 371 C430 372 498 362 565 354" />
         </svg>
         <span id="laneName1" class="lane-name" data-lane="1">LANE 1 · CLEAR</span><span id="laneName2" class="lane-name" data-lane="2">LANE 2 · CLEAR</span><span id="laneName3" class="lane-name" data-lane="3">LANE 3 · CLEAR</span>
-        <div id="laneTrapLayer" aria-label="Visible rival trap lanes"></div>
+        <div id="laneTrapLayer" aria-hidden="true"></div>
         <svg class="fort-animation" viewBox="0 0 1000 470" preserveAspectRatio="none" aria-hidden="true">
           <path id="prepTrajectory" class="trajectory" d="M700 244 C650 110 500 114 380 260" />
           <path id="catapultArc" d="M700 244 C650 110 500 114 380 260" fill="none" />
@@ -518,11 +523,12 @@
         analyst: ["../units/storyboards/case-analyst-30f-v2.png", 0]
       };
       laneNameNodes.forEach((node,index)=>{
-        const lane=index+1,kind=rivalTraps.get(lane);
-        node.classList.toggle("is-trapped",!!kind); node.classList.toggle("is-clear",!kind);
-        node.textContent=kind?`⚠ TRAPPED · ${kind==="mine"?"MINE":"NET"} · LANE ${lane}`:`✓ CLEAR · LANE ${lane}`;
-        laneRouteNodes[index]?.classList.toggle("is-trapped",!!kind);
-        deploymentLaneNodes[index]?.classList.toggle("is-trapped",!!kind);
+        const lane=index+1;
+        node.classList.remove("is-trapped","is-clear","is-triggered");
+        node.classList.add("is-unknown");
+        node.textContent=`LANE ${lane}`;
+        laneRouteNodes[index]?.classList.remove("is-trapped","is-triggered");
+        deploymentLaneNodes[index]?.classList.remove("is-trapped","is-triggered");
       });
       rivalTraps.forEach((kind,lane)=>{
         const node=document.createElement("span");
@@ -532,6 +538,22 @@
         node.style.top=`${LANE_CENTERS[lane-1]*100}%`;
         laneTrapLayer.append(node); trapNodes.set(lane,node);
       });
+      function revealTrapRoutes(){
+        if(field.classList.contains("battle-started"))return;
+        field.classList.add("battle-started");
+        laneTrapLayer.removeAttribute("aria-hidden");
+        laneTrapLayer.setAttribute("aria-label","Rival trap markers");
+        laneNameNodes.forEach((node,index)=>{
+          const lane=index+1,kind=rivalTraps.get(lane),trapped=Boolean(kind);
+          node.classList.remove("is-unknown","is-triggered");
+          node.classList.toggle("is-trapped",trapped);node.classList.toggle("is-clear",!trapped);
+          node.textContent=trapped?`⚠ TRAPPED · ${kind==="mine"?"MINE":"NET"} · LANE ${lane}`:`✓ CLEAR · LANE ${lane}`;
+          laneRouteNodes[index]?.classList.toggle("is-trapped",trapped);
+          laneRouteNodes[index]?.classList.remove("is-triggered");
+          deploymentLaneNodes[index]?.classList.toggle("is-trapped",trapped);
+          deploymentLaneNodes[index]?.classList.remove("is-triggered");
+        });
+      }
       roleCards.forEach(card => {
         const key = card.dataset.role;
         const [atlas, y] = portraitSprites[key];
@@ -572,11 +594,15 @@
       function createRipSign(node,pending=false){
         if(node.dataset.ripSignPlaced==="true")return node.ripSign;
         node.dataset.ripSignPlaced="true";
-        const sign=document.createElement("span");sign.className="unit-rip-sign";
+        const gender=node.dataset.role==="analyst"?"female":"male";
+        const sign=document.createElement("span");sign.className=`unit-rip-sign unit-rip-sign--${gender}`;sign.dataset.gender=gender;
         sign.style.left=node.style.left;sign.style.top=node.style.top;
-        sign.setAttribute("role","img");sign.setAttribute("aria-label","Cartoon wooden RIP sign");
+        sign.setAttribute("role","img");sign.setAttribute("aria-label",`Cartoon wooden RIP sign for ${gender} attacker`);
         if(pending)sign.classList.add("is-pending");
-        sign.innerHTML='<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M27 37 24 68l7 1 5-32" fill="#75452b" stroke="#4b3225" stroke-width="2"/><path d="M8 10Q8 7 12 7h41q4 0 4 4v29q0 4-4 4H12q-4 0-4-4z" fill="#b87c43" stroke="#5a3824" stroke-width="3"/><path d="M12 13h41M12 37h41M17 9v33M46 9v33" fill="none" stroke="#d49a59" stroke-width="1.5" opacity=".72"/><path d="M13 19q8-4 13 0m11 17q6-4 13 0" fill="none" stroke="#75472c" stroke-width="1.4" opacity=".8"/><circle cx="13" cy="12" r="1.4" fill="#f1d39a"/><circle cx="52" cy="40" r="1.4" fill="#f1d39a"/><text x="32" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="900" letter-spacing="1" fill="#fff0c7" stroke="#60412a" stroke-width=".8" paint-order="stroke">RIP</text></svg>';
+        const ornament=gender==="male"
+          ? '<path d="M11 14 13 8 20 5l7 4 2 6-8-2-8 3z" fill="#526d73" stroke="#314a50" stroke-width="1.2"/><path d="M12 14h17" stroke="#d5e0d6" stroke-width="1.1"/>'
+          : '<g stroke="#9a5362" stroke-width=".8"><ellipse cx="49" cy="9" rx="2.2" ry="3.4" fill="#e9a5ae"/><ellipse cx="52.5" cy="12.5" rx="3.3" ry="2.2" fill="#f0b4b8"/><ellipse cx="49" cy="16" rx="2.2" ry="3.2" fill="#e99da9"/><ellipse cx="45.5" cy="12.5" rx="3.2" ry="2.2" fill="#f0b4b8"/><circle cx="49" cy="12.5" r="1.8" fill="#f5d482"/></g><path d="M46 17q-3 2-4 4m6-3q2 2 4 2" fill="none" stroke="#66864d" stroke-width="1.2" stroke-linecap="round"/>';
+        sign.innerHTML=`<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M27 37 24 68l7 1 5-32" fill="#75452b" stroke="#4b3225" stroke-width="2"/><path d="M8 10Q8 7 12 7h41q4 0 4 4v29q0 4-4 4H12q-4 0-4-4z" fill="#b87c43" stroke="#5a3824" stroke-width="3"/><path d="M12 13h41M12 37h41M17 9v33M46 9v33" fill="none" stroke="#d49a59" stroke-width="1.5" opacity=".72"/><path d="M13 19q8-4 13 0m11 17q6-4 13 0" fill="none" stroke="#75472c" stroke-width="1.4" opacity=".8"/><circle cx="13" cy="12" r="1.4" fill="#f1d39a"/><circle cx="52" cy="40" r="1.4" fill="#f1d39a"/>${ornament}<text x="32" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="900" letter-spacing="1" fill="#fff0c7" stroke="#60412a" stroke-width=".8" paint-order="stroke">RIP</text></svg>`;
         node.ripSign=sign;unitLayer.append(sign);return sign;
       }
       function markUnitDown(node,down,leaveRipSign=false){
@@ -614,7 +640,7 @@
         const left = selectedRole ? available[selectedRole] - placed.filter(unit => unit.type === selectedRole).length : 0;
         fieldNote.textContent = selectedRole ? `PLACE ${unitTypes[selectedRole].name.toUpperCase()} · ${left} LEFT` : "DEPLOYMENT · SELECT A ROLE";
         statusText.textContent = selectedRole ? `Tap lane 1, 2 or 3 to place a ${unitTypes[selectedRole].name}.` : "Select a role card, then tap the lawn.";
-        detailText.textContent = selectedRole ? "The lane you choose is the route this group follows." : (rivalTraps.size ? "Rival traps are marked on the battlefield. Pick a clear route." : "Place only units already recruited in your office.");
+        detailText.textContent = selectedRole ? "Choose the lane where you want this crew to begin." : "Place your crew, then start the battle when your lineup is ready.";
         setDrawerOpen(false);
       }
       function addUnit(role, x, y) {
@@ -625,6 +651,8 @@
         y=laneY;
         const node = document.createElement("div");
         node.className = "battle-unit storyboard-unit walking";
+        node.dataset.role = role;
+        node.dataset.gender = role === "analyst" ? "female" : "male";
         node.style.left = `${x * 100}%`;
         node.style.top = `${y * 100}%`;
         node.dataset.unit = String(placed.length);
@@ -846,7 +874,7 @@
           const action=document.createElement("div");action.className="trap-replay-action";
           const trapSprite=document.createElement("i");trapSprite.className="trap-replay-sprite";trapSprite.setAttribute("role","img");trapSprite.setAttribute("aria-label",event.kind==="mine"?"Laser mine trigger animation":"Capture net trigger animation");
           trapSprite.style.backgroundImage=`url('../units/storyboards/${event.kind==="mine"?"laser-mine-strip-30f.png":"capture-net-strip-30f.png"}')`;
-          const actionLabel=document.createElement("span");actionLabel.textContent=event.kind==="mine"?"Laser mine · 30 frame sequence":"Capture net · 30 frame sequence";
+          const actionLabel=document.createElement("span");actionLabel.textContent=event.kind==="mine"?"Laser mine · impact replay":"Capture net · impact replay";
           action.append(trapSprite,actionLabel);scene.append(victimPanel,action);
           const progress=document.createElement("span");progress.className="trap-replay-progress";progress.textContent="REPLAY 1 OF 2";
           const resume=document.createElement("p");resume.className="trap-replay-resume";resume.textContent="Battle resumes automatically after replay 2 of 2";
@@ -860,9 +888,9 @@
             if(typeof fortAnimation?.unpauseAnimations==="function")fortAnimation.unpauseAnimations();
             battle.replaying=false;battle.nextTrapAllowedAt=battle.elapsed+1.4;battle.lastFrameTime=performance.now();
           };
-          trapSprite.addEventListener("animationiteration",()=>{progress.textContent="REPLAY 2 OF 2";},{once:true});
-          trapSprite.addEventListener("animationend",finishReplay,{once:true});
-          window.setTimeout(finishReplay,8600);
+          const replayCycleMs=4620;
+          window.setTimeout(()=>{if(!finished&&battle?.replayToken===replayToken)progress.textContent="REPLAY 2 OF 2";},replayCycleMs);
+          window.setTimeout(finishReplay,replayCycleMs*2+220);
         },520);
       }
       function renderBattle(now) {
@@ -924,6 +952,7 @@
         if (!placed.length || battle) return;
         window.cancelAnimationFrame(patrolRaf);
         battle={ timeline:buildTimeline(), elapsed:0, lastFrameTime:performance.now(), nextTrapAllowedAt:0, replaying:false, replayToken:0, pendingDeathCount:0 };
+        revealTrapRoutes();
         setDrawerOpen(false);
         field.classList.remove("fort-preparation","fort-complete"); field.classList.add("fort-defending");
         const catapultMotion=document.getElementById("catapultProjectileMotion"); if(catapultMotion&&typeof catapultMotion.beginElement==="function")catapultMotion.beginElement();
