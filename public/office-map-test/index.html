@@ -448,7 +448,7 @@
     .drawer-head-actions { display: flex; align-items: center; gap: 8px; }
     .army-total { padding: 6px 9px; border: 1px solid #d1dfc5; border-radius: 999px; color: #496b4f; background: #eff5e7; font-size: 10px; font-weight: 900; white-space: nowrap; }
     .drawer-close { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #d1deca; border-radius: 11px; color: #48694e; background: #fffef8; font-size: 19px; cursor: pointer; }
-    .drawer-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .drawer-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .recruit-card { padding: 11px; }
     .card-portrait { border-radius: 18px; box-shadow: inset 0 0 0 3px rgba(255,255,255,.35), 0 5px 12px rgba(56,70,44,.1); }
     .card-portrait .sprite {
@@ -460,6 +460,8 @@
       filter: drop-shadow(0 1px 1px rgba(47,42,26,.16));
     }
     .card-portrait.storyboard-16 .sprite { animation: portrait-storyboard-16 3.5s steps(1, end) infinite, portrait-nod 2.6s ease-in-out infinite; }
+    .card-portrait.storyboard-30 .sprite { background-size:600% 500%; animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .card-portrait.storyboard-40 .sprite { background-size:800% 500%; animation:portrait-storyboard-40 5.6s steps(1,end) infinite; }
     @keyframes portrait-frames {
       0%, 24% { background-position-x: 5%; }
       25%, 49% { background-position-x: 35%; }
@@ -484,6 +486,35 @@
       87.5% { background-position: 65% 90%; }
       93.75%, 100% { background-position: 95% 90%; }
     }
+    @keyframes portrait-storyboard-30 {
+      0%{background-position:0% 0%}3.333%{background-position:20% 0%}6.666%{background-position:40% 0%}10%{background-position:60% 0%}13.333%{background-position:80% 0%}16.666%{background-position:100% 0%}
+      20%{background-position:0% 25%}23.333%{background-position:20% 25%}26.666%{background-position:40% 25%}30%{background-position:60% 25%}33.333%{background-position:80% 25%}36.666%{background-position:100% 25%}
+      40%{background-position:0% 50%}43.333%{background-position:20% 50%}46.666%{background-position:40% 50%}50%{background-position:60% 50%}53.333%{background-position:80% 50%}56.666%{background-position:100% 50%}
+      60%{background-position:0% 75%}63.333%{background-position:20% 75%}66.666%{background-position:40% 75%}70%{background-position:60% 75%}73.333%{background-position:80% 75%}76.666%{background-position:100% 75%}
+      80%{background-position:0% 100%}83.333%{background-position:20% 100%}86.666%{background-position:40% 100%}90%{background-position:60% 100%}93.333%{background-position:80% 100%}96.666%,100%{background-position:100% 100%}
+    }
+    @keyframes portrait-storyboard-40 {
+      0%{background-position:0% 0%}2.5%{background-position:14.2857% 0%}5%{background-position:28.5714% 0%}7.5%{background-position:42.8571% 0%}10%{background-position:57.1429% 0%}12.5%{background-position:71.4286% 0%}15%{background-position:85.7143% 0%}17.5%{background-position:100% 0%}
+      20%{background-position:0% 25%}22.5%{background-position:14.2857% 25%}25%{background-position:28.5714% 25%}27.5%{background-position:42.8571% 25%}30%{background-position:57.1429% 25%}32.5%{background-position:71.4286% 25%}35%{background-position:85.7143% 25%}37.5%{background-position:100% 25%}
+      40%{background-position:0% 50%}42.5%{background-position:14.2857% 50%}45%{background-position:28.5714% 50%}47.5%{background-position:42.8571% 50%}50%{background-position:57.1429% 50%}52.5%{background-position:71.4286% 50%}55%{background-position:85.7143% 50%}57.5%{background-position:100% 50%}
+      60%{background-position:0% 75%}62.5%{background-position:14.2857% 75%}65%{background-position:28.5714% 75%}67.5%{background-position:42.8571% 75%}70%{background-position:57.1429% 75%}72.5%{background-position:71.4286% 75%}75%{background-position:85.7143% 75%}77.5%{background-position:100% 75%}
+      80%{background-position:0% 100%}82.5%{background-position:14.2857% 100%}85%{background-position:28.5714% 100%}87.5%{background-position:42.8571% 100%}90%{background-position:57.1429% 100%}92.5%{background-position:71.4286% 100%}95%{background-position:85.7143% 100%}97.5%,100%{background-position:100% 100%}
+    }
+    .trap-workshop { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }
+    .trap-card { display:grid; grid-template-columns:54px minmax(0,1fr); align-items:center; gap:8px; min-width:0; padding:8px; border:1px solid #d5e0cb; border-radius:13px; background:linear-gradient(180deg,rgba(255,254,248,.9),rgba(247,248,236,.86)); }
+    .trap-preview { position:relative; width:54px; height:54px; overflow:hidden; border:1px solid #d5ddc8; border-radius:11px; background:#e9efdf; }
+    .trap-preview i { position:absolute; inset:0; background-repeat:no-repeat; background-size:600% 500%; animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .trap-card h3 { margin:0 0 2px; font:700 12px Georgia,serif; }
+    .trap-card p { margin:0 0 5px; color:#728274; font-size:9px; line-height:1.25; }
+    .trap-card .trap-status { display:block; min-height:12px; margin-bottom:5px; color:#526d56; font-size:8px; font-weight:800; }
+    .trap-card button { width:100%; min-height:31px; padding:3px 5px; border:1px solid #628b65; border-radius:8px; color:#fffdf5; background:#628b65; font-size:9px; font-weight:900; cursor:pointer; }
+    .trap-card button:disabled { border-color:#d9e0d5; color:#758176; background:#e9eee6; cursor:not-allowed; }
+    .office-installed-trap { position:absolute; z-index:35; width:8%; min-width:50px; max-width:96px; aspect-ratio:2.2; padding:0; transform:translate(-50%,-50%); overflow:hidden; border:1px solid rgba(255,255,255,.8); border-radius:8px; background:rgba(29,51,38,.58); box-shadow:0 2px 8px #233d2540; cursor:pointer; }
+    .office-installed-trap i { position:absolute; inset:0; background-repeat:no-repeat; background-size:600% 500%; animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .office-installed-trap.triggering i { animation:portrait-storyboard-30 .95s steps(1,end) 1 forwards; }
+    .office-installed-trap span { position:absolute; right:2px; bottom:1px; padding:1px 3px; border-radius:4px; color:#fff; background:#294735d9; font:800 6px/1.2 "Trebuchet MS",Arial,sans-serif; }
+    .trap-flash { position:absolute; z-index:34; width:9%; aspect-ratio:1; border:3px solid #fff1af; border-radius:50%; box-shadow:0 0 18px 8px #ffe27c; pointer-events:none; animation:trap-flash .8s ease-out both; }
+    @keyframes trap-flash { to { transform:scale(2.6); opacity:0; } }
     @keyframes portrait-nod { 0%, 67%, 100% { transform: rotate(0) translateY(0) scale(1); } 73% { transform: rotate(-7deg) translateY(-5px) scale(1.04); } 80% { transform: rotate(6deg) translateY(2px) scale(1.02); } 88% { transform: rotate(-2deg) translateY(-2px) scale(1.03); } 94% { transform: rotate(0) translateY(0) scale(1); } }
     .card-top { margin-bottom: 7px; }
     .card-title h4 { font-size: 15px; }
@@ -513,6 +544,15 @@
     }
     dialog::backdrop { background: rgba(26, 46, 40, .48); backdrop-filter: blur(4px); }
     @keyframes panel-in { from { opacity: 0; transform: translateY(13px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    #battleDialog {
+      width: min(1360px, calc(100vw - 24px));
+      height: min(940px, calc(100dvh - 24px));
+      max-height: none;
+      overflow: hidden;
+      border-radius: 18px;
+    }
+    #battleDialog[open] { display: flex; }
+    #battleFrame { display: block; width: 100%; height: 100%; flex: 1 1 auto; border: 0; background: #eaf0df; }
     .office-header {
       display: flex;
       align-items: center;
@@ -765,6 +805,7 @@
       .office-header h2 { font-size: 19px; }
       .office-header p { font-size: 10px; }
       .office-content { padding: 12px; }
+      #battleDialog { width: calc(100vw - 8px); height: calc(100dvh - 8px); border-radius: 13px; }
       .office-live-scene { height: 92px; margin-bottom: 11px; }
       .mini-unit { bottom: 13px; width: 47px; height: 47px; }
       .section-heading { align-items: flex-start; flex-direction: column; gap: 3px; margin-bottom: 9px; }
@@ -815,7 +856,7 @@
     @media (max-width: 820px) and (orientation: portrait) {
       .drawer-cards {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 5px;
         overflow: visible;
         padding: 2px 0 8px;
@@ -876,7 +917,7 @@
       .drawer-grip { margin: 5px auto 7px; }
       .drawer-head { margin-bottom: 7px; }
       .drawer-heading h2 { font-size: 18px; }
-      .drawer-cards { gap: 6px; }
+      .drawer-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
       .drawer-cards .recruit-card {
         box-sizing: border-box;
         grid-template-columns: minmax(0, 1.2fr) minmax(88px, 1fr);
@@ -945,6 +986,53 @@
       .drawer-cards .card-cost { width: 100%; align-items: flex-start; justify-content: flex-start; text-align: left; }
       .drawer-cards .cost-chip { align-self: flex-start; text-align: left; }
     }
+
+    .army-drawer .card-slider-controls { display:flex; align-items:center; justify-content:flex-end; gap:7px; margin:0 0 7px; }
+    .army-drawer .card-slider-controls button { display:grid; width:28px; height:26px; place-items:center; border:1px solid #d0ddc5; border-radius:8px; color:#3f6849; background:#f7f9ef; font-size:16px; font-weight:900; cursor:pointer; }
+    .army-drawer .card-slider-controls button:disabled { opacity:.4; cursor:default; }
+    .army-drawer .card-slider-position { min-width:66px; color:#607665; font-size:10px; font-weight:900; text-align:center; }
+    .army-drawer .drawer-cards { display:flex; grid-template-columns:none; gap:8px; overflow-x:auto; overflow-y:hidden; padding:2px 1px 9px; scroll-snap-type:x mandatory; scroll-behavior:smooth; scrollbar-width:thin; }
+    .army-drawer .drawer-cards > .recruit-card,
+    .army-drawer .drawer-cards > .trap-card { box-sizing:border-box; display:flex!important; flex:0 0 calc((100% - 16px) / 3); flex-direction:column; align-items:stretch; gap:5px; min-width:0; min-height:0; height:auto; padding:8px; border:1px solid #d5e0cb; border-radius:14px; background:linear-gradient(180deg,rgba(255,254,248,.88),rgba(247,248,236,.82)); scroll-snap-align:start; }
+    .army-drawer .drawer-cards .card-top { display:flex; flex-direction:column-reverse; align-items:stretch; gap:5px; margin:0; }
+    .army-drawer .drawer-cards .card-title { display:flex; min-height:35px; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:100%; text-align:center; }
+    .army-drawer .drawer-cards .card-title h4 { margin:0; font:700 clamp(10px,1.2vw,14px)/1.05 Georgia,serif; text-align:center; overflow-wrap:anywhere; }
+    .army-drawer .drawer-cards .role-pill { gap:3px; padding:3px 5px; font-size:7px; }
+    .army-drawer .drawer-cards .role-pill::before { width:5px; height:5px; }
+    .army-drawer .drawer-cards .role-pill.trap { color:#815239; border-color:#e5c89c; background:#fbf0d9; }
+    .army-drawer .drawer-cards .role-pill.trap::before { background:#d58b43; }
+    .army-drawer .drawer-cards .card-portrait { box-sizing:border-box; display:block; align-self:center; width:min(100%,150px); height:auto; min-width:0; max-width:100%; aspect-ratio:1; flex:0 0 auto; border-radius:13px; }
+    .army-drawer .drawer-cards .card-portrait .sprite { inset:0; background-repeat:no-repeat; background-size:600% 500%; }
+    .army-drawer .drawer-cards .card-portrait.storyboard-30 .sprite { animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .army-drawer .drawer-cards .card-portrait.storyboard-40 .sprite { background-size:800% 500%; background-position:0% 0%; animation:portrait-storyboard-40 5.6s steps(1,end) infinite; transform:none; }
+    .army-drawer .drawer-cards .card-desc { display:none; }
+    .army-drawer .drawer-cards .owned-line { display:none; }
+    .army-drawer .drawer-cards .trap-card > div:not(.card-portrait) { display:contents; }
+    .army-drawer .drawer-cards .trap-card h3 { display:none; }
+    .army-drawer .drawer-cards .trap-card p { display:none; }
+    .army-drawer .drawer-cards .trap-status { min-height:15px; margin:0; color:#607665; font-size:8px; font-weight:800; text-align:center; }
+    .army-drawer .drawer-cards .card-cost { display:flex; min-height:34px; align-content:center; align-items:center; justify-content:center; flex-wrap:wrap; gap:3px; margin:0; text-align:center; }
+    .army-drawer .drawer-cards .cost-chip { align-self:center; padding:3px 4px; border-radius:6px; font-size:clamp(7px,1vw,9px); line-height:1.1; white-space:nowrap; }
+    .army-drawer .drawer-cards .recruit-button,
+    .army-drawer .drawer-cards .trap-action { width:100%; min-height:36px; margin-top:auto; padding:4px 3px; border:1px solid #547e5b; border-radius:9px; color:#fffdf5; background:#628b65; font-size:clamp(8px,.95vw,10px); font-weight:900; line-height:1.05; cursor:pointer; }
+    .army-drawer .drawer-cards .trap-action:disabled { opacity:.62; cursor:default; }
+    @media (max-width:820px) and (orientation:portrait) {
+      .army-drawer .drawer-cards { gap:5px; }
+      .army-drawer .drawer-cards > .recruit-card,
+      .army-drawer .drawer-cards > .trap-card { flex-basis:calc((100% - 10px) / 3); gap:4px; padding:6px 4px; border-radius:11px; }
+      .army-drawer .drawer-cards .card-title { min-height:34px; }
+      .army-drawer .drawer-cards .card-title h4 { font-size:clamp(9px,2.8vw,12px); }
+      .army-drawer .drawer-cards .card-portrait { width:100%; max-width:148px; border-radius:11px; }
+      .army-drawer .drawer-cards .card-cost { min-height:32px; gap:2px; }
+      .army-drawer .drawer-cards .cost-chip { font-size:clamp(6px,1.9vw,8px); }
+      .army-drawer .drawer-cards .recruit-button,
+      .army-drawer .drawer-cards .trap-action { min-height:34px; font-size:clamp(7px,2.1vw,9px); }
+    }
+    @media (max-width:920px) and (orientation:landscape) {
+      .army-drawer .drawer-cards > .recruit-card,
+      .army-drawer .drawer-cards > .trap-card { flex-basis:calc((100% - 16px) / 3); }
+      .army-drawer .drawer-cards .card-portrait { max-width:min(22vh,130px); }
+    }
   </style>
 </head>
 <body>
@@ -1004,30 +1092,48 @@
       <div class="drawer-heading"><h2>Your Army &amp; Training</h2></div>
       <div class="drawer-head-actions"><span id="armyTotal" class="army-total">12 units</span><button id="closeArmy" class="drawer-close" type="button" aria-label="Close army panel">×</button></div>
     </header>
-    <div class="drawer-cards">
+    <div class="card-slider-controls" aria-label="Recruit and trap cards">
+      <button id="cardSliderPrevious" type="button" aria-label="Previous cards">‹</button>
+      <span id="cardSliderPosition" class="card-slider-position" aria-live="polite">1–3 / 5</span>
+      <button id="cardSliderNext" type="button" aria-label="Next cards">›</button>
+    </div>
+    <div class="drawer-cards" id="officeCardSlider">
       <article class="recruit-card" data-card="defense">
-        <div class="card-top"><div class="card-portrait" data-hero="defense"><span class="sprite"></span></div><div class="card-title"><h4>Office Guard</h4></div></div>
-        <p class="card-desc">Reliable protection. Hard to move, harder to invoice.</p>
-        <div class="owned-line"><span>Уже нанят</span><strong data-owned>0</strong></div>
-        <div class="card-cost"><span class="cost-chip">$90 Credits</span><span class="cost-chip files">1 Case File</span></div>
+        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="defense"><span class="sprite"></span></div><div class="card-title"><h4>Office Guard (3)</h4><span class="role-pill">DEFENSE</span></div></div>
+        <p class="card-desc">Keep a costly garrison at home to protect your office.</p>
+        <div class="card-cost"><span class="cost-chip">$280 Credits</span><span class="cost-chip files">3 Case Files</span></div>
         <button class="recruit-button" type="button">Train Guard</button>
       </article>
       <article class="recruit-card" data-card="attack">
-        <div class="card-top"><div class="card-portrait" data-hero="attack"><span class="sprite"></span></div><div class="card-title"><h4>Trial Advocate</h4></div></div>
+        <div class="card-top"><div class="card-portrait storyboard-40" data-hero="attack"><span class="sprite"></span></div><div class="card-title"><h4>Trial Advocate (4)</h4><span class="role-pill attack">ATTACK</span></div></div>
         <p class="card-desc">Fast offense with a talent for finding the weak clause.</p>
-        <div class="owned-line"><span>Уже нанят</span><strong data-owned>0</strong></div>
         <div class="card-cost"><span class="cost-chip">$150 Credits</span><span class="cost-chip files">2 Case Files</span></div>
         <button class="recruit-button" type="button">Train Advocate</button>
       </article>
       <article class="recruit-card" data-card="support">
-        <div class="card-top"><div class="card-portrait" data-hero="support"><span class="sprite"></span></div><div class="card-title"><h4>Case Analyst</h4></div></div>
+        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="support"><span class="sprite"></span></div><div class="card-title"><h4>Case Analyst (5)</h4><span class="role-pill support">SUPPORT</span></div></div>
         <p class="card-desc">Finds leverage and keeps nearby allies coordinated.</p>
-        <div class="owned-line"><span>Уже нанят</span><strong data-owned>0</strong></div>
-        <div class="card-cost"><span class="cost-chip">$120 Credits</span><span class="cost-chip files" title="1 Case File and 1 Influence">1 File + 1 Influence</span></div>
+        <div class="card-cost"><span class="cost-chip">$120 Credits</span><span class="cost-chip files">1 Case File</span><span class="cost-chip">1 Influence</span></div>
         <button class="recruit-button" type="button">Train Analyst</button>
       </article>
+      <article class="trap-card" data-trap="mine">
+        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Laser Mine Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
+        <h3>Laser mine strip</h3><p>Motion beams trigger a single-use blast across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
+        <div class="card-cost"><span class="cost-chip">$560 Credits</span><span class="cost-chip files">6 Case Files</span><span class="cost-chip">3 Influence</span></div>
+        <button class="trap-action" type="button">Build mine strip</button>
+      </article>
+      <article class="trap-card" data-trap="net">
+        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Capture Net Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
+        <h3>Capture net strip</h3><p>Pressure plates release a weighted net across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
+        <div class="card-cost"><span class="cost-chip">$640 Credits</span><span class="cost-chip files">7 Case Files</span><span class="cost-chip">4 Influence</span></div>
+        <button class="trap-action" type="button">Build net strip</button>
+      </article>
     </div>
+    <button id="openBattleButton" class="control-button primary" type="button" style="width:100%; min-height:48px; margin-top:12px">Plan a Rival Office Raid&nbsp; →</button>
   </section>
+  <dialog id="battleDialog" aria-label="Rival office battle">
+    <iframe id="battleFrame" title="Separate battle module" src="about:blank" loading="lazy"></iframe>
+  </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -1042,6 +1148,9 @@
       const dialog = document.getElementById("officeDialog");
       const armyDrawer = document.getElementById("armyDrawer");
       const armyToggle = document.getElementById("armyToggle");
+      const battleDialog = document.getElementById("battleDialog");
+      const battleFrame = document.getElementById("battleFrame");
+      const battleButton = document.getElementById("openBattleButton");
       const toastElement = document.getElementById("toast");
       const portraitQuery = window.matchMedia("(max-width: 820px) and (orientation: portrait)");
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1069,9 +1178,13 @@
       const associateUnit = { atlas: "units/associate-attorney-spritesheet-4x4.png", row: 0, rows: 4, attackRow: 2, gait: "walk", role: "support", name: "Office Associate" };
       const crewCatalog = [guardUnit, trialUnit, associateUnit, ...walkers.slice(0, 9)];
       const recruitCards = {
-        defense: { person: guardUnit, name: "Office Guard", role: "defense", hp: 190, vsCrew: 14, vsOffice: 6, cost: { gold: 90, files: 1, influence: 0 } },
-        attack: { person: walkers[7], name: "Trial Advocate", role: "attack", hp: 112, vsCrew: 22, vsOffice: 18, cost: { gold: 150, files: 2, influence: 0 } },
-        support: { person: walkers[4], name: "Case Analyst", role: "support", hp: 100, vsCrew: 9, vsOffice: 7, supportBoost: .15, cost: { gold: 120, files: 1, influence: 1 } }
+        defense: { person: guardUnit, name: "Office Guard", role: "defense", hp: 190, vsCrew: 14, vsOffice: 6, cost: { gold: 280, files: 3, influence: 0 } },
+        attack: { person: trialUnit, name: "Trial Advocate", role: "attack", hp: 112, vsCrew: 22, vsOffice: 18, cost: { gold: 150, files: 2, influence: 0 } },
+        support: { person: walkers[4], name: "Case Analyst", role: "support", hp: 100, vsCrew: 18, vsOffice: 7, cost: { gold: 120, files: 1, influence: 1 } }
+      };
+      const trapCatalog = {
+        mine: { name: "Laser mine strip", image: "units/storyboards/laser-mine-strip-30f.png", cost: { gold: 560, files: 6, influence: 3 } },
+        net: { name: "Capture net strip", image: "units/storyboards/capture-net-strip-30f.png", cost: { gold: 640, files: 7, influence: 4 } }
       };
       const fieldStatuses = [
         "Clause spotted", "Still on record", "Due diligence", "A brief objection", "Exhibit A secured", "Noted for appeal",
@@ -1115,6 +1228,10 @@
         portrait: { x: 65, y: 85, w: 38 }
       };
       const resources = { gold: 1250, files: 18, influence: 8 };
+      const trapStock = { mine: 0, net: 0 };
+      const trapTriggering = { mine: false, net: false };
+      const officeTrapNodes = new Map();
+      const securedOffices = new Set();
       let isPortrait = portraitQuery.matches;
       let forcedPortrait = null;
       let isPaused = false;
@@ -1267,6 +1384,8 @@
         actor.style.top = `${point.y}px`;
         const speedRatio = .014 + Math.random() * .002;
         const instance = {
+          spec,
+          routeIndex,
           el: actor,
           sprite,
           row: person.row,
@@ -1306,6 +1425,7 @@
         });
         makeLocation(trainingCenter, academySlots[mode], "training");
         unitSpecs.forEach(spec => makeActor(spec, false));
+        renderOfficeTraps();
         renderActors(0);
         updateHud();
       }
@@ -1429,14 +1549,14 @@
         document.getElementById("armyToggleCount").textContent = `${armySize}/${MAX_ARMY_SIZE}`;
         const counts = { defense: 0, attack: 0, support: 0 };
         unitSpecs.forEach(spec => { counts[spec.role || spec.person.role || "support"]++; });
-        for (const cardElement of document.querySelectorAll(".recruit-card")) {
+        for (const cardElement of document.querySelectorAll(".recruit-card[data-card]")) {
           const key = cardElement.dataset.card;
           const template = recruitCards[key];
           const cost = template.cost;
           const shortages = getResourceShortages(cost);
           const canAfford = !armyFull && shortages.length === 0;
           const button = cardElement.querySelector(".recruit-button");
-          cardElement.querySelector("[data-owned]").textContent = String(counts[key]);
+          cardElement.querySelector(".card-title h4").textContent = `${template.name} (${counts[key]})`;
           button.disabled = false;
           button.setAttribute("aria-disabled", String(!canAfford));
           button.classList.toggle("unavailable", !canAfford);
@@ -1447,6 +1567,19 @@
             : armyFull
               ? `Army limit reached (${armySize}/${MAX_ARMY_SIZE}). Time to fight a rival office.`
               : `Cannot train. Missing: ${shortages.join(", ")}`;
+        }
+        for (const cardElement of document.querySelectorAll(".trap-card")) {
+          const key = cardElement.dataset.trap;
+          const template = trapCatalog[key];
+          const shortages = getResourceShortages(template.cost);
+          const installed = trapStock[key] === 1;
+          const triggering = trapTriggering[key];
+          const button = cardElement.querySelector(".trap-action");
+          const status = cardElement.querySelector("[data-trap-status]");
+          status.textContent = triggering ? "Triggered · clearing strip…" : installed ? "Installed · 1/1 · tap strip to trigger" : "Not installed · 0/1";
+          button.disabled = triggering || (!installed && shortages.length > 0);
+          button.textContent = triggering ? "Triggering…" : installed ? `Trigger ${key === "mine" ? "mine" : "net"} strip` : shortages.length ? "Cannot build" : `Build ${key === "mine" ? "mine" : "net"} strip`;
+          button.title = installed ? "Use this one-time trap; another can be built after it triggers." : shortages.length ? `Cannot build. Missing: ${shortages.join(", ")}` : `Build one ${template.name}; stock limit 1.`;
         }
       }
 
@@ -1473,6 +1606,90 @@
         focusCameraOn(newActor);
         if (unitSpecs.length >= MAX_ARMY_SIZE) showToast(`Army full (${unitSpecs.length}/${MAX_ARMY_SIZE}). Time to fight a rival office.`);
         else showToast(`${template.name} joined · camera following briefly`);
+      }
+
+      function openBattleModule() {
+        const available = { attack: 0, support: 0 };
+        let homeGuards = 0;
+        unitSpecs.forEach(spec => {
+          const role = spec.role || spec.person.role || "support";
+          if (role === "attack" || role === "support") available[role]++;
+          else if (role === "defense") homeGuards++;
+        });
+        if (!available.attack && !available.support) {
+          showToast("Train an Advocate or Case Analyst before planning a raid.");
+          return;
+        }
+        const moduleUrl = new URL("battle/index.html", document.baseURI);
+        moduleUrl.searchParams.set("advocates", String(available.attack));
+        moduleUrl.searchParams.set("analysts", String(available.support));
+        moduleUrl.searchParams.set("map", "river-approach-a");
+        moduleUrl.searchParams.set("fort", "northstar-legal");
+        moduleUrl.searchParams.set("defenders", "3");
+        moduleUrl.searchParams.set("homeGuards", String(homeGuards));
+        moduleUrl.searchParams.set("secured", [...securedOffices].join(","));
+        const safeLane = securedOffices.size % 3 + 1;
+        const trappedLanes = [1, 2, 3].filter(lane => lane !== safeLane);
+        moduleUrl.searchParams.set("rivalTraps", `mine:${trappedLanes[0]},net:${trappedLanes[1]}`);
+        setArmyOpen(false);
+        battleFrame.src = moduleUrl.href;
+        battleDialog.showModal();
+      }
+
+      function renderOfficeTraps() {
+        officeTrapNodes.forEach(node => node.remove());
+        officeTrapNodes.clear();
+        for (const key of ["mine", "net"]) {
+          if (!trapStock[key]) continue;
+          const trap = document.createElement("button");
+          trap.type = "button";
+          trap.className = `office-installed-trap${trapTriggering[key] ? " triggering" : ""}`;
+          trap.style.left = `${Math.max(7, Math.min(93, (ownOfficeAnchor.x + (key === "mine" ? .075 : .105)) * 100))}%`;
+          trap.style.top = `${Math.max(7, Math.min(93, (ownOfficeAnchor.y + (key === "mine" ? .055 : .095)) * 100))}%`;
+          trap.setAttribute("aria-label", `${trapCatalog[key].name} · activate`);
+          trap.title = "Tap to trigger this installed trap";
+          trap.innerHTML = `<i aria-hidden="true"></i><span>${key === "mine" ? "MINE" : "NET"}</span>`;
+          trap.querySelector("i").style.backgroundImage = `url("${trapCatalog[key].image}")`;
+          trap.addEventListener("click", event => { event.stopPropagation(); triggerTrap(key); });
+          world.append(trap);
+          officeTrapNodes.set(key, trap);
+        }
+      }
+
+      function buildTrap(key) {
+        const template = trapCatalog[key];
+        if (!template || trapTriggering[key]) return;
+        if (trapStock[key]) { showToast(`${template.name} is already installed. Trigger it before building another.`); return; }
+        const shortages = getResourceShortages(template.cost);
+        if (shortages.length) { showToast(`Can't build ${template.name}: missing ${shortages.join(", ")}.`); return; }
+        resources.gold -= template.cost.gold;
+        resources.files -= template.cost.files;
+        resources.influence -= template.cost.influence;
+        trapStock[key] = 1;
+        renderOfficeTraps();
+        updateHud();
+        showToast(`${template.name} installed · one strip ready.`);
+      }
+
+      function triggerTrap(key) {
+        const node = officeTrapNodes.get(key);
+        if (!trapStock[key] || trapTriggering[key] || !node) return;
+        trapTriggering[key] = true;
+        node.disabled = true;
+        node.classList.add("triggering");
+        const flash = document.createElement("span");
+        flash.className = "trap-flash";
+        flash.style.left = node.style.left;
+        flash.style.top = node.style.top;
+        world.append(flash);
+        window.setTimeout(() => {
+          flash.remove();
+          trapStock[key] = 0;
+          trapTriggering[key] = false;
+          renderOfficeTraps();
+          updateHud();
+          showToast(`${trapCatalog[key].name} used · the strip is ready to rebuild.`);
+        }, 950);
       }
 
       function dropSupply() {
@@ -1510,19 +1727,21 @@
       }
 
       function configureCardPortraits() {
-        const cardPeople = {
-          defense: guardUnit,
-          attack: walkers[7],
-          support: walkers[4]
+        const cardStories = {
+          defense: "units/storyboards/office-guard-30f.png",
+          attack: "units/storyboards/office-advocate-face-40f.png",
+          support: "units/storyboards/case-analyst-30f-v2.png"
         };
-        document.querySelectorAll(".recruit-card").forEach(card => {
-          const person = cardPeople[card.dataset.card];
+        document.querySelectorAll(".recruit-card[data-card]").forEach(card => {
           const sprite = card.querySelector(".card-portrait .sprite");
-          sprite.style.backgroundImage = `url("${person.atlas}")`;
-          sprite.style.setProperty("--portrait-sheet-size", `600% ${person.rows * 150}%`);
-          sprite.style.setProperty("--portrait-y", `${((person.row + 0.32 - 1 / 3) / (person.rows - 2 / 3)) * 100}%`);
-          card.querySelector(".card-portrait").classList.toggle("storyboard-16", card.dataset.card === "defense");
-          sprite.style.animationDelay = `${Math.random() * -2.7}s, ${Math.random() * -2.7}s`;
+          const portrait = card.querySelector(".card-portrait");
+          sprite.style.backgroundImage = `url("${cardStories[card.dataset.card]}")`;
+          portrait.classList.remove("storyboard-16", "storyboard-30", "storyboard-40");
+          portrait.classList.add(card.dataset.card === "attack" ? "storyboard-40" : "storyboard-30");
+        });
+        document.querySelectorAll(".trap-card").forEach(card => {
+          const asset = trapCatalog[card.dataset.trap]?.image;
+          if (asset) card.querySelector(".card-portrait .sprite").style.backgroundImage = `url("${asset}")`;
         });
         const previewPeople = [walkers[0], walkers[5], walkers[2]];
         document.querySelectorAll(".office-live-scene .mini-unit").forEach((sprite, index) => {
@@ -1539,6 +1758,40 @@
       });
       armyToggle.addEventListener("click", () => setArmyOpen(armyToggle.getAttribute("aria-expanded") !== "true"));
       document.getElementById("closeArmy").addEventListener("click", () => setArmyOpen(false));
+      battleButton.addEventListener("click", openBattleModule);
+      battleDialog.addEventListener("close", () => { battleFrame.src = "about:blank"; });
+      window.addEventListener("message", event => {
+        if (event.source !== battleFrame.contentWindow || !battleDialog.open) return;
+        const message = event.data;
+        if (message?.type === "battle-result") {
+          const removeCasualties = (role, count) => {
+            for (let i=0; i<count; i++) {
+              const index=unitSpecs.findIndex(spec=>(spec.role||spec.person.role||"support")===role);
+              if(index<0)break;
+              const [lost]=unitSpecs.splice(index,1);
+              const actorIndex=actors.findIndex(item=>item.spec===lost);
+              if(actorIndex>=0){
+                const [actor]=actors.splice(actorIndex,1);
+                actor.el.remove();
+                routeOccupancy[actor.routeIndex]=Math.max(0,(routeOccupancy[actor.routeIndex]||1)-1);
+              }
+            }
+          };
+          removeCasualties("attack", Number(message.losses?.attack)||0);
+          removeCasualties("support", Number(message.losses?.support)||0);
+          const reward=message.reward||{};
+          if(message.result==="victory"&&!securedOffices.has(message.office)){
+            securedOffices.add(message.office);
+            resources.gold+=Number(reward.gold)||0;
+            resources.files+=Number(reward.files)||0;
+            resources.influence+=Number(reward.influence)||0;
+            showToast("Office secured · +160 Credits · +2 Case Files");
+          } else if(message.result==="defeat") showToast("Raid repelled · regroup and recruit replacements.");
+          updateHud();
+          return;
+        }
+        if (message?.type === "close-battle-module") battleDialog.close();
+      });
       document.addEventListener("keydown", event => {
         if (event.key === "Escape" && armyToggle.getAttribute("aria-expanded") === "true") {
           setArmyOpen(false);
@@ -1546,8 +1799,33 @@
         }
       });
       dialog.addEventListener("click", event => { if (event.target === dialog) closeOffice(); });
-      document.querySelectorAll(".recruit-card").forEach(card => {
+      document.querySelectorAll(".recruit-card[data-card]").forEach(card => {
         card.querySelector(".recruit-button").addEventListener("click", () => buildUnit(card.dataset.card));
+      });
+      const officeCardSlider = document.getElementById("officeCardSlider");
+      const cardSliderPosition = document.getElementById("cardSliderPosition");
+      const sliderStep = () => {
+        const first = officeCardSlider.firstElementChild;
+        return first ? first.getBoundingClientRect().width + parseFloat(getComputedStyle(officeCardSlider).gap || "0") : 0;
+      };
+      const updateCardSlider = () => {
+        const maxFirst = Math.max(0, officeCardSlider.children.length - 3);
+        const step = sliderStep();
+        const first = Math.max(0, Math.min(maxFirst, step ? Math.round(officeCardSlider.scrollLeft / step) : 0));
+        cardSliderPosition.textContent = `${first + 1}–${Math.min(first + 3, officeCardSlider.children.length)} / ${officeCardSlider.children.length}`;
+        document.getElementById("cardSliderPrevious").disabled = first === 0;
+        document.getElementById("cardSliderNext").disabled = first >= maxFirst;
+      };
+      document.getElementById("cardSliderPrevious").addEventListener("click", () => officeCardSlider.scrollBy({ left: -sliderStep() * 3, behavior: "smooth" }));
+      document.getElementById("cardSliderNext").addEventListener("click", () => officeCardSlider.scrollBy({ left: sliderStep() * 3, behavior: "smooth" }));
+      officeCardSlider.addEventListener("scroll", updateCardSlider, { passive: true });
+      window.addEventListener("resize", updateCardSlider, { passive: true });
+      document.querySelectorAll(".trap-card").forEach(card => {
+        card.querySelector(".trap-action").addEventListener("click", () => {
+          const key = card.dataset.trap;
+          if (trapStock[key]) triggerTrap(key);
+          else buildTrap(key);
+        });
       });
       portraitQuery.addEventListener?.("change", handleOrientation);
       window.addEventListener("resize", handleOrientation, { passive: true });
@@ -1563,6 +1841,7 @@
 
       configureCardPortraits();
       setArmyOpen(false);
+      updateCardSlider();
       renderScene();
       window.setTimeout(dropSupply, 6500);
       window.setInterval(dropSupply, 24000);

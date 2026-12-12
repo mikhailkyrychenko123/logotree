@@ -25,13 +25,24 @@
     .field-shell { position:relative; overflow:hidden; border:1px solid #cbd9c1; border-radius:18px; background:#93ba72; box-shadow:0 10px 30px rgba(35,73,48,.14); }
     .field {
       position:relative; width:100%; aspect-ratio:2.12/1; min-height:250px; max-height:430px; overflow:hidden; isolation:isolate;
-      background-color:#a4c879; background-image:url("battle-maps-concept.png"); background-repeat:no-repeat; background-size:auto 300%; background-position:75% 0%; cursor:crosshair; touch-action:manipulation;
+      background-color:#a4c879; cursor:crosshair; touch-action:manipulation;
     }
     .field::after { position:absolute; z-index:0; inset:0; pointer-events:none; background:linear-gradient(90deg,rgba(239,246,221,.06),transparent 48%,rgba(39,49,34,.04)); content:""; }
+    .field-world { position:absolute; z-index:1; inset:0; overflow:hidden; background-color:#a4c879; background-image:url("battle-maps-concept.png"); background-repeat:no-repeat; background-size:auto 300%; background-position:75% 0%; transform:none; transform-origin:0 0; transition:transform .48s cubic-bezier(.2,.8,.2,1); will-change:transform; }
+    .field-world.is-trap-focused { transform:translate(var(--camera-pan-x,0px),var(--camera-pan-y,0px)) scale(1.4); }
+    .field.trap-replaying .field-world * { animation-play-state:paused!important; }
+    .field.trap-replaying .field-world .battle-unit.down .unit-sprite,.field.trap-replaying .field-world .unit-rip-sign:not(.is-pending) { animation-play-state:running!important; }
+    #unitLayer { position:absolute; z-index:8; inset:0; pointer-events:none; }
     .field-note,.battle-clock { position:absolute; z-index:30; top:10px; padding:6px 9px; border:1px solid rgba(204,221,187,.9); border-radius:999px; color:#365a40; background:rgba(255,253,241,.92); box-shadow:0 3px 10px #385c3326; font-size:9px; font-weight:1000; letter-spacing:.06em; }
     .field-note { left:10px; }
     .battle-clock { right:10px; min-width:106px; text-align:center; }
-    .deployment-zone { position:absolute; z-index:1; inset:17% 65% 9% 1%; border:2px dashed rgba(255,255,255,.78); border-radius:15px; background:rgba(241,250,213,.12); pointer-events:none; }
+    .deployment-zone { position:absolute; z-index:1; inset:17% 65% 9% 1%; pointer-events:none; }
+    .deployment-lane { position:absolute; left:0; right:0; height:calc(33.333% - 6px); border:3px dashed rgba(255,255,255,.9); border-radius:15px; box-shadow:inset 0 0 18px rgba(255,255,255,.12),0 1px 4px rgba(35,53,34,.2); }
+    .deployment-lane[data-lane="1"] { top:0; background:rgba(99,190,213,.2); }
+    .deployment-lane[data-lane="2"] { top:calc(33.333% + 3px); background:rgba(174,143,220,.2); }
+    .deployment-lane[data-lane="3"] { top:calc(66.666% + 6px); background:rgba(235,193,101,.2); }
+    .deployment-lane.is-trapped { border-color:rgba(255,225,161,.98); background-color:rgba(241,169,87,.25)!important; box-shadow:inset 0 0 22px rgba(255,213,127,.32),0 0 8px rgba(147,94,42,.5); }
+    .deployment-lane.is-triggered { background-color:rgba(198,91,62,.34)!important; border-color:#ffe4a9; box-shadow:inset 0 0 24px rgba(255,213,127,.5),0 0 10px rgba(147,56,42,.72); }
     .zone-label { position:absolute; z-index:3; left:3%; bottom:11%; padding:4px 7px; border:1px solid #d9e5be; border-radius:999px; color:#42613b; background:rgba(255,253,239,.88); font-size:8px; font-weight:1000; letter-spacing:.08em; pointer-events:none; }
     .fort-label { position:absolute; z-index:3; right:3%; bottom:8%; padding:4px 7px; border:1px solid #e5ceb0; border-radius:999px; color:#604c37; background:rgba(255,249,228,.9); font-size:8px; font-weight:1000; letter-spacing:.08em; pointer-events:none; }
     .battle-unit { position:absolute; z-index:8; width:clamp(34px,5.3vw,58px); aspect-ratio:1; transform:translate(-50%,-67%); filter:drop-shadow(0 2px 2px #25332066); pointer-events:none; transition:filter .15s; }
@@ -41,7 +52,7 @@
     .battle-unit.rival-guard.attacking .unit-sprite { animation:guard-breathe 1.9s ease-in-out infinite,guard-strike .78s steps(1,end) infinite; }
     .battle-unit.rival-guard.attacking::after { position:absolute; z-index:2; top:27%; right:2%; width:10px; height:10px; border:2px solid #fff4b7; border-radius:50%; background:#ffd66c; box-shadow:0 0 5px 3px #ffd66caa; animation:guard-flash .34s ease-out infinite; content:""; }
     .home-garrison-note { margin:0 0 8px; padding:7px 10px; border:1px solid #d8e2cc; border-radius:10px; color:#46654b; background:rgba(247,250,238,.92); font-size:10px; font-weight:800; }
-    .battle-unit.walking .unit-sprite { animation:walk-frames .62s steps(1,end) infinite; }
+    .battle-unit.walking .unit-sprite { animation:walk-frames .713s steps(1,end) infinite; }
     .battle-unit.attacking .unit-sprite { animation:attack-frames .48s steps(1,end) infinite; }
     .battle-unit.holding .unit-sprite { background-position:0% 66.666%; }
     .battle-unit.down { filter:grayscale(1); opacity:.5; }
@@ -84,10 +95,8 @@
     @keyframes guard-shot { 0%,10%,100%{opacity:0;transform:scale(.4)}14%,22%{opacity:1;transform:scale(1.35)}28%{opacity:0;transform:scale(.7)} }
     @keyframes incoming-hits { 0%,12%{opacity:0}14%,19%{opacity:.9}21%,37%{opacity:0}40%,45%{opacity:.85}47%,63%{opacity:0}67%,72%{opacity:.8}74%,91%{opacity:0}94%,98%{opacity:.65}100%{opacity:0} }
     @keyframes crack-growth { 0%,32%{opacity:0}35%,52%{opacity:.34}56%,73%{opacity:.62}77%,100%{opacity:.85} }
-    .battle-unit.rival-guard.yard-guard { translate:0 0; animation:yard-patrol 3.4s ease-in-out infinite alternate; }
-    .battle-unit.rival-guard.yard-guard .unit-sprite { background-position:0% 0%; animation:walk-frames .82s steps(1,end) infinite; }
-    .battle-unit.rival-guard.yard-guard:nth-child(2n) { animation-delay:-1.3s; }
-    @keyframes yard-patrol { 0%{translate:-5px -2px}50%{translate:7px 0}100%{translate:-1px 3px} }
+    .battle-unit.rival-guard.yard-guard { translate:0 0; animation:none; }
+    .battle-unit.rival-guard.yard-guard .unit-sprite { background-position:0% 0%; animation:walk-frames .943s steps(1,end) infinite; }
     @media (prefers-reduced-motion:reduce) { .fort-animation *, .battle-unit.rival-guard.yard-guard, .battle-unit.rival-guard.yard-guard .unit-sprite { animation:none!important; } }
     .battle-fx { position:absolute; z-index:20; inset:0; overflow:hidden; pointer-events:none; }
     .shot-line { position:absolute; height:0; transform-origin:left center; border-top:2px dashed rgba(255,246,191,.95); filter:drop-shadow(0 1px 1px #493627); }
@@ -102,7 +111,7 @@
     @keyframes impact { to { transform:scale(1.8); opacity:0; } }
     .placement-ping { position:absolute; z-index:10; width:32px; height:32px; margin:-16px 0 0 -16px; border:2px solid #f8e39b; border-radius:50%; box-shadow:0 0 0 5px #fff7,0 0 18px #e8bf4c; animation:ping-in .55s ease-out both; pointer-events:none; }
     @keyframes ping-in { from{transform:scale(.25);opacity:.2}to{transform:scale(1.5);opacity:0} }
-    .result-overlay { position:absolute; z-index:40; inset:0; display:grid; place-items:center; padding:16px; background:rgba(24,42,34,.32); backdrop-filter:blur(2px); }
+    .result-overlay { position:fixed; z-index:1000; inset:0; display:grid; place-items:center; padding:16px; background:rgba(24,42,34,.38); backdrop-filter:blur(3px); }
     .result-overlay[hidden] { display:none; }
     .result-card { width:min(340px,90%); padding:22px; border:1px solid #d6dfc7; border-radius:18px; color:var(--ink); background:rgba(255,253,244,.97); box-shadow:0 18px 50px #17271d66; text-align:center; animation:result-in .4s cubic-bezier(.2,.8,.2,1) both; }
     .result-card .seal { display:grid; width:48px; height:48px; margin:0 auto 8px; place-items:center; border:2px solid #d5c891; border-radius:50%; color:#976e36; background:#fbf1ce; font-size:25px; }
@@ -141,7 +150,8 @@
       .status-label { gap:3px; margin-bottom:4px; font-size:7px; letter-spacing:0; }
       .health-track { height:6px; }
       .field-shell { border-radius:13px; }
-      .field { aspect-ratio:1.48/1; min-height:240px; max-height:42dvh; background-position:70% 0%; }
+      .field { aspect-ratio:1.48/1; min-height:240px; max-height:42dvh; }
+      .field-world { background-position:70% 0%; }
       .field-note,.battle-clock { top:6px; padding:5px 7px; font-size:8px; }
       .deployment-zone { inset:18% 61% 9% 1%; }
       .structure { min-width:45px; }
@@ -187,7 +197,7 @@
     .status-label b { color:var(--ink); letter-spacing:0; }
     .field-note,.battle-clock { top:48px; }
     .battle-unit.rival-guard .unit-sprite { background-position:0% 0%; animation:none; }
-    .battle-unit.rival-guard.walking .unit-sprite { animation:walk-frames .82s steps(1,end) infinite; }
+    .battle-unit.rival-guard.walking .unit-sprite { animation:walk-frames .943s steps(1,end) infinite; }
       .battle-unit.rival-guard.facing-left .unit-sprite { scale:-1 1; }
     .battle-unit.rival-guard.attacking .unit-sprite { animation:guard-strike .78s steps(1,end) infinite; }
     .battle-unit.rival-guard.yard-guard { translate:0 0; animation:none; }
@@ -198,16 +208,19 @@
     .battle-unit.wall-hitting .unit-sprite { animation:wall-strike .9s steps(1,end) infinite; }
     @keyframes wall-strike { 0%,100%{background-position:0% var(--attack-y,33.33%)}26%{background-position:33.33% var(--attack-y,33.33%)}52%{background-position:66.66% var(--attack-y,33.33%)}78%{background-position:100% var(--attack-y,33.33%)} }
     .impact.wall { width:18px; height:12px; margin:-6px 0 0 -9px; border:2px solid #e9d5a0; border-radius:4px; background:radial-gradient(ellipse,#fff5d0 0 20%,#d9a65e 45%,#bc724566 70%); box-shadow:0 0 8px #f4d88b; }
-    .unit-drawer { position:fixed; z-index:60; left:50%; bottom:0; width:min(820px,calc(100vw - 24px)); padding:8px; border:1px solid rgba(205,220,192,.94); border-bottom:0; border-radius:18px 18px 0 0; background:rgba(255,253,245,.96); box-shadow:0 -12px 34px rgba(32,58,39,.2); transform:translate(-50%,calc(100% - 58px)); transition:transform .28s cubic-bezier(.2,.8,.2,1); }
+    .unit-drawer { position:fixed; z-index:250; left:50%; bottom:0; width:min(1240px,calc(100vw - 24px)); max-height:min(70vh,680px); overflow:auto; padding:0 18px max(15px,env(safe-area-inset-bottom)); border:1px solid #c4d6b9; border-bottom:0; border-radius:22px 22px 0 0; color:var(--ink); background:rgba(255,253,245,.94); box-shadow:0 -16px 55px rgba(31,59,42,.27); transform:translate(-50%,calc(100% + 24px)); transition:transform .34s cubic-bezier(.2,.8,.25,1); overscroll-behavior:contain; }
     .unit-drawer.is-open { transform:translate(-50%,0); }
-    .drawer-toggle { display:grid; width:100%; min-height:44px; grid-template-columns:34px 1fr auto; align-items:center; gap:9px; padding:4px 10px; border:0; border-radius:12px; color:#fffdf5; background:#527c5b; text-align:left; cursor:pointer; }
-    .drawer-icon { display:grid; width:30px; height:30px; place-items:center; border-radius:50%; color:#416b4a; background:#f3e6b8; font-size:22px; line-height:1; }
-    .drawer-label b,.drawer-label small { display:block; }
-    .drawer-label b { font-size:12px; }
-    .drawer-label small { margin-top:1px; color:#e0ead6; font-size:9px; }
-    .drawer-chevron { padding:0 5px; font-size:18px; transition:transform .2s; }
-    .unit-drawer.is-open .drawer-chevron { transform:rotate(180deg); }
-    .unit-drawer-body { max-height:min(42dvh,360px); overflow:auto; overscroll-behavior:contain; }
+    .army-toggle { position:fixed; z-index:249; left:50%; bottom:max(12px,env(safe-area-inset-bottom)); display:flex; align-items:center; gap:10px; min-height:48px; padding:0 18px; transform:translateX(-50%); border:1px solid #4d7455; border-radius:999px; color:#fffdf2; background:linear-gradient(180deg,#668d68,#416c50); box-shadow:0 8px 26px rgba(35,67,48,.32),inset 0 1px 0 rgba(255,255,255,.28); font-size:12px; font-weight:1000; letter-spacing:.035em; cursor:pointer; transition:opacity .2s ease,transform .24s ease; white-space:nowrap; }
+    .army-toggle .toggle-plus { display:grid; width:24px; height:24px; place-items:center; border-radius:50%; color:#4a6641; background:#fff2c7; font-size:20px; line-height:1; }
+    .army-toggle .toggle-count { padding:4px 7px; border-radius:999px; color:#395443; background:#e4edcf; font-size:10px; }
+    .army-toggle[aria-expanded="true"] { transform:translate(-50%,130%); opacity:0; pointer-events:none; }
+    .unit-drawer-body { max-height:min(calc(70dvh - 54px),626px); overflow:auto; overscroll-behavior:contain; }
+    .drawer-grip { width:48px; height:5px; margin:9px auto 12px; border-radius:5px; background:#c7d4bc; }
+    .drawer-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    .drawer-heading h2 { margin:0; font:700 21px Georgia,serif; }
+    .drawer-head-actions { display:flex; align-items:center; gap:8px; }
+    .army-total { padding:6px 9px; border:1px solid #d1dfc5; border-radius:999px; color:#496b4f; background:#eff5e7; font-size:10px; font-weight:900; white-space:nowrap; }
+    .drawer-close { display:grid; width:36px; height:36px; place-items:center; border:1px solid #d1deca; border-radius:11px; color:#48694e; background:#fffef8; font-size:19px; cursor:pointer; }
     .unit-drawer .roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding-top:8px; }
     .unit-drawer .role-card { min-height:76px; }
     .unit-drawer .deploy-instructions { min-height:42px; margin-top:8px; padding:7px 9px; border:1px solid #dce5d2; border-radius:10px; background:rgba(247,250,238,.82); }
@@ -224,8 +237,12 @@
       .status-label b { font-size:7px; }
       .health-track { height:5px; }
       .field-note,.battle-clock { top:43px; padding:4px 6px; font-size:7px; }
-      .unit-drawer { width:calc(100vw - 14px); padding:6px; border-radius:15px 15px 0 0; }
-      .unit-drawer-body { max-height:min(45dvh,340px); }
+      .unit-drawer { width:calc(100vw - 12px); max-height:76dvh; padding:0 10px max(11px,env(safe-area-inset-bottom)); border-radius:18px 18px 0 0; }
+      .unit-drawer-body { max-height:calc(76dvh - 60px); }
+      .drawer-grip { margin:7px auto 9px; }
+      .drawer-head { align-items:center; margin-bottom:9px; }
+      .drawer-heading h2 { font-size:18px; }
+      .army-total { padding:5px 7px; font-size:9px; }
       .unit-drawer .roster { gap:5px; }
       .unit-drawer .role-card { grid-template-columns:42px minmax(0,1fr) auto; gap:6px; min-height:67px; padding:6px; border-radius:11px; }
       .unit-drawer .role-portrait { width:40px; height:46px; }
@@ -248,24 +265,129 @@
       .unit-drawer .role-card { min-height:58px; padding:5px 9px; }
       .unit-drawer .role-portrait { width:42px; height:42px; }
     }
+    /* All storyboard sheets are 6 columns × 5 rows. Keep sprites in the lanes. */
+    .deployment-zone { overflow:visible; background:transparent; }
+    .lane-name { position:absolute; z-index:5; left:7px; padding:2px 5px; border-radius:999px; color:#385a3d; background:rgba(255,253,239,.76); font-size:7px; font-weight:1000; letter-spacing:.08em; pointer-events:none; }
+    .lane-name[data-lane="1"] { top:20%; }.lane-name[data-lane="2"] { top:48%; }.lane-name[data-lane="3"] { top:76%; }
+    .lane-name.is-trapped { color:#70441e; background:rgba(255,219,145,.98); box-shadow:0 0 0 2px rgba(255,247,217,.88),0 2px 7px rgba(72,47,22,.46); }
+    .lane-name.is-clear { color:#3e694a; background:rgba(234,246,223,.88); }
+    .lane-route-layer { position:absolute; z-index:2; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+    .lane-route { fill:none; stroke:rgba(255,255,231,.78); stroke-width:2.4; stroke-dasharray:5 9; stroke-linecap:round; filter:drop-shadow(0 1px 2px #425d3155); }
+    .lane-trap { position:absolute; z-index:9; left:42%; width:clamp(42px,7vw,72px); height:clamp(24px,4vw,40px); transform:translate(-50%,-50%); background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 2px 3px #21321c80); pointer-events:none; }
+    .lane-trap[data-lane="1"] { top:29%; }.lane-trap[data-lane="2"] { top:54%; }.lane-trap[data-lane="3"] { top:79%; }
+    .lane-trap[data-trap="mine"] { background-image:url("../units/storyboards/laser-mine-strip-30f.png"); }
+    .lane-trap[data-trap="net"] { background-image:url("../units/storyboards/capture-net-strip-30f.png"); }
+    .lane-trap:not(.is-triggered) { animation:portrait-storyboard-30 4.2s steps(1,end) infinite!important; }
+    .lane-trap::after { position:absolute; left:50%; bottom:-15px; padding:2px 5px; transform:translateX(-50%); border-radius:999px; color:#fffdf5; background:rgba(43,65,45,.94); box-shadow:0 1px 3px #1f2f22aa; content:attr(data-label); font-size:clamp(7px,.65vw,9px); font-weight:1000; white-space:nowrap; }
+    .lane-trap.is-triggered { z-index:15; width:clamp(52px,8vw,78px); height:clamp(30px,4.6vw,46px); opacity:1!important; scale:1!important; outline:2px solid rgba(255,236,176,.94); outline-offset:2px; border-radius:7px; box-shadow:0 0 0 5px rgba(197,91,62,.27); animation:portrait-storyboard-30 4.2s steps(1,end) infinite!important; }
+    .trap-impact-sheet { position:absolute; z-index:22; width:clamp(58px,8vw,92px); aspect-ratio:2/1; transform:translate(-50%,-50%); background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 3px 6px #1f2d2480); animation:storyboard-row 1.05s steps(1,end) 1 forwards; pointer-events:none; }
+    .trap-impact-sheet.mine { --anim-row:75%; }
+    .trap-impact-sheet.net { --anim-row:50%; }
+    .trap-event-toast { position:absolute; z-index:23; left:42%; max-width:43%; padding:3px 7px; transform:translate(-50%,-50%); border:1px solid rgba(255,247,220,.8); border-radius:999px; color:#fffdf3; background:rgba(47,62,45,.87); box-shadow:0 2px 6px #1e2b2280; font-size:7px; font-weight:1000; letter-spacing:.04em; text-align:center; white-space:nowrap; animation:trap-toast 2.4s ease-out forwards; pointer-events:none; }
+    @keyframes trap-toast { 0%,72%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-85%) scale(.96)} }
+    @keyframes trap-trigger { 0%{filter:brightness(1);opacity:1;scale:1}25%{filter:brightness(2.1);opacity:1;scale:1.22}100%{filter:brightness(.65);opacity:.2;scale:.8} }
+    @keyframes trap-idle { 0%,16.66%{background-position:0% 0%}16.67%,33.32%{background-position:20% 0%}33.33%,49.99%{background-position:40% 0%}50%,66.65%{background-position:60% 0%}66.66%,83.32%{background-position:80% 0%}83.33%,100%{background-position:100% 0%} }
+    .battle-unit.storyboard-unit .unit-sprite,.role-portrait.storyboard-portrait i { background-size:600% 500%; }
+    .battle-unit.storyboard-unit.walking .unit-sprite,.battle-unit.storyboard-unit.attacking .unit-sprite,.battle-unit.storyboard-unit.wall-hitting .unit-sprite,.battle-unit.storyboard-unit.down .unit-sprite { animation-name:storyboard-row; animation-timing-function:steps(1,end); animation-iteration-count:infinite; animation-duration:var(--frame-duration,.9s); }
+    .battle-unit.storyboard-unit.walking .unit-sprite { --anim-row:25%; --frame-duration:1.11s; }
+    .battle-unit.storyboard-unit.attacking .unit-sprite { --anim-row:50%; --frame-duration:.72s; }
+    .battle-unit.storyboard-unit.wall-hitting .unit-sprite { --anim-row:75%; --frame-duration:.85s; }
+    .battle-unit.storyboard-unit.down .unit-sprite { --anim-row:100%; --frame-duration:1.1s; animation-fill-mode:forwards; }
+    .battle-unit.storyboard-unit.down { animation:unit-fall .62s ease-in forwards; }
+    .battle-unit.storyboard-unit.down .unit-sprite { animation:storyboard-row 1.1s steps(1,end) 1 forwards!important; }
+    .role-portrait.storyboard-portrait i { animation:portrait-idle 1.35s steps(1,end) infinite; }
+    .battle-unit.rival-guard.storyboard-unit.walking .unit-sprite { --anim-row:25%; }
+    .battle-unit.rival-guard.storyboard-unit.attacking .unit-sprite { --anim-row:75%; }
+    @keyframes storyboard-row {
+      0%,16.66% { background-position:0% var(--anim-row,0%); }
+      16.67%,33.32% { background-position:20% var(--anim-row,0%); }
+      33.33%,49.99% { background-position:40% var(--anim-row,0%); }
+      50%,66.65% { background-position:60% var(--anim-row,0%); }
+      66.66%,83.32% { background-position:80% var(--anim-row,0%); }
+      83.33%,100% { background-position:100% var(--anim-row,0%); }
+    }
+    @keyframes portrait-idle {
+      0%,16.66% { background-position:0% 0%; }
+      16.67%,33.32% { background-position:20% 0%; }
+      33.33%,49.99% { background-position:40% 0%; }
+      50%,66.65% { background-position:60% 0%; }
+      66.66%,83.32% { background-position:80% 0%; }
+      83.33%,100% { background-position:100% 0%; }
+    }
+    .battle-unit.down .unit-sprite { animation:none!important; }
+    .battle-unit.storyboard-unit.down .unit-sprite { animation:storyboard-row 1.1s steps(1,end) 1 forwards!important; }
+    @media (max-width:680px) { .lane-trap { left:39%; width:38px; height:22px; }.lane-name { left:4px; font-size:6px; }.trap-event-toast { left:40%; max-width:50%; font-size:6px; } }
+
+    .lane-route.is-trapped { stroke:#ffc765; stroke-width:5; stroke-dasharray:12 6; filter:drop-shadow(0 0 3px #6e3d1c) drop-shadow(0 0 5px #ffe09a); }
+    .lane-route.is-triggered { stroke:#ff684e; stroke-width:5.5; stroke-dasharray:10 5; filter:drop-shadow(0 0 4px #78392a) drop-shadow(0 0 7px #ffbd6e); }
+    .lane-name.is-triggered { color:#fffdf5; background:rgba(151,68,49,.94); box-shadow:0 0 0 2px rgba(255,237,205,.5); }
+    .battle-unit.down.storyboard-unit { animation:unit-fall .44s ease-out forwards; }
+    @keyframes unit-fall { 0%{transform:translate(-50%,-67%) rotate(0) scale(1);opacity:1}55%{transform:translate(-50%,-54%) rotate(10deg) scale(.98);opacity:1}100%{transform:translate(-50%,-47%) rotate(22deg) scale(.9);opacity:.82} }
+    .unit-cause { display:none; position:absolute; z-index:12; left:50%; bottom:calc(100% + 12px); padding:2px 5px; transform:translateX(-50%); border:1px solid #fff4d3; border-radius:999px; color:#fffdf5; background:#9b5142; box-shadow:0 2px 5px #23351f55; font-size:6px; font-weight:1000; letter-spacing:.04em; line-height:1.2; white-space:nowrap; pointer-events:none; }
+    .battle-unit.down .unit-cause { display:block; }
+    .battle-unit.trap-casualty .unit-cause { color:#49361c; background:#f5d990; border-color:#fff2c6; }
+    .battle-unit.trap-casualty .unit-hp { opacity:.5; }
+    .unit-rip-sign { position:absolute; z-index:12; display:block; width:clamp(37px,4vw,50px); height:clamp(42px,4.56vw,56px); transform:translate(-50%,-72%) rotate(-9deg); filter:drop-shadow(0 3px 3px rgba(38,35,22,.55)); animation:rip-sign-arrive .38s cubic-bezier(.2,.8,.2,1) both; pointer-events:none; }
+    .unit-rip-sign.is-pending { visibility:hidden; animation:none!important; }
+    .unit-rip-sign svg { display:block; width:100%; height:100%; overflow:visible; }
+    @keyframes rip-sign-arrive { from{opacity:0;transform:translate(-50%,-58%) rotate(-16deg) scale(.72)}to{opacity:1;transform:translate(-50%,-72%) rotate(-9deg) scale(1)} }
+    .trap-replay-overlay { position:fixed; z-index:900; inset:0; display:grid; place-items:center; padding:16px; background:rgba(18,35,27,.28); backdrop-filter:blur(1px); }
+    .trap-replay-overlay[hidden] { display:none; }
+    .trap-replay-card { width:min(560px,94vw); padding:clamp(18px,4vw,30px); border:1px solid rgba(255,246,212,.94); border-radius:25px; color:#31513d; background:linear-gradient(145deg,rgba(255,254,244,.99),rgba(239,244,220,.99)); box-shadow:0 22px 70px rgba(8,22,15,.48),inset 0 1px 0 #fff; text-align:center; animation:result-in .38s cubic-bezier(.2,.8,.2,1) both; }
+    .trap-replay-kicker { display:inline-flex; gap:6px; align-items:center; padding:4px 9px; border:1px solid #dec99b; border-radius:999px; color:#8c6534; background:#fff3cf; font-size:9px; font-weight:1000; letter-spacing:.13em; }
+    .trap-replay-card h2 { margin:9px 0 3px; color:#b44939; font:700 clamp(21px,5vw,30px)/1.05 Georgia,serif; letter-spacing:.035em; text-shadow:0 1px 0 #fff; }
+    .trap-replay-subtitle { margin:0; color:#667567; font-size:11px; font-weight:800; }
+    .trap-replay-scene { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:9px; margin:18px 0 14px; padding:14px; border:1px solid #dae3ce; border-radius:19px; background:radial-gradient(ellipse at 50% 58%,rgba(255,228,160,.82),transparent 56%),linear-gradient(135deg,#e8f0dd,#f8f4e3); }
+    .trap-replay-victim { display:flex; align-items:center; justify-content:center; gap:7px; min-width:0; }
+    .trap-replay-victim i { display:block; width:38px; aspect-ratio:1; background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 2px 2px #33453255); animation:none; }
+    .trap-replay-victim span { color:#405f46; font-size:8px; font-weight:1000; letter-spacing:.04em; }
+    .trap-replay-action { display:grid; justify-items:center; gap:5px; width:100%; padding:12px; border:1px solid rgba(255,255,255,.92); border-radius:17px; background:rgba(255,255,248,.82); }
+    .trap-replay-sprite { display:block; width:clamp(210px,52vw,300px); aspect-ratio:2.2; background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 6px 7px #35433355); animation:portrait-storyboard-30 4.2s steps(1,end) 2 forwards!important; }
+    .trap-replay-action span { color:#6a603e; font-size:8px; font-weight:1000; letter-spacing:.08em; text-transform:uppercase; }
+    .trap-replay-progress { display:inline-flex; justify-content:center; min-width:112px; padding:6px 11px; border-radius:999px; color:#fffdf3; background:linear-gradient(180deg,#678e68,#41694e); box-shadow:0 3px 9px #33573d44; font-size:9px; font-weight:1000; letter-spacing:.08em; }
+    .trap-replay-resume { margin:9px 0 0; color:#718072; font-size:9px; font-weight:800; }
+    @keyframes portrait-storyboard-30 {
+      0%{background-position:0% 0%}3.333%{background-position:20% 0%}6.666%{background-position:40% 0%}10%{background-position:60% 0%}13.333%{background-position:80% 0%}16.666%{background-position:100% 0%}
+      20%{background-position:0% 25%}23.333%{background-position:20% 25%}26.666%{background-position:40% 25%}30%{background-position:60% 25%}33.333%{background-position:80% 25%}36.666%{background-position:100% 25%}
+      40%{background-position:0% 50%}43.333%{background-position:20% 50%}46.666%{background-position:40% 50%}50%{background-position:60% 50%}53.333%{background-position:80% 50%}56.666%{background-position:100% 50%}
+      60%{background-position:0% 75%}63.333%{background-position:20% 75%}66.666%{background-position:40% 75%}70%{background-position:60% 75%}73.333%{background-position:80% 75%}76.666%{background-position:100% 75%}
+      80%{background-position:0% 100%}83.333%{background-position:20% 100%}86.666%{background-position:40% 100%}90%{background-position:60% 100%}93.333%{background-position:80% 100%}96.666%,100%{background-position:100% 100%}
+    }
+    @keyframes replay-victim-fall { 0%{transform:translateY(0) rotate(0);opacity:1}60%{transform:translateY(7px) rotate(18deg);opacity:1}100%{transform:translateY(8px) rotate(22deg);opacity:.84} }
+    @media(max-width:420px) { .trap-replay-scene { gap:6px; padding:9px; }.trap-replay-sprite { width:min(70vw,250px); }.trap-replay-action { padding:8px; } }
+    .unit-banter { display:none; position:absolute; z-index:16; left:50%; bottom:calc(100% + 7px); max-width:138px; padding:3px 7px; transform:translateX(-50%); border:1px solid rgba(255,255,255,.9); border-radius:9px; color:#36523d; background:rgba(255,253,239,.96); box-shadow:0 2px 6px #23351f55; font-size:clamp(6px,.72vw,9px); font-weight:1000; line-height:1.15; text-align:center; white-space:nowrap; pointer-events:none; }
+    .unit-banter::after { position:absolute; left:50%; bottom:-4px; width:7px; height:7px; transform:translateX(-50%) rotate(45deg); border-right:1px solid #fff; border-bottom:1px solid #fff; background:#fffdf0; content:""; }
+    .battle-unit.banter-visible:not(.down) .unit-banter { display:block; }
+    @media (max-width:680px) { .unit-banter { max-width:112px; padding:2px 5px; font-size:6px; } }
+    @media(max-width:680px) { .army-toggle { bottom:max(9px,env(safe-area-inset-bottom)); min-height:44px; gap:7px; padding:0 12px; font-size:10px; } }
   </style>
 </head>
 <body>
   <main class="battle-app">
     <header class="battle-header">
-      <div><p class="kicker">PAPER THEATRE · 30 SECOND AUTO BATTLE</p><h1>Northstar Legal · Office Raid</h1><p>Choose a unit, place it on the lawn, then watch the prepared battle play out.</p></div>
+      <div><p class="kicker">PAPER THEATRE · ~30 SEC BALANCE TARGET</p><h1>Northstar Legal · Office Raid</h1><p>Choose a unit, place it on the lawn, then watch the prepared battle play out.</p></div>
       <button id="closeButton" class="close-button" type="button" aria-label="Return to office">×</button>
     </header>
     <section class="field-shell" aria-label="Battlefield">
       <div id="battleField" class="field" role="application" aria-label="Tap the clear lawn to place the selected unit">
-        <span id="fieldNote" class="field-note">DEPLOYMENT · SELECT A ROLE</span><span id="battleClock" class="battle-clock">30 SEC · SETUP</span>
-    <section class="target-status" aria-label="Fortress status">
-      <div class="status-card"><div class="status-label"><span>Office</span><b id="officeValue">240 / 240</b></div><div class="health-track"><i id="officeFill" class="health-fill"></i></div></div>
-      <div class="status-card"><div class="status-label"><span>Fence</span><b id="gateValue">250 / 250</b></div><div class="health-track"><i id="gateFill" class="health-fill"></i></div></div>
-      <div class="status-card"><div class="status-label"><span>Defenses</span><b id="defenseValue">400 / 400</b></div><div class="health-track"><i id="defenseFill" class="health-fill"></i></div></div>
-      <div class="status-card"><div class="status-label"><span>Yard guards</span><b id="guardsValue">3 / 3</b></div><div class="health-track"><i id="guardsFill" class="health-fill"></i></div></div>
-    </section>
-        <div class="deployment-zone"></div>
+        <span id="fieldNote" class="field-note">DEPLOYMENT · SELECT A ROLE</span><span id="battleClock" class="battle-clock">~30 SEC · TARGET</span>
+        <section class="target-status" aria-label="Fortress status">
+          <div class="status-card"><div class="status-label"><span>Office</span><b id="officeValue">240 / 240</b></div><div class="health-track"><i id="officeFill" class="health-fill"></i></div></div>
+          <div class="status-card"><div class="status-label"><span>Fence</span><b id="gateValue">250 / 250</b></div><div class="health-track"><i id="gateFill" class="health-fill"></i></div></div>
+          <div class="status-card"><div class="status-label"><span>Defenses</span><b id="defenseValue">400 / 400</b></div><div class="health-track"><i id="defenseFill" class="health-fill"></i></div></div>
+          <div class="status-card"><div class="status-label"><span>Yard guards</span><b id="guardsValue">3 / 3</b></div><div class="health-track"><i id="guardsFill" class="health-fill"></i></div></div>
+        </section>
+        <div id="fieldWorld" class="field-world">
+        <div class="deployment-zone" aria-hidden="true">
+          <span class="deployment-lane" data-lane="1"></span><span class="deployment-lane" data-lane="2"></span><span class="deployment-lane" data-lane="3"></span>
+        </div>
+        <svg class="lane-route-layer" viewBox="0 0 1000 470" preserveAspectRatio="none" aria-hidden="true">
+          <path class="lane-route" d="M42 138 C160 127 252 132 340 137 C420 139 478 139 540 144" />
+          <path class="lane-route" d="M42 254 C172 245 264 254 352 254 C430 252 492 258 555 265" />
+          <path class="lane-route" d="M42 370 C155 366 250 370 345 371 C430 372 498 362 565 354" />
+        </svg>
+        <span id="laneName1" class="lane-name" data-lane="1">LANE 1 · CLEAR</span><span id="laneName2" class="lane-name" data-lane="2">LANE 2 · CLEAR</span><span id="laneName3" class="lane-name" data-lane="3">LANE 3 · CLEAR</span>
+        <div id="laneTrapLayer" aria-label="Visible rival trap lanes"></div>
         <svg class="fort-animation" viewBox="0 0 1000 470" preserveAspectRatio="none" aria-hidden="true">
           <path id="prepTrajectory" class="trajectory" d="M700 244 C650 110 500 114 380 260" />
           <path id="catapultArc" d="M700 244 C650 110 500 114 380 260" fill="none" />
@@ -290,33 +412,40 @@
             <path d="M633 272 l-8 9 7 8 -10 11 5 9" />
           </g>
         </svg>
-        <span class="zone-label">ATTACKER DEPLOYMENT</span><span class="fort-label">NORTHSTAR LEGAL · FORTIFIED</span>
+        <span class="fort-label">NORTHSTAR LEGAL · FORTIFIED</span>
         <div class="structure" data-target="tower-west"><div class="structure-hp"><i></i></div><span class="structure-name">WEST WATCHTOWER</span></div>
         <div class="structure" data-target="tower-east"><div class="structure-hp"><i></i></div><span class="structure-name">EAST WATCHTOWER</span></div>
         <div class="structure" data-target="catapult"><div class="structure-hp"><i></i></div><span class="structure-name">PAPER CATAPULT</span></div>
         <div class="structure" data-target="gate"><div class="structure-hp"><i></i></div><span class="structure-name">FENCE · HOLDING</span></div>
         <div class="structure" data-target="office"><div class="structure-hp"><i></i></div><span class="structure-name">OFFICE · 240 HP</span></div>
         <div id="unitLayer"></div><div id="battleFx" class="battle-fx"></div>
-        <div id="resultOverlay" class="result-overlay" hidden><div class="result-card"><span id="resultSeal" class="seal">★</span><h2 id="resultTitle">Battle result</h2><p id="resultText"></p><button id="resultOk" class="action-button primary" type="button">OK</button></div></div>
+        </div>
       </div>
     </section>
-    <section id="unitDrawer" class="unit-drawer" aria-label="Choose attackers">
-      <button id="drawerToggle" class="drawer-toggle" type="button" aria-expanded="false" aria-controls="unitDrawerBody">
-        <span class="drawer-icon" aria-hidden="true">+</span><span class="drawer-label"><b>Choose attackers</b><small id="drawerCount">9 available · place them on the lawn</small></span><span class="drawer-chevron" aria-hidden="true">⌃</span>
-      </button>
+    <div id="trapReplayOverlay" class="trap-replay-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="trapReplayTitle" aria-live="polite"></div>
+    <div id="resultOverlay" class="result-overlay" hidden><div class="result-card"><span id="resultSeal" class="seal">★</span><h2 id="resultTitle">Battle result</h2><p id="resultText"></p><button id="resultOk" class="action-button primary" type="button">OK</button></div></div>
+    <section id="unitDrawer" class="unit-drawer" aria-label="Choose attackers" aria-hidden="true" inert>
       <div id="unitDrawerBody" class="unit-drawer-body">
+        <div class="drawer-grip" aria-hidden="true"></div>
+        <header class="drawer-head">
+          <div class="drawer-heading"><h2>Raid Deployment</h2></div>
+          <div class="drawer-head-actions"><span id="armyTotal" class="army-total">0 / 9 placed</span><button id="closeDrawer" class="drawer-close" type="button" aria-label="Close deployment panel">×</button></div>
+        </header>
         <div class="roster">
           <button class="role-card" data-role="advocate" type="button">
-            <span class="role-portrait"><i></i></span><span class="role-copy"><b>Trial Advocate</b><small>Close range · holds the fence</small></span><span class="available-count"><strong id="advocateCount">0</strong>available</span>
+            <span class="role-portrait storyboard-portrait"><i></i></span><span class="role-copy"><b>Trial Advocate</b><small>Close range · holds the fence</small></span><span class="available-count"><strong id="advocateCount">0</strong>available</span>
           </button>
           <button class="role-card" data-role="analyst" type="button">
-            <span class="role-portrait"><i></i></span><span class="role-copy"><b>Case Analyst</b><small>Ranged · disables defenses</small></span><span class="available-count"><strong id="analystCount">0</strong>available</span>
+            <span class="role-portrait storyboard-portrait"><i></i></span><span class="role-copy"><b>Case Analyst</b><small>Ranged · disables defenses</small></span><span class="available-count"><strong id="analystCount">0</strong>available</span>
           </button>
         </div>
         <div class="deploy-instructions"><span aria-hidden="true">✦</span><div><strong id="deployStatus">Select a role card, then tap the lawn.</strong><span id="deployDetail">Place only units already recruited in your office.</span></div></div>
         <div class="deploy-buttons drawer-buttons"><button id="backButton" class="action-button" type="button">To Office</button><button id="startButton" class="action-button primary" type="button" disabled>Start Battle · 30 sec</button></div>
       </div>
     </section>
+    <button id="drawerToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="unitDrawer">
+      <span class="toggle-plus" aria-hidden="true">+</span><span>OPEN RAID DEPLOYMENT</span><span id="drawerCount" class="toggle-count">0/9</span>
+    </button>
 
   </main>
   <script>
@@ -329,9 +458,12 @@
       };
       const rivalGuards = Math.max(0, Math.min(3, Number.parseInt(params.get("defenders") || "3", 10) || 0));
       const homeGuards = Math.max(0, Number.parseInt(params.get("homeGuards") || "0", 10) || 0);
+      const rivalTraps = new Map((params.get("rivalTraps") || "").split(",").map(entry=>entry.trim().split(":" )).filter(([kind,lane])=>["mine","net"].includes(kind)&&["1","2","3"].includes(lane)).map(([kind,lane])=>[Number(lane),kind]));
+      const LANE_CENTERS = [.2933,.54,.7867];
+      const RAIDER_LINES = ["Hostile takeover!", "We brought paperwork!", "Your lease is up!", "New management, folks!", "This desk is ours!", "Please vacate the office.", "The merger is… mandatory.", "We have a meeting invite!", "Time to hand over the keys!", "Consider this an office upgrade!", "Legal says we're allowed!", "We've got the minutes!"];
       const unitTypes = {
-        advocate: { name:"Trial Advocate", atlas:"../units/trial-attorney-spritesheet-4x4.png", attackRow:1, hp:112, damage:18, interval:1.35, speed:.048, target:"gate", symbol:"A" },
-        analyst: { name:"Case Analyst", atlas:"../units/associate-attorney-spritesheet-4x4.png", attackRow:2, hp:100, damage:18, interval:1.55, speed:.038, range:.72, target:"catapult", symbol:"C" }
+        advocate: { name:"Trial Advocate", atlas:"../units/storyboards/trial-advocate-30f.png", attackRow:2, hp:112, damage:22, interval:1.25, speed:.048, range:.04, target:"gate", symbol:"A" },
+        analyst: { name:"Case Analyst", atlas:"../units/storyboards/case-analyst-30f-v2.png", attackRow:2, hp:100, damage:18, interval:1.55, speed:.038, range:.9, target:"catapult", symbol:"C" }
       };
       const STRUCTURE_HP = { office:240, gate:250, tower:125, catapult:150 };
       const GUARD_STATS = { hp:95, damage:9, interval:2.6 };
@@ -349,8 +481,15 @@
       const activeMap = stockMaps.find(item=>item.state==="active").id;
       const activeOffice = stockOffices.find(item=>item.state==="active").id;
       const field = document.getElementById("battleField");
+      const fieldWorld = document.getElementById("fieldWorld");
       const unitLayer = document.getElementById("unitLayer");
+      const laneTrapLayer = document.getElementById("laneTrapLayer");
+      const trapNodes = new Map();
+      const laneNameNodes = [1,2,3].map(lane=>document.getElementById(`laneName${lane}`));
+      const laneRouteNodes = [...document.querySelectorAll(".lane-route")];
+      const deploymentLaneNodes = [...document.querySelectorAll(".deployment-lane")];
       const fxLayer = document.getElementById("battleFx");
+      const trapReplayOverlay = document.getElementById("trapReplayOverlay");
       const fieldNote = document.getElementById("fieldNote");
       const clock = document.getElementById("battleClock");
       const statusText = document.getElementById("deployStatus");
@@ -361,21 +500,38 @@
       const unitDrawer = document.getElementById("unitDrawer");
       const drawerToggle = document.getElementById("drawerToggle");
       const drawerCount = document.getElementById("drawerCount");
+      const armyTotal = document.getElementById("armyTotal");
       let selectedRole = null;
       let placed = [];
       let battle = null;
       let raf = 0;
       let patrolRaf = 0;
       let previousShot = -1;
+      let replayQueueIndex = 0;
       const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
       field.dataset.map = activeMap;
       field.classList.add("fort-preparation");
       document.querySelector(".battle-header h1").textContent = `${activeOffice === "northstar-legal" ? "Northstar Legal" : "Rival Office"} · Office Raid`;
       const portraitSprites = {
-        advocate: ["../units/trial-attorney-spritesheet-4x4.png", 33.33],
-        analyst: ["../units/associate-attorney-spritesheet-4x4.png", 66.66]
+        advocate: ["../units/storyboards/trial-advocate-30f.png", 0],
+        analyst: ["../units/storyboards/case-analyst-30f-v2.png", 0]
       };
+      laneNameNodes.forEach((node,index)=>{
+        const lane=index+1,kind=rivalTraps.get(lane);
+        node.classList.toggle("is-trapped",!!kind); node.classList.toggle("is-clear",!kind);
+        node.textContent=kind?`⚠ TRAPPED · ${kind==="mine"?"MINE":"NET"} · LANE ${lane}`:`✓ CLEAR · LANE ${lane}`;
+        laneRouteNodes[index]?.classList.toggle("is-trapped",!!kind);
+        deploymentLaneNodes[index]?.classList.toggle("is-trapped",!!kind);
+      });
+      rivalTraps.forEach((kind,lane)=>{
+        const node=document.createElement("span");
+        node.className="lane-trap"; node.dataset.lane=String(lane); node.dataset.trap=kind;
+        node.dataset.label=kind==="mine"?"MINE":"NET";
+        node.setAttribute("aria-label",`${kind==="mine"?"Laser mine strip":"Capture net strip"} on lane ${lane}`);
+        node.style.top=`${LANE_CENTERS[lane-1]*100}%`;
+        laneTrapLayer.append(node); trapNodes.set(lane,node);
+      });
       roleCards.forEach(card => {
         const key = card.dataset.role;
         const [atlas, y] = portraitSprites[key];
@@ -386,13 +542,13 @@
       });
       // Tower sentries are drawn into the map art; only the three courtyard guards are live sprites.
       const guardRoutes = [
-        [{x:.77,y:.65},{x:.80,y:.62},{x:.84,y:.64},{x:.86,y:.68},{x:.83,y:.72},{x:.78,y:.70}],
-        [{x:.88,y:.69},{x:.91,y:.66},{x:.93,y:.70},{x:.90,y:.75},{x:.86,y:.74},{x:.85,y:.71}],
-        [{x:.72,y:.66},{x:.84,y:.62},{x:.94,y:.66},{x:.86,y:.69},{x:.94,y:.74},{x:.82,y:.77},{x:.72,y:.72},{x:.88,y:.64}]
+        [{x:.625,y:.535},{x:.65,y:.525},{x:.673,y:.54},{x:.671,y:.56},{x:.645,y:.573},{x:.625,y:.555}],
+        [{x:.681,y:.565},{x:.707,y:.55},{x:.731,y:.568},{x:.728,y:.59},{x:.704,y:.606},{x:.681,y:.587}],
+        [{x:.62,y:.625},{x:.646,y:.612},{x:.674,y:.628},{x:.677,y:.65},{x:.652,y:.671},{x:.625,y:.655}]
       ];
       const patrolPosition=(index,time)=>{
         const route=guardRoutes[index%guardRoutes.length], duration=index===2?27:8.4;
-        const phase=((time/duration)+(index===1?.48:0))%1*route.length;
+        const phase=(((time*.85)/duration)+(index===1?.48:0))%1*route.length;
         const segment=Math.floor(phase), mix=phase-segment, from=route[segment], to=route[(segment+1)%route.length];
         return {x:from.x+(to.x-from.x)*mix,y:from.y+(to.y-from.y)*mix};
       };
@@ -402,7 +558,8 @@
         node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
         node.setAttribute("aria-label",`Courtyard guard ${index+1}`);
         node.innerHTML='<span class="unit-sprite"></span><span class="unit-hp"><i></i></span><span class="unit-mark">D</span>';
-        const sprite=node.querySelector(".unit-sprite"); sprite.style.backgroundImage="url('../units/guard-spritesheet-4x4.png')"; sprite.style.setProperty("--attack-y","33.333%");
+        node.classList.add("storyboard-unit");
+        const sprite=node.querySelector(".unit-sprite"); sprite.style.backgroundImage="url('../units/storyboards/office-guard-30f.png')"; sprite.style.setProperty("--attack-y","50%");
         unitLayer.append(node); return node;
       });
       updateStructureHealth({towers:[STRUCTURE_HP.tower,STRUCTURE_HP.tower],catapult:STRUCTURE_HP.catapult,gate:STRUCTURE_HP.gate,office:STRUCTURE_HP.office,guards:initialGuards});
@@ -412,13 +569,43 @@
         patrolRaf=window.requestAnimationFrame(patrolGarrison);
       }
       patrolRaf=window.requestAnimationFrame(patrolGarrison);
+      function createRipSign(node,pending=false){
+        if(node.dataset.ripSignPlaced==="true")return node.ripSign;
+        node.dataset.ripSignPlaced="true";
+        const sign=document.createElement("span");sign.className="unit-rip-sign";
+        sign.style.left=node.style.left;sign.style.top=node.style.top;
+        sign.setAttribute("role","img");sign.setAttribute("aria-label","Cartoon wooden RIP sign");
+        if(pending)sign.classList.add("is-pending");
+        sign.innerHTML='<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M27 37 24 68l7 1 5-32" fill="#75452b" stroke="#4b3225" stroke-width="2"/><path d="M8 10Q8 7 12 7h41q4 0 4 4v29q0 4-4 4H12q-4 0-4-4z" fill="#b87c43" stroke="#5a3824" stroke-width="3"/><path d="M12 13h41M12 37h41M17 9v33M46 9v33" fill="none" stroke="#d49a59" stroke-width="1.5" opacity=".72"/><path d="M13 19q8-4 13 0m11 17q6-4 13 0" fill="none" stroke="#75472c" stroke-width="1.4" opacity=".8"/><circle cx="13" cy="12" r="1.4" fill="#f1d39a"/><circle cx="52" cy="40" r="1.4" fill="#f1d39a"/><text x="32" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="900" letter-spacing="1" fill="#fff0c7" stroke="#60412a" stroke-width=".8" paint-order="stroke">RIP</text></svg>';
+        node.ripSign=sign;unitLayer.append(sign);return sign;
+      }
+      function markUnitDown(node,down,leaveRipSign=false){
+        if(!down||node.dataset.deathStarted==="true")return;
+        node.dataset.deathStarted="true";
+        node.classList.add("down");
+        node.classList.remove("walking","attacking","holding","wall-hitting","banter-visible");
+        if(battle)battle.pendingDeathCount++;
+        const sprite=node.querySelector(".unit-sprite");
+        if(sprite){sprite.style.setProperty("--anim-row","100%");sprite.style.setProperty("animation","none","important");void sprite.offsetWidth;sprite.style.setProperty("animation","storyboard-row 1.1s steps(1,end) 1 forwards","important");}
+        if(leaveRipSign)createRipSign(node,true);
+        let removed=false;
+        const removeBody=()=>{if(removed)return;removed=true;if(leaveRipSign)node.ripSign?.classList.remove("is-pending");node.remove();if(battle)battle.pendingDeathCount=Math.max(0,battle.pendingDeathCount-1);};
+        sprite?.addEventListener("animationend",event=>{if(event.target===sprite&&event.animationName==="storyboard-row")removeBody();});
+        window.setTimeout(removeBody,1250);
+      }
       const homeNote=document.createElement("p");
       homeNote.className="home-garrison-note";
       homeNote.textContent=`Your office garrison: ${homeGuards} guard${homeGuards===1?"":"s"} remain at home.`;
       document.querySelector(".battle-header").after(homeNote);
 
       function setText(id, text) { document.getElementById(id).textContent = text; }
-      function updateDrawerLabel(){const total=available.advocate+available.analyst;drawerCount.textContent=`${placed.length} placed · ${Math.max(0,total-placed.length)} remaining`;}
+      function setDrawerOpen(open) {
+        unitDrawer.classList.toggle("is-open", open);
+        unitDrawer.setAttribute("aria-hidden", String(!open));
+        unitDrawer.inert = !open;
+        drawerToggle.setAttribute("aria-expanded", String(open));
+      }
+      function updateDrawerLabel(){const total=available.advocate+available.analyst;drawerCount.textContent=`${placed.length}/${total}`;armyTotal.textContent=`${placed.length} / ${total} placed`;}
       updateDrawerLabel();
       function selectRole(role) {
         if (battle || (role && available[role] <= placed.filter(unit => unit.type === role).length)) return;
@@ -426,21 +613,25 @@
         roleCards.forEach(card => card.classList.toggle("selected", card.dataset.role === selectedRole));
         const left = selectedRole ? available[selectedRole] - placed.filter(unit => unit.type === selectedRole).length : 0;
         fieldNote.textContent = selectedRole ? `PLACE ${unitTypes[selectedRole].name.toUpperCase()} · ${left} LEFT` : "DEPLOYMENT · SELECT A ROLE";
-        statusText.textContent = selectedRole ? `Tap the clear lawn to place a ${unitTypes[selectedRole].name}.` : "Select a role card, then tap the lawn.";
-        detailText.textContent = selectedRole ? "Tap a spot inside the dashed deployment area." : "Place only units already recruited in your office.";
-        unitDrawer.classList.remove("is-open"); drawerToggle.setAttribute("aria-expanded","false");
+        statusText.textContent = selectedRole ? `Tap lane 1, 2 or 3 to place a ${unitTypes[selectedRole].name}.` : "Select a role card, then tap the lawn.";
+        detailText.textContent = selectedRole ? "The lane you choose is the route this group follows." : (rivalTraps.size ? "Rival traps are marked on the battlefield. Pick a clear route." : "Place only units already recruited in your office.");
+        setDrawerOpen(false);
       }
       function addUnit(role, x, y) {
         const type = unitTypes[role];
+        const lane = Math.max(1,Math.min(3,Math.floor((y-.17)/((.91-.17)/3))+1));
+        const laneSlot=placed.filter(unit=>unit.lane===lane).length;
+        const laneY=Math.max(LANE_CENTERS[lane-1]-.072,Math.min(LANE_CENTERS[lane-1]+.072,LANE_CENTERS[lane-1]+((laneSlot%5)-2)*.026));
+        y=laneY;
         const node = document.createElement("div");
-        node.className = "battle-unit walking";
+        node.className = "battle-unit storyboard-unit walking";
         node.style.left = `${x * 100}%`;
         node.style.top = `${y * 100}%`;
         node.dataset.unit = String(placed.length);
-        node.innerHTML = `<span class="unit-sprite"></span><span class="unit-hp"><i></i></span><span class="unit-mark">${type.symbol}</span>`;
+        node.innerHTML = `<span class="unit-sprite"></span><span class="unit-hp"><i></i></span><span class="unit-mark">${type.symbol}</span><span class="unit-banter" aria-hidden="true"></span><span class="unit-cause" aria-hidden="true"></span>`;
         const sprite = node.querySelector(".unit-sprite");
         sprite.style.backgroundImage = `url('${type.atlas}')`;
-        sprite.style.setProperty("--attack-y", `${type.attackRow * 33.333}%`);
+        sprite.style.setProperty("--anim-row", "25%");
         unitLayer.append(node);
         const ping = document.createElement("span");
         ping.className = "placement-ping";
@@ -448,7 +639,7 @@
         ping.style.top = `${y * 100}%`;
         fxLayer.append(ping);
         window.setTimeout(() => ping.remove(), 600);
-        placed.push({ type:role, x, y, node, hp:type.hp, initialHp:type.hp, nextAttack:0, down:false });
+        placed.push({ type:role, x, y, lane, node, hp:type.hp, initialHp:type.hp, nextAttack:0, down:false });
         const remaining = available[role] - placed.filter(unit => unit.type === role).length;
         fieldNote.textContent = selectedRole && remaining > 0 ? `PLACE ${type.name.toUpperCase()} · ${remaining} LEFT` : "DEPLOYMENT · SELECT A ROLE";
         roleCards.forEach(card => {
@@ -470,21 +661,22 @@
         const rect = field.getBoundingClientRect();
         const x = (event.clientX - rect.left) / rect.width;
         const y = (event.clientY - rect.top) / rect.height;
-        if (!selectedRole) { statusText.textContent = "Choose Trial Advocate or Case Analyst first."; unitDrawer.classList.add("is-open"); drawerToggle.setAttribute("aria-expanded","true"); return; }
+        if (!selectedRole) { statusText.textContent = "Choose Trial Advocate or Case Analyst first."; setDrawerOpen(true); return; }
         const deployEdge = matchMedia("(max-width:680px) and (orientation:portrait)").matches ? .37 : .32;
-        if (x > deployEdge || x < .035 || y < .15 || y > .91) { statusText.textContent = "Choose a clear spot inside the dashed lawn zone."; return; }
+        if (x > deployEdge || x < .035 || y < .17 || y > .91) { statusText.textContent = "Choose a clear spot inside one of the three dashed lanes."; return; }
         if (placed.filter(unit => unit.type === selectedRole).length >= available[selectedRole]) { selectRole(null); return; }
         addUnit(selectedRole, x, y);
       });
       roleCards.forEach(card => card.addEventListener("click", () => selectRole(card.dataset.role)));
-      drawerToggle.addEventListener("click",()=>{if(battle)return;const open=unitDrawer.classList.toggle("is-open");drawerToggle.setAttribute("aria-expanded",String(open));});
+      drawerToggle.addEventListener("click",()=>{if(!battle)setDrawerOpen(!unitDrawer.classList.contains("is-open"));});
+      document.getElementById("closeDrawer").addEventListener("click",()=>setDrawerOpen(false));
 
       function updateStructureHealth(state) {
         const defenses = state.towers[0] + state.towers[1] + state.catapult;
         const guardHp = state.guards.reduce((sum,guard)=>sum+Math.max(0,guard.hp),0);
         const guardMaxHp = Math.max(1,rivalGuards*GUARD_STATS.hp);
         const guardsAlive = state.guards.filter(guard=>guard.hp>0).length;
-        document.querySelector('[data-target="gate"] .structure-name').textContent = "FENCE · HOLDING";
+        document.querySelector('[data-target="gate"] .structure-name').textContent = state.gate>0 ? "FENCE · HOLDING" : "GATE DOWN · HOLD POSITION";
         const values = { office:[state.office,STRUCTURE_HP.office], gate:[state.gate,STRUCTURE_HP.gate], defense:[defenses,STRUCTURE_HP.tower*2+STRUCTURE_HP.catapult], guards:[guardHp,guardMaxHp] };
         for (const [key,[hp,max]] of Object.entries(values)) {
           const fill = document.getElementById(`${key}Fill`);
@@ -504,22 +696,27 @@
         });
       }
       function buildTimeline() {
-        let advocateSlot=0,analystSlot=0;
-        const simUnits=placed.map((unit,index)=>({type:unit.type,x:unit.x,y:unit.y,hp:unit.initialHp,maxHp:unit.initialHp,slot:index,formationSlot:unit.type==="advocate"?advocateSlot++:analystSlot++,nextAttack:1.1+(index%4)*.16,attackingUntil:0,down:false}));
+        const formationTotals={advocate:[0,0,0],analyst:[0,0,0]};
+        placed.forEach(unit=>formationTotals[unit.type][unit.lane-1]++);
+        const formationSlots={advocate:[0,0,0],analyst:[0,0,0]};
+        const simUnits=placed.map((unit,index)=>({type:unit.type,lane:unit.lane,x:unit.x,y:unit.y,hp:unit.initialHp,maxHp:unit.initialHp,slot:index,formationSlot:formationSlots[unit.type][unit.lane-1]++,formationCount:formationTotals[unit.type][unit.lane-1],nextAttack:1.1+(index%4)*.16,attackingUntil:0,down:false,cause:null}));
         const patrolOrigin=performance.now()/1000;
         const state={towers:[STRUCTURE_HP.tower,STRUCTURE_HP.tower],catapult:STRUCTURE_HP.catapult,gate:STRUCTURE_HP.gate,office:STRUCTURE_HP.office,guards:initialGuards.map(guard=>({...guard})),resolvedAt:null};
-        const shots=[],snapshots=[]; let towerFire=[1.4,2.2],catapultFire=4.8;
+        const shots=[],snapshots=[],trapEvents=[]; const usedTraps=new Set(); let towerFire=[1.4,2.2],catapultFire=4.8;
         const pointForTarget=name=>({"tower-west":{x:.60,y:.15},"tower-east":{x:.965,y:.57},catapult:{x:.70,y:.52},gate:{x:.57,y:.53},office:{x:.84,y:.15}})[name];
         const pointForGuard=index=>state.guards[index];
-        const perimeterStations=[{x:.43,y:.34},{x:.44,y:.40},{x:.46,y:.46},{x:.48,y:.52},{x:.51,y:.58},{x:.54,y:.63},{x:.55,y:.68},{x:.55,y:.72}];
-        const fenceImpactPoints=[{x:.49,y:.34},{x:.50,y:.40},{x:.52,y:.46},{x:.55,y:.52},{x:.58,y:.58},{x:.62,y:.63},{x:.66,y:.68},{x:.69,y:.72}];
-        const rangedStations=[{x:.41,y:.34},{x:.44,y:.39},{x:.46,y:.44},{x:.48,y:.49},{x:.49,y:.54}];
-        const perimeterStation=unit=>perimeterStations[unit.formationSlot%perimeterStations.length];
-        const fenceImpactPoint=unit=>fenceImpactPoints[unit.formationSlot%fenceImpactPoints.length];
-        const rangedStation=unit=>rangedStations[unit.formationSlot%rangedStations.length];
+        const arcStation=(unit,cx,rx,ry)=>{
+          const angle=(unit.formationCount<=1?0:(unit.formationSlot/(unit.formationCount-1)-.5)*Math.PI);
+          return {x:cx-rx*Math.cos(angle),y:LANE_CENTERS[unit.lane-1]+ry*Math.sin(angle)};
+        };
+        // Advocates form a spaced arc at the fence; Analysts hold a wider arc well behind it.
+        const perimeterStation=unit=>arcStation(unit,.548,.024,.052);
+        const rangedStation=unit=>arcStation(unit,.482,.052,.085);
+        const laneY=unit=>(unit.type==="analyst"?rangedStation(unit):perimeterStation(unit)).y;
+        const fenceImpactPoint=unit=>({x:.56,y:perimeterStation(unit).y});
         const distanceBetween=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
         const targetForUnit=unit=>{
-          if(unit.type==="advocate")return "gate";
+          if(unit.type==="advocate")return state.gate>0?"gate":(state.office>0?"office":null);
           if(state.catapult>0)return "catapult";
           if(state.towers[0]>0)return "tower-west";
           if(state.towers[1]>0)return "tower-east";
@@ -528,23 +725,19 @@
           return state.office>0?"office":null;
         };
         const movementGoalFor=unit=>unit.type==="analyst"?rangedStation(unit):perimeterStation(unit);
-        const canAttack=(unit,targetName)=>{
-          if(unit.type==="analyst"){
-            const guardIndex=targetName?.startsWith("guard-")?Number(targetName.slice(6)):-1;
-            const target=guardIndex>=0?pointForGuard(guardIndex):pointForTarget(targetName);
-            return !!targetName&&!!target&&distanceBetween(unit,target)<=unitTypes.analyst.range;
-          }
-          return targetName==="gate"&&distanceBetween(unit,perimeterStation(unit))<=.035;
-        };
+        const canAttack=(unit,targetName,target)=>unit.type==="analyst"
+          ? !!targetName&&!!target&&distanceBetween(unit,target)<=unitTypes.analyst.range
+          : ["gate","office"].includes(targetName)&&distanceBetween(unit,perimeterStation(unit))<=.026;
         const addShot=(time,from,to,kind)=>shots.push({time,x1:from.x,y1:from.y,x2:to.x,y2:to.y,kind});
         const aliveUnits=()=>simUnits.filter(unit=>!unit.down);
         const makeSnapshot=time=>({time,units:simUnits.map(unit=>{
           const goal=movementGoalFor(unit),atStation=distanceBetween(unit,goal)<=.035,targetName=targetForUnit(unit),attacking=!unit.down&&time<unit.attackingUntil;
-          return {x:unit.x,y:unit.y,hp:Math.max(0,unit.hp),down:unit.down,holding:!unit.down&&atStation&&!attacking,attacking,wallHit:unit.type==="advocate"&&attacking&&targetName==="gate"};
-        }),towers:[...state.towers],catapult:state.catapult,gate:state.gate,office:state.office,guards:state.guards.map(guard=>({...guard,attacking:time<guard.attackingUntil}))});
-        for(let step=0;step<=120;step++){
+          return {x:unit.x,y:unit.y,hp:Math.max(0,unit.hp),down:unit.down,cause:unit.cause,holding:!unit.down&&atStation&&!attacking,attacking,wallHit:unit.type==="advocate"&&attacking&&(targetName==="gate"||targetName==="office"),lane:unit.lane};
+        }),towers:[...state.towers],catapult:state.catapult,gate:state.gate,office:state.office,guards:state.guards.map(guard=>({...guard,attacking:time<guard.attackingUntil})),traps:[...rivalTraps].map(([lane,kind])=>({lane,kind,used:usedTraps.has(lane)}))});
+        const maxSteps=180*4;
+        for(let step=0;step<=maxSteps;step++){
           const time=step*.25;
-          if(step>0&&state.resolvedAt!==null){snapshots.push(makeSnapshot(time));continue;}
+          if(step>0&&(state.office<=0||aliveUnits().length===0))break;
           state.guards.forEach((guard,index)=>{if(guard.hp>0){const point=patrolPosition(index,patrolOrigin+time),dx=point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;}});
           if(step>0){
             for(const guard of state.guards){
@@ -554,32 +747,41 @@
               const victim=candidates.reduce((a,b)=>distanceBetween(a,guard)<=distanceBetween(b,guard)?a:b);
               if(distanceBetween(victim,guard)>.78)continue;
               victim.hp-=GUARD_STATS.damage;guard.attackingUntil=time+.65;addShot(time,{x:guard.x,y:guard.y-.02},victim,"guard");
-              if(victim.hp<=0){victim.hp=0;victim.down=true;}
+              if(victim.hp<=0){victim.hp=0;victim.down=true;victim.cause="fire";}
             }
             for(const target of [0,1]){
               if(state.towers[target]<=0||time+.001<towerFire[target])continue;
               towerFire[target]+=DEFENDER_FIRE.towerInterval;const defenders=aliveUnits();if(!defenders.length)continue;
               const victim=defenders.reduce((a,b)=>Math.hypot(a.x-.52,a.y-.48)<Math.hypot(b.x-.52,b.y-.48)?a:b);
               victim.hp-=DEFENDER_FIRE.towerDamage;addShot(time,pointForTarget(target===0?"tower-west":"tower-east"),victim,"guard");
-              if(victim.hp<=0){victim.hp=0;victim.down=true;}
+              if(victim.hp<=0){victim.hp=0;victim.down=true;victim.cause="fire";}
             }
             if(state.catapult>0&&time+.001>=catapultFire){
               catapultFire+=DEFENDER_FIRE.catapultInterval;const target=aliveUnits().sort((a,b)=>a.x-b.x).slice(0,4);
               const center=target.length?target.reduce((acc,u)=>({x:acc.x+u.x/target.length,y:acc.y+u.y/target.length}),{x:0,y:0}):{x:.38,y:.53};
               addShot(time,pointForTarget("catapult"),center,"paper");
-              target.forEach(unit=>{unit.hp-=DEFENDER_FIRE.catapultDamage;if(unit.hp<=0){unit.hp=0;unit.down=true;}});
+              target.forEach(unit=>{unit.hp-=DEFENDER_FIRE.catapultDamage;if(unit.hp<=0){unit.hp=0;unit.down=true;unit.cause="fire";}});
             }
             for(const unit of aliveUnits()){
+              if(unit.down)continue;
+              const trapKind=rivalTraps.get(unit.lane);
+              if(trapKind&&!usedTraps.has(unit.lane)&&unit.x>=.42){
+                usedTraps.add(unit.lane);
+                const caught=simUnits.filter(candidate=>candidate.lane===unit.lane&&!candidate.down);
+                trapEvents.push({time,lane:unit.lane,kind:trapKind,losses:caught.length,slots:caught.map(candidate=>candidate.slot)});
+                caught.forEach(candidate=>{candidate.hp=0;candidate.down=true;candidate.cause=trapKind;candidate.attackingUntil=0;});
+                continue;
+              }
               const spec=unitTypes[unit.type],targetName=targetForUnit(unit);if(!targetName)continue;
               const guardIndex=targetName.startsWith("guard-")?Number(targetName.slice(6)):-1;
               const target=guardIndex>=0?pointForGuard(guardIndex):pointForTarget(targetName),goal=movementGoalFor(unit);
-              const dx=goal.x-unit.x,dy=goal.y-unit.y,distance=Math.hypot(dx,dy),movement=spec.speed*.25;
-              if(distance>.008){const travel=Math.min(distance,movement);unit.x+=dx/distance*travel;unit.y+=dy/distance*travel;unit.x=Math.min(goal.x,unit.x);}
-              if(canAttack(unit,targetName)&&time+.001>=unit.nextAttack){
-                unit.nextAttack=time+spec.interval;unit.attackingUntil=time+(unit.type==="advocate"?.9:.72);
+              const dx=goal.x-unit.x,dy=goal.y-unit.y,distance=Math.hypot(dx,dy),movement=spec.speed*.25*.75;
+              if(distance>.008){const travel=Math.min(distance,movement);unit.x+=dx/distance*travel;unit.y+=dy/distance*travel;}
+              if(canAttack(unit,targetName,target)&&time+.001>=unit.nextAttack){
+                unit.nextAttack=time+spec.interval;unit.attackingUntil=time+(unit.type==="advocate"?.78:.72);
                 const source={x:unit.x,y:unit.y-.02},shotTarget=targetName==="gate"?fenceImpactPoint(unit):target;
                 addShot(time,source,shotTarget,unit.type==="analyst"?"paper":"melee");
-                if(targetName==="gate"){ /* The fence stays intact; advocates visibly hold and strike the perimeter. */ }
+                if(targetName==="gate")state.gate=Math.max(0,state.gate-spec.damage);
                 else if(guardIndex>=0){const guard=state.guards[guardIndex];if(guard&&guard.hp>0){guard.hp=Math.max(0,guard.hp-spec.damage);if(guard.hp===0)guard.down=true;}}
                 else if(targetName==="office")state.office=Math.max(0,state.office-spec.damage);
                 else if(targetName==="catapult")state.catapult=Math.max(0,state.catapult-spec.damage);
@@ -589,8 +791,11 @@
             }
           }
           snapshots.push(makeSnapshot(time));
+          if(state.office<=0||aliveUnits().length===0)state.resolvedAt=time;
         }
-        return {snapshots,shots,winner:state.office<=0?"attackers":"defenders",final:state,resolvedAt:state.resolvedAt};
+        if(state.resolvedAt===null)state.resolvedAt=(snapshots.length-1)*.25;
+        const duration=Math.max(0,(snapshots.length-1)*.25);
+        return {snapshots,shots,trapEvents,duration,winner:state.office<=0?"attackers":"defenders",final:state,resolvedAt:state.resolvedAt};
       }
       function showShot(shot) {
         const rect=field.getBoundingClientRect();
@@ -602,45 +807,124 @@
         const impact=document.createElement("span"); impact.className=`impact${shot.kind==="guard"?" guard":shot.kind==="melee"?" wall":""}`; impact.style.left=`${shot.x2*100}%`; impact.style.top=`${shot.y2*100}%`;
         window.setTimeout(()=>{ line.remove(); fxLayer.append(impact); window.setTimeout(()=>impact.remove(),460); },480);
       }
+      function showTrapEvent(event){
+        const trap=trapNodes.get(event.lane),laneLabel=laneNameNodes[event.lane-1];
+        if(trap){trap.classList.add("is-triggered");trap.dataset.label=event.kind==="mine"?"MINE HIT":"NET HIT";trap.setAttribute("aria-label",`${event.kind==="mine"?"Laser mine":"Capture net"} on lane ${event.lane} triggered; ${event.losses} attackers caught`);}
+        if(laneLabel){laneLabel.textContent=`⚠ WRONG WAY · L${event.lane} · ${event.kind==="mine"?"MINE HIT":"NET CAUGHT"} · ${event.losses} DOWN`;laneLabel.classList.add("is-trapped","is-triggered");laneLabel.classList.remove("is-clear");}
+        laneRouteNodes[event.lane-1]?.classList.add("is-triggered");
+        deploymentLaneNodes[event.lane-1]?.classList.add("is-trapped","is-triggered");
+      }
+      function playTrapReplay(event){
+        if(!battle)return;
+        battle.replaying=true;
+        field.classList.add("trap-replaying");
+        const fortAnimation=document.querySelector(".fort-animation");
+        if(typeof fortAnimation?.pauseAnimations==="function")fortAnimation.pauseAnimations();
+        showTrapEvent(event);
+        const victimIndex=event.slots?.[0]??placed.findIndex(unit=>unit.lane===event.lane);
+        const victim=placed[victimIndex]||placed.find(unit=>unit.lane===event.lane);
+        const snapshot=battle.timeline.snapshots[Math.min(battle.timeline.snapshots.length-1,Math.round(event.time*4))];
+        const focusUnit=snapshot?.units[victimIndex]||snapshot?.units.find(unit=>unit.lane===event.lane);
+        const focusX=((focusUnit?.x??.42)+.42)/2,focusY=((focusUnit?.y??LANE_CENTERS[event.lane-1])+LANE_CENTERS[event.lane-1])/2;
+        const cameraZoom=1.4,worldWidth=fieldWorld.clientWidth,worldHeight=fieldWorld.clientHeight;
+        fieldWorld.style.setProperty("--camera-pan-x",`${worldWidth/2-focusX*worldWidth*cameraZoom}px`);
+        fieldWorld.style.setProperty("--camera-pan-y",`${worldHeight/2-focusY*worldHeight*cameraZoom}px`);
+        fieldWorld.classList.add("is-trap-focused");
+        const replayToken=++battle.replayToken;
+        window.setTimeout(()=>{
+          if(!battle||battle.replayToken!==replayToken)return;
+          const card=document.createElement("div");card.className="trap-replay-card";
+          const kicker=document.createElement("span");kicker.className="trap-replay-kicker";kicker.textContent=`⚠  TRAPPED ROUTE · LANE ${event.lane}`;
+          const title=document.createElement("h2");title.id="trapReplayTitle";title.textContent="WRONG WAY!";
+          const subtitle=document.createElement("p");subtitle.className="trap-replay-subtitle";subtitle.textContent=`${event.kind==="mine"?"LASER MINE":"CAPTURE NET"} · ${event.losses} UNIT${event.losses===1?"":"S"} CAUGHT`;
+          const scene=document.createElement("div");scene.className="trap-replay-scene";
+          const victimPanel=document.createElement("div");victimPanel.className="trap-replay-victim";
+          const victimSprite=document.createElement("i");victimSprite.setAttribute("aria-hidden","true");
+          victimSprite.style.backgroundImage=`url('${unitTypes[victim?.type||"advocate"].atlas}')`;victimSprite.style.backgroundPosition="0% 100%";
+          const victimName=document.createElement("span");victimName.textContent=unitTypes[victim?.type||"advocate"].name.toUpperCase();
+          victimPanel.append(victimSprite,victimName);
+          const action=document.createElement("div");action.className="trap-replay-action";
+          const trapSprite=document.createElement("i");trapSprite.className="trap-replay-sprite";trapSprite.setAttribute("role","img");trapSprite.setAttribute("aria-label",event.kind==="mine"?"Laser mine trigger animation":"Capture net trigger animation");
+          trapSprite.style.backgroundImage=`url('../units/storyboards/${event.kind==="mine"?"laser-mine-strip-30f.png":"capture-net-strip-30f.png"}')`;
+          const actionLabel=document.createElement("span");actionLabel.textContent=event.kind==="mine"?"Laser mine · 30 frame sequence":"Capture net · 30 frame sequence";
+          action.append(trapSprite,actionLabel);scene.append(victimPanel,action);
+          const progress=document.createElement("span");progress.className="trap-replay-progress";progress.textContent="REPLAY 1 OF 2";
+          const resume=document.createElement("p");resume.className="trap-replay-resume";resume.textContent="Battle resumes automatically after replay 2 of 2";
+          card.append(kicker,title,subtitle,scene,progress,resume);trapReplayOverlay.replaceChildren(card);trapReplayOverlay.hidden=false;
+          let finished=false;
+          const finishReplay=()=>{
+            if(finished||!battle||battle.replayToken!==replayToken)return;
+            finished=true;trapReplayOverlay.hidden=true;trapReplayOverlay.replaceChildren();fieldWorld.classList.remove("is-trap-focused");
+            fieldWorld.style.removeProperty("--camera-pan-x");fieldWorld.style.removeProperty("--camera-pan-y");
+            field.classList.remove("trap-replaying");
+            if(typeof fortAnimation?.unpauseAnimations==="function")fortAnimation.unpauseAnimations();
+            battle.replaying=false;battle.nextTrapAllowedAt=battle.elapsed+1.4;battle.lastFrameTime=performance.now();
+          };
+          trapSprite.addEventListener("animationiteration",()=>{progress.textContent="REPLAY 2 OF 2";},{once:true});
+          trapSprite.addEventListener("animationend",finishReplay,{once:true});
+          window.setTimeout(finishReplay,8600);
+        },520);
+      }
       function renderBattle(now) {
         if (!battle) return;
         const frameTime=Number.isFinite(now)?now:performance.now();
-        const elapsed=Math.min(30,Math.max(0,(frameTime-battle.started)/1000));
-        const index=Math.min(120,Math.floor(elapsed*4));
-        const next=Math.min(120,index+1);
-        const blend=elapsed*4-index;
+        const delta=Math.max(0,Math.min(.1,(frameTime-battle.lastFrameTime)/1000));
+        battle.lastFrameTime=frameTime;
+        if(!battle.replaying){
+          const maxBattleTime=battle.timeline.duration+battle.timeline.trapEvents.length*1.6;
+          battle.elapsed=Math.min(maxBattleTime,battle.elapsed+delta);
+          const pendingTrap=battle.timeline.trapEvents[replayQueueIndex];
+          if(pendingTrap&&battle.elapsed>=pendingTrap.time&&battle.elapsed>=battle.nextTrapAllowedAt){
+            battle.elapsed=Math.max(battle.elapsed,pendingTrap.time);replayQueueIndex++;playTrapReplay(pendingTrap);
+          }
+        }
+        const elapsed=Math.min(battle.timeline.duration,battle.elapsed);
+        const finalIndex=battle.timeline.snapshots.length-1;
+        const index=Math.min(finalIndex,Math.floor(elapsed*4));
+        const next=Math.min(finalIndex,index+1);
+        const blend=index===finalIndex?0:elapsed*4-index;
         const current=battle.timeline.snapshots[index], future=battle.timeline.snapshots[next];
+        const banterBeat=Math.floor(elapsed/1.55);
+        const livingForBanter=current.units.map((unit,index)=>unit.down?-1:index).filter(index=>index>=0);
+        const activeBanterIndex=livingForBanter.length?livingForBanter[banterBeat%livingForBanter.length]:-1;
         current.units.forEach((unit,i)=>{
           const node=placed[i].node, nextUnit=future.units[i];
           const x=unit.x+(nextUnit.x-unit.x)*blend, y=unit.y+(nextUnit.y-unit.y)*blend;
           node.style.left=`${x*100}%`; node.style.top=`${y*100}%`;
-          node.classList.toggle("down",unit.down); node.classList.toggle("holding",unit.holding); node.classList.toggle("walking",!unit.down&&!unit.attacking&&!unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placed[i].type==="advocate"&&unit.wallHit);
+          markUnitDown(node,unit.down,true);node.classList.toggle("trap-casualty",unit.cause==="mine"||unit.cause==="net"); node.classList.toggle("holding",!unit.down&&unit.holding); node.classList.toggle("walking",!unit.down&&!unit.attacking&&!unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placed[i].type==="advocate"&&unit.wallHit);
+          const cause=node.querySelector(".unit-cause");
+          cause.textContent=unit.cause==="mine"?"MINE HIT":unit.cause==="net"?"NET CAUGHT":unit.down?"OUT":"";
+          const banter=node.querySelector(".unit-banter"),lineIndex=(banterBeat*3+i)%RAIDER_LINES.length;
+          if(banter.dataset.lineIndex!==String(lineIndex)){banter.dataset.lineIndex=String(lineIndex);banter.textContent=RAIDER_LINES[lineIndex];}
+          node.classList.toggle("banter-visible",!unit.down&&i===activeBanterIndex&&elapsed%1.55<1.2);
           node.querySelector(".unit-hp i").style.width=`${unit.hp/placed[i].initialHp*100}%`;
         });
         current.guards.forEach((guard,i)=>{
           const node=guardNodes[i];
           node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
-          node.classList.toggle("down",guard.down||guard.hp<=0);
+          markUnitDown(node,guard.down||guard.hp<=0);
           node.classList.toggle("facing-left",guard.facingLeft);
           node.classList.toggle("attacking",guard.hp>0&&guard.attacking);
           node.classList.toggle("walking",guard.hp>0&&!guard.attacking);
           node.querySelector(".unit-hp i").style.width=`${Math.max(0,guard.hp/GUARD_STATS.hp)*100}%`;
         });
         updateStructureHealth(current);
-        const remaining=Math.max(0,Math.ceil(30-elapsed));
-        clock.textContent=`${remaining} SEC · LIVE`;
+        const liveSeconds=Math.floor(elapsed);
+        clock.textContent=`${String(Math.floor(liveSeconds/60)).padStart(2,"0")}:${String(liveSeconds%60).padStart(2,"0")} · LIVE`;
         fieldNote.textContent="AUTO BATTLE · NO INPUT NEEDED";
-        statusText.textContent=elapsed<30?"Your crew is following the battle plan.":"Battle complete.";
-        detailText.textContent=elapsed<30?"Advocates strike the fence; Analysts disable the catapult, towers and office.":"The result was resolved by the simulation.";
+        statusText.textContent=elapsed<battle.timeline.duration?"Your crew is following the battle plan.":"Battle complete.";
+        detailText.textContent=elapsed<battle.timeline.duration?"The raid continues until the attackers or the office lose.":"The result was resolved by the simulation.";
         while(previousShot+1<battle.timeline.shots.length && battle.timeline.shots[previousShot+1].time<=elapsed){ previousShot++; if(!reducedMotion) showShot(battle.timeline.shots[previousShot]); }
-        if(elapsed>=30){ finishBattle(); return; }
+        if(battle.elapsed>=battle.timeline.duration&&replayQueueIndex>=battle.timeline.trapEvents.length&&!battle.replaying){
+          if(battle.pendingDeathCount===0){finishBattle();return;}
+        }
         raf=window.requestAnimationFrame(renderBattle);
       }
       function startBattle() {
         if (!placed.length || battle) return;
         window.cancelAnimationFrame(patrolRaf);
-        battle={ timeline:buildTimeline(), started:performance.now() };
-        unitDrawer.classList.remove("is-open"); drawerToggle.setAttribute("aria-expanded","false");
+        battle={ timeline:buildTimeline(), elapsed:0, lastFrameTime:performance.now(), nextTrapAllowedAt:0, replaying:false, replayToken:0, pendingDeathCount:0 };
+        setDrawerOpen(false);
         field.classList.remove("fort-preparation","fort-complete"); field.classList.add("fort-defending");
         const catapultMotion=document.getElementById("catapultProjectileMotion"); if(catapultMotion&&typeof catapultMotion.beginElement==="function")catapultMotion.beginElement();
         selectedRole=null; roleCards.forEach(card=>card.classList.remove("selected"));
@@ -654,18 +938,20 @@
         if(!battle) return;
         window.cancelAnimationFrame(raf);
         const final=battle.timeline.final;
+        const finalSnapshot=battle.timeline.snapshots[battle.timeline.snapshots.length-1];
         updateStructureHealth(final);
         placed.forEach((placedUnit,index)=>{
           const node=placedUnit.node;
-          const unit=battle.timeline.snapshots[120].units[index];
+          const unit=finalSnapshot.units[index];
           node.style.left=`${unit.x*100}%`; node.style.top=`${unit.y*100}%`;
-          node.classList.toggle("down",unit.down); node.classList.toggle("holding",unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placedUnit.type==="advocate"&&unit.wallHit); node.classList.remove("walking");
+          markUnitDown(node,unit.down,true); node.classList.toggle("trap-casualty",unit.cause==="mine"||unit.cause==="net"); node.classList.toggle("holding",!unit.down&&unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placedUnit.type==="advocate"&&unit.wallHit); node.classList.remove("walking","banter-visible");
+          node.querySelector(".unit-cause").textContent=unit.cause==="mine"?"MINE HIT":unit.cause==="net"?"NET CAUGHT":unit.down?"OUT":"";
           node.querySelector(".unit-hp i").style.width=`${unit.hp/placedUnit.initialHp*100}%`;
         });
-        battle.timeline.snapshots[120].guards.forEach((guard,index)=>{
+        finalSnapshot.guards.forEach((guard,index)=>{
           const node=guardNodes[index];
           node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
-          node.classList.toggle("down",guard.down||guard.hp<=0);
+          markUnitDown(node,guard.down||guard.hp<=0);
           node.classList.toggle("facing-left",guard.facingLeft);
           node.classList.toggle("attacking",guard.hp>0&&guard.attacking);
           node.classList.remove("walking");
@@ -675,7 +961,7 @@
         const victory=battle.timeline.winner==="attackers";
         const deployed={attack:placed.filter(unit=>unit.type==="advocate").length,support:placed.filter(unit=>unit.type==="analyst").length};
         const survivors={attack:0,support:0};
-        battle.timeline.snapshots[120].units.forEach(unit=>{if(!unit.down)survivors[unit.type==="advocate"?"attack":"support"]++;});
+        finalSnapshot.units.forEach(unit=>{if(!unit.down)survivors[unit.type==="advocate"?"attack":"support"]++;});
         const losses={attack:deployed.attack-survivors.attack,support:deployed.support-survivors.support};
         const secured=new Set((params.get("secured")||"").split(",").filter(Boolean));
         const firstCapture=victory&&!secured.has(activeOffice);
@@ -687,7 +973,8 @@
           : `Northstar Legal held the line. ${losses.attack+losses.support?`Crew losses: ${losses.attack+losses.support}. Recruit replacements and try again.`:"Your crew returned intact."}`;
         document.getElementById("resultSeal").textContent=victory?"✓":"!";
         resultOverlay.hidden=false;
-        clock.textContent="30 SEC · COMPLETE";
+        const finishedSeconds=Math.floor(battle.timeline.duration),finishedMinutes=Math.floor(finishedSeconds/60);
+        clock.textContent=`${String(finishedMinutes).padStart(2,"0")}:${String(finishedSeconds%60).padStart(2,"0")} · COMPLETE`;
         statusText.textContent=victory?"Raid complete · attackers win.":"Raid complete · defenders win.";
         detailText.textContent="Press OK to return to the office.";
         document.getElementById("resultOk").focus();
@@ -697,12 +984,11 @@
         if(window.parent!==window) window.parent.postMessage({type:"close-battle-module"},"*");
         else window.close();
       }
-      drawerToggle.addEventListener("keydown",event=>{if(event.key==="Escape"){unitDrawer.classList.remove("is-open");drawerToggle.setAttribute("aria-expanded","false");}});
       document.getElementById("startButton").addEventListener("click",startBattle);
       document.getElementById("closeButton").addEventListener("click",closeModule);
       document.getElementById("backButton").addEventListener("click",closeModule);
       document.getElementById("resultOk").addEventListener("click",closeModule);
-      document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!battle)closeModule();});
+      document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!battle){if(unitDrawer.classList.contains("is-open")){setDrawerOpen(false);drawerToggle.focus();return;}closeModule();}});
       if(!available.advocate&&!available.analyst){statusText.textContent="No attackers are available.";detailText.textContent="Return to the office and train an Advocate or Analyst.";startButton.disabled=true;}
     })();
   </script>
