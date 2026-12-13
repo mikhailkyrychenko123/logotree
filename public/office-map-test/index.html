@@ -140,6 +140,87 @@
     .resource.influence .resource-icon { color: #fff4d4; background: #bf8169; }
     .resource-value { display: block; color: #fffdf0; font-size: 12px; font-weight: 900; }
     .resource-label { display: block; margin-top: 2px; color: #d8e4d5; font-size: 8px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .profile-entry { position:absolute; z-index:101; top:clamp(9px,1.2cqw,18px); left:clamp(9px,1.2cqw,18px); display:flex; align-items:center; gap:8px; min-height:48px; max-width:190px; padding:5px 11px 5px 6px; border:1px solid rgba(249,244,216,.94); border-radius:999px; color:#fff9df; background:rgba(30,65,54,.92); box-shadow:0 5px 16px rgba(25,53,41,.24); cursor:pointer; text-align:left; backdrop-filter:blur(5px); }
+    .profile-entry:hover { background:rgba(40,82,63,.97); }
+    .profile-entry:focus-visible { outline:3px solid #f1cf77; outline-offset:2px; }
+    .profile-avatar { position:relative; display:grid; width:36px; height:36px; flex:0 0 36px; place-items:center; overflow:hidden; border:1px solid rgba(255,247,210,.82); border-radius:50%; background:radial-gradient(circle at 45% 30%,#fff8d9,#c8dfbc 74%); }
+    .profile-avatar i { position:relative; display:block; width:17px; height:20px; margin-top:-5px; border:2px solid #a95649; border-radius:60% 60% 54% 54%; background:linear-gradient(90deg,#d77b68 0 48%,#efb27a 49%); box-shadow:0 0 0 2px rgba(255,255,255,.6); }
+    .profile-avatar i::before { position:absolute; left:5px; bottom:-7px; width:5px; height:6px; border-left:1px solid #597960; border-right:1px solid #597960; background:#f4d887; content:""; }
+    .profile-avatar i::after { position:absolute; left:4px; bottom:-11px; width:8px; height:4px; border-radius:2px 2px 1px 1px; background:#926943; content:""; }
+    .profile-avatar.has-avatar i { display:none; }
+    .profile-avatar.has-avatar { background-repeat:no-repeat; }
+    .avatar-change { align-self:flex-start; min-height:26px; margin-top:5px; padding:0 8px; border:1px solid #c8d7bd; border-radius:8px; color:#365d44; background:#f6f8ed; font-size:8px; font-weight:900; cursor:pointer; }
+    .avatar-change:disabled { color:#8b9488; border-color:#e1e5dd; background:#f1f2ed; cursor:not-allowed; }
+    .profile-copy { display:block; min-width:0; }
+    .profile-copy b,.profile-copy small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .profile-copy b { font-size:9px; letter-spacing:.09em; }
+    .profile-copy small { margin-top:2px; color:#d9e7d3; font-size:8px; font-weight:800; }
+    .profile-lock { margin-left:auto; color:#f2d781; font-size:13px; }
+    #identityDialog { width:min(480px,calc(100vw - 24px)); overflow:hidden; }
+    .identity-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 19px; border-bottom:1px solid #dbe5d2; background:linear-gradient(110deg,#f3f7e9,#fffaf0); }
+    .identity-header h2 { margin:0; font:700 22px Georgia,serif; }
+    .identity-header p { margin:4px 0 0; color:var(--muted); font-size:10px; line-height:1.35; }
+    .identity-body { padding:16px 18px 18px; }
+    .identity-current { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid #d4dfc8; border-radius:15px; background:linear-gradient(135deg,#eef5e6,#fffdf4); }
+    .identity-current .profile-avatar { width:54px; height:54px; flex-basis:54px; }
+    .identity-current .profile-avatar i { transform:scale(1.3); }
+    .identity-current-copy b { display:block; color:#315b42; font:700 16px Georgia,serif; }
+    .identity-current-copy span { display:block; margin-top:3px; color:#718273; font-size:10px; font-weight:800; }
+    .identity-current-copy p { margin:5px 0 0; color:#657867; font-size:10px; line-height:1.4; }
+    .identity-unlocks { display:grid; gap:8px; margin-top:11px; }
+    .identity-unlock { padding:10px 11px; border:1px solid #e0e4d8; border-radius:12px; background:#fffef8; }
+    .identity-unlock strong { display:flex; align-items:center; justify-content:space-between; gap:7px; color:#385e45; font-size:10px; }
+    .identity-unlock strong span { color:#9b7335; white-space:nowrap; }
+    .identity-unlock p { margin:4px 0 0; color:#758276; font-size:9px; line-height:1.35; }
+    .identity-track { height:6px; margin-top:7px; overflow:hidden; border-radius:999px; background:#e5eadf; }
+    .identity-track i { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg,#7da778,#e2bd63); transition:width .4s ease; }
+    .identity-milestones { margin:11px 1px 0; color:#6f7f70; font-size:9px; line-height:1.5; }
+    .identity-milestones b { color:#41644a; }
+    .identity-unlock-button { width:100%; min-height:43px; margin-top:12px; border:1px solid #9a7439; border-radius:11px; color:#fffaf0; background:linear-gradient(180deg,#c99a48,#a87531); font-weight:1000; cursor:pointer; box-shadow:0 4px 10px #60451c24; }
+    .identity-unlock-button:hover { background:linear-gradient(180deg,#d2a653,#b4823e); }
+    .identity-note { margin:7px 2px 0; color:#879085; font-size:8px; line-height:1.35; text-align:center; }
+    #leaderboardDialog { width:min(980px,calc(100vw - 24px)); max-height:min(90vh,900px); }
+    .league-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid #dbe5d2; background:linear-gradient(110deg,#eef5e6,#fff9e9); }
+    .league-header h2,.estate-header h2 { margin:0; color:#244a39; font:700 23px Georgia,serif; }
+    .league-header p,.estate-header p { margin:4px 0 0; color:#718273; font-size:10px; }
+    .league-chip { padding:6px 9px; border:1px solid #d8d1a5; border-radius:999px; color:#735d2b; background:#fff4cc; font-size:8px; font-weight:1000; letter-spacing:.09em; white-space:nowrap; }
+    .league-content { max-height:calc(90vh - 78px); overflow:auto; padding:14px 16px 17px; }
+    .league-intro { display:flex; justify-content:space-between; gap:8px; margin:0 2px 10px; color:#647766; font-size:10px; line-height:1.4; }
+    .league-rows { display:grid; gap:6px; }
+    .league-row { display:grid; grid-template-columns:36px 46px minmax(0,1fr); grid-template-rows:auto auto; align-items:center; gap:5px 8px; min-height:65px; padding:7px 9px; border:1px solid #e0e6d8; border-radius:13px; background:#fffef8; }
+    .league-row.is-player { border-color:#d7bb69; background:linear-gradient(100deg,#fff8dc,#fffef7 55%); box-shadow:0 2px 9px #6d572015; }
+    .league-place { grid-column:1; grid-row:1/3; color:#8d7741; font:700 14px Georgia,serif; text-align:center; }
+    .league-avatar { grid-column:2; grid-row:1/3; width:44px; height:44px; overflow:hidden; border:1px solid #d7ddc8; border-radius:50%; background-color:#f4f0df; background-repeat:no-repeat; box-shadow:0 2px 5px #38493420; }
+    .league-agent-copy { grid-column:3; grid-row:1; min-width:0; }
+    .league-agent-copy b { display:block; overflow:hidden; color:#315741; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+    .league-agent-copy small { display:block; margin-top:3px; color:#788579; font-size:8px; font-weight:800; letter-spacing:.035em; }
+    .league-agent-copy .you-tag { display:inline-block; margin-left:4px; padding:1px 4px; border-radius:4px; color:#7c6020; background:#f6e6ad; font-size:7px; vertical-align:1px; }
+    .league-homes { grid-column:3; grid-row:2; display:flex; align-items:center; justify-content:flex-start; gap:5px; min-width:0; }
+    .house-link { display:flex; align-items:center; gap:5px; width:98px; min-width:0; padding:3px; border:1px solid #e0e4d9; border-radius:9px; color:#47634c; background:#f9faf3; text-align:left; cursor:pointer; }
+    .house-link:hover,.house-more:hover { border-color:#c1d3b6; background:#eff5e8; }
+    .house-thumb { display:block; width:38px; height:30px; flex:0 0 38px; overflow:hidden; border-radius:6px; background-color:#e8eddf; background-repeat:no-repeat; }
+    .house-link span:last-child { display:block; min-width:0; overflow:hidden; font-size:8px; font-weight:900; line-height:1.15; text-overflow:ellipsis; }
+    .house-more { min-height:27px; padding:0 6px; border:1px dashed #c7d5be; border-radius:8px; color:#587257; background:#fbfcf7; font-size:8px; font-weight:900; white-space:nowrap; cursor:pointer; }
+    .league-footnote { margin:10px 2px 0; color:#879186; font-size:8px; line-height:1.4; }
+    #estateDialog { width:min(680px,calc(100vw - 24px)); }
+    .estate-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:15px 18px; border-bottom:1px solid #dbe5d2; background:linear-gradient(110deg,#eef5e6,#fff9e9); }
+    .estate-body { padding:14px 16px 17px; }
+    .estate-gallery { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .estate-view { position:relative; overflow:hidden; border:1px solid #d8e0ce; border-radius:12px; background:#f3f0df; }
+    .estate-view-art { display:block; width:100%; aspect-ratio:1.35; background-repeat:no-repeat; }
+    .estate-view-label { position:absolute; z-index:1; left:6px; bottom:6px; padding:3px 6px; border:1px solid #fff9; border-radius:6px; color:#fffdf2; background:#284c3ae0; font-size:7px; font-weight:1000; letter-spacing:.08em; }
+    .estate-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-top:10px; }
+    .estate-stat { padding:9px; border:1px solid #e0e5da; border-radius:10px; background:#fbfcf6; }
+    .estate-stat small { display:block; color:#7a897b; font-size:8px; font-weight:900; letter-spacing:.06em; }
+    .estate-stat strong { display:block; margin-top:4px; color:#355d43; font:700 15px Georgia,serif; }
+    .estate-holdings { margin-top:12px; padding-top:10px; border-top:1px solid #e1e6dc; }
+    .estate-holdings h3 { margin:0 0 7px; color:#45664b; font-size:10px; letter-spacing:.06em; }
+    .estate-holding-list { display:flex; flex-wrap:wrap; gap:5px; }
+    .estate-holding-button { display:flex; align-items:center; gap:5px; padding:4px 7px 4px 4px; border:1px solid #dde4d7; border-radius:8px; color:#4d6c51; background:#fffef9; font-size:8px; font-weight:900; cursor:pointer; }
+    .estate-holding-button.is-selected { border-color:#c7a650; background:#fff6d9; }
+    .estate-holding-button .house-thumb { width:31px; height:24px; flex-basis:31px; }
+    .leaderboard-open { padding:5px 8px; border:1px solid #c8d9bd; border-radius:8px; color:#315b42; background:#f5f8ef; font:900 9px "Trebuchet MS","Segoe UI",sans-serif; cursor:pointer; }
+    .leaderboard-open:hover { background:#edf5e5; }
 
     .location {
       position: absolute;
@@ -792,6 +873,11 @@
       .legend { align-items: flex-start; flex-direction: column; gap: 5px; padding: 8px 10px; font-size: 10px; }
       .actor .identity { display: none; }
       .resources { gap: 3px; padding: 4px; border-radius: 11px; }
+      .profile-entry { top:7px; left:7px; min-height:40px; gap:5px; padding:3px 7px 3px 4px; }
+      .profile-avatar { width:30px; height:30px; flex-basis:30px; }
+      .profile-copy b { font-size:8px; }
+      .profile-copy small { font-size:7px; }
+      .profile-lock { font-size:10px; }
       .resource { min-width: 0; gap: 4px; padding: 4px 5px; border-radius: 8px; }
       .resource-icon { width: 20px; height: 20px; flex-basis: 20px; font-size: 10px; }
       .resource-value { font-size: 10px; }
@@ -805,6 +891,18 @@
       .office-header h2 { font-size: 19px; }
       .office-header p { font-size: 10px; }
       .office-content { padding: 12px; }
+      .league-header,.estate-header { padding:11px 13px; }
+      .league-content,.estate-body { padding:10px; }
+      .league-row { grid-template-columns:27px 39px minmax(0,1fr); gap:5px 6px; padding:6px; }
+      .league-place { grid-row:1/3; }
+      .league-avatar { width:38px; height:38px; }
+      .league-avatar { grid-column:2; grid-row:1; }
+      .league-homes { grid-column:2/4; grid-row:2; justify-content:flex-start; }
+      .league-agent-copy { grid-column:3; grid-row:1; padding-left:0; }
+      .house-link { width:92px; }
+      .estate-stat { padding:7px; }
+      .identity-header { padding:12px 14px; }
+      .identity-body { padding:12px; }
       #battleDialog { width: calc(100vw - 8px); height: calc(100dvh - 8px); border-radius: 13px; }
       .office-live-scene { height: 92px; margin-bottom: 11px; }
       .mini-unit { bottom: 13px; width: 47px; height: 47px; }
@@ -1050,11 +1148,15 @@
         <div class="resource files"><span class="resource-icon" aria-hidden="true">≡</span><span><b id="filesValue" class="resource-value">18</b><small class="resource-label">Case files</small></span></div>
         <div class="resource influence"><span class="resource-icon" aria-hidden="true">✦</span><span><b id="influenceValue" class="resource-value">8</b><small class="resource-label">Influence</small></span></div>
       </aside>
+      <button id="profileEntry" class="profile-entry" type="button" aria-haspopup="dialog" aria-controls="identityDialog">
+        <span class="profile-avatar" aria-hidden="true"><i></i></span><span class="profile-copy"><b>TRAVELER PROFILE</b><small><span id="profileRank">UNRANKED</span> · <span id="profilePoints">0 LP</span></small></span><span class="profile-lock" aria-hidden="true">✦</span>
+      </button>
     </section>
 
     <footer id="legend" class="legend">
       <div class="status"><span class="dot"></span><span><strong id="unitCount">12 crew members</strong> · tap <strong>Paper &amp; Co.</strong> or open Army &amp; Training</span></div>
       <span>Player office · rival legal firm · training center</span>
+      <button id="openLeaderboard" class="leaderboard-open" type="button">BALLOON LEAGUE · OPEN TABLE</button>
     </footer>
   </main>
 
@@ -1081,6 +1183,30 @@
         <span>Recruitment happens in the field panel.</span>
       </div>
       <button id="openArmyButton" class="control-button primary" type="button">Open Army &amp; Training&nbsp; ↓</button>
+    </div>
+  </dialog>
+  <dialog id="identityDialog" aria-labelledby="identityTitle">
+    <header class="identity-header"><div><h2 id="identityTitle">Your Traveler</h2><p>Your profile mark appears here on the office map and in league standings.</p></div><button class="close-button" id="closeIdentity" type="button" aria-label="Close traveler profile">×</button></header>
+    <div class="identity-body">
+      <section class="identity-current" aria-live="polite"><span class="profile-avatar" aria-hidden="true"><i></i></span><div class="identity-current-copy"><b id="identityRank">WAYFARER</b><span><span id="identityPoints">0</span> LEAGUE POINTS</span><p id="identityHint">A traveler is assigned at random. Reach 300 LP to choose another earned portrait and receive your first tree placement code.</p><button id="changeAvatarButton" class="avatar-change" type="button" disabled>CHANGE AVATAR · 300 LP</button></div></section>
+      <div class="identity-unlocks">
+        <article class="identity-unlock"><strong>CHANGE TRAVELER AVATAR <span id="avatarUnlockLabel">300 LP</span></strong><p id="avatarUnlockCopy">You start with one randomly assigned traveler from the 30 portraits. At 300 LP, choose another from this office map.</p></article>
+        <article class="identity-unlock"><strong>PERSONAL LOGO + AVATAR <span id="customUnlockLabel">1,800 LP</span></strong><p id="customUnlockCopy">Unlock your own identity mark for the tree and standings. A one-time $10 permanent unlock is also available below.</p><div class="identity-track" role="progressbar" aria-label="Progress to custom profile unlock"><i id="identityProgressFill"></i></div></article>
+      </div>
+      <p class="identity-milestones"><b>Tree placement codes:</b> 300 LP · first branch &nbsp; 800 LP · higher branch &nbsp; 1,800 LP · custom identity &nbsp; 3,500 LP · crown canopy.</p>
+      <button id="identityUnlockButton" class="identity-unlock-button" type="button">REQUEST ONE-TIME UNLOCK · $10</button>
+      <p class="identity-note">Opens a prefilled email request. This test page does not process payment or send the email automatically.</p>
+    </div>
+  </dialog>
+  <dialog id="leaderboardDialog" aria-labelledby="leaderboardTitle">
+    <header class="league-header"><div><h2 id="leaderboardTitle">Balloon League</h2><p>Season 01 · standings, traveler portraits and tree estates</p></div><span class="league-chip">SEASON TABLE</span><button class="close-button" id="closeLeaderboard" type="button" aria-label="Close league table">×</button></header>
+    <div class="league-content"><p class="league-intro"><span>Click an estate to inspect its strength, traps and raid team.</span><strong id="leaguePlayerPlace">Your place: #21</strong></p><div id="leaderboardRows" class="league-rows" aria-live="polite"></div><p class="league-footnote">This preview combines your local points with the season's sample standings. Online accounts will make places and estates shared between players.</p></div>
+  </dialog>
+  <dialog id="estateDialog" aria-labelledby="estateTitle">
+    <header class="estate-header"><div><p id="estateOwner">TRAVELER ESTATE</p><h2 id="estateTitle">Northwind Loft</h2></div><button class="close-button" id="closeEstate" type="button" aria-label="Close estate details">×</button></header>
+    <div class="estate-body"><div class="estate-gallery"><div class="estate-view"><span id="estateExterior" class="estate-view-art"></span><span class="estate-view-label">EXTERIOR VIEW</span></div><div class="estate-view"><span id="estatePlan" class="estate-view-art"></span><span class="estate-view-label">ESTATE PLAN · TOP DOWN</span></div></div>
+      <div class="estate-stats"><div class="estate-stat"><small>HOME STRENGTH</small><strong id="estateStrength">0</strong></div><div class="estate-stat"><small>INSTALLED TRAPS</small><strong id="estateTraps">None</strong></div><div class="estate-stat"><small>RAID TEAM</small><strong id="estateRaiders">0 units</strong></div></div>
+      <section class="estate-holdings"><h3 id="estateHoldingsTitle">PLAYER HOLDINGS</h3><div id="estateHoldingList" class="estate-holding-list"></div></section>
     </div>
   </dialog>
   <button id="armyToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="armyDrawer">
@@ -1136,6 +1262,7 @@
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="league-data.js"></script>
   <script>
     (() => {
       "use strict";
@@ -1152,6 +1279,15 @@
       const battleFrame = document.getElementById("battleFrame");
       const battleButton = document.getElementById("openBattleButton");
       const toastElement = document.getElementById("toast");
+      const identityDialog = document.getElementById("identityDialog");
+      const leaderboardDialog = document.getElementById("leaderboardDialog");
+      const estateDialog = document.getElementById("estateDialog");
+      const leaderboardRows = document.getElementById("leaderboardRows");
+      const PROFILE_SCORE_KEY = "logotree.leaguePoints.v1";
+      const TRAVELER_AVATAR_KEY = "logotree.travelerOfficeAvatar.v1";
+      const TRAVELER_AVATAR_SHEET = "units/storyboards/traveler-blazer-avatars-30.png";
+      const LEAGUE_DATA = window.LOGOTREE_LEAGUE_DATA;
+      const PROFILE_RANKS = LEAGUE_DATA.rankTiers;
       const portraitQuery = window.matchMedia("(max-width: 820px) and (orientation: portrait)");
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1228,6 +1364,16 @@
         portrait: { x: 65, y: 85, w: 38 }
       };
       const resources = { gold: 1250, files: 18, influence: 8 };
+      function assignTravelerAvatar(){
+        try{
+          const saved=Number.parseInt(localStorage.getItem(TRAVELER_AVATAR_KEY)||"",10);
+          if(Number.isInteger(saved)&&saved>=0&&saved<30)return saved;
+          const fresh=Math.floor(Math.random()*30);
+          localStorage.setItem(TRAVELER_AVATAR_KEY,String(fresh));
+          return fresh;
+        }catch{return Math.floor(Math.random()*30);}
+      }
+      let assignedTravelerAvatar=assignTravelerAvatar();
       const trapStock = { mine: 0, net: 0 };
       const trapTriggering = { mine: false, net: false };
       const officeTrapNodes = new Map();
@@ -1523,6 +1669,120 @@
         toastTimer = window.setTimeout(() => toastElement.classList.remove("visible"), 1900);
       }
 
+      function getLeaguePoints(){try{return Math.max(0,Number.parseInt(localStorage.getItem(PROFILE_SCORE_KEY)||"0",10)||0);}catch{return 0;}}
+      function getLeagueRank(points){let rank=PROFILE_RANKS[0];for(const item of PROFILE_RANKS){if(points>=item.points)rank=item;else break;}return rank;}
+      function updateIdentityCard(){
+        const points=getLeaguePoints(),rank=getLeagueRank(points),next=PROFILE_RANKS.find(item=>item.points>points);
+        const avatarColumn=assignedTravelerAvatar%6,avatarRow=Math.floor(assignedTravelerAvatar/6);
+        document.querySelectorAll(".profile-avatar").forEach(node=>{
+          node.classList.add("has-avatar");
+          node.style.backgroundImage=`url("${TRAVELER_AVATAR_SHEET}")`;
+          node.style.backgroundSize="600% 500%";
+          node.style.backgroundPosition=`${avatarColumn*20}% ${avatarRow*25}%`;
+          node.setAttribute("aria-label",`Randomly assigned office traveler avatar ${assignedTravelerAvatar+1} of 30`);
+        });
+        document.getElementById("profileRank").textContent=rank.name;
+        document.getElementById("profilePoints").textContent=`${points} LP`;
+        document.getElementById("identityRank").textContent=rank.name;
+        document.getElementById("identityPoints").textContent=points.toLocaleString("en-US");
+        document.getElementById("identityHint").textContent=points>=300?"Your random office traveler is assigned. You can change it to any of the 30 traveler portraits.":`${Math.max(0,300-points)} more LP to choose another traveler portrait and receive a code for a place on the tree.`;
+        document.getElementById("avatarUnlockLabel").textContent=points>=300?"UNLOCKED":"300 LP";
+        document.getElementById("avatarUnlockCopy").textContent=points>=300?"Avatar selection is unlocked. Change your office traveler portrait at any time from this office map.":"You start with one random avatar from the 30 neutral-gender office travelers. At 300 LP, unlock the option to change it.";
+        document.getElementById("customUnlockLabel").textContent=points>=1800?"UNLOCKED":"1,800 LP";
+        document.getElementById("customUnlockCopy").textContent=points>=1800?"Custom identity editing is unlocked. The permanent $10 offer remains available.":`Add your own logo or an earned avatar to the tree and standings. ${Math.max(0,1800-points).toLocaleString("en-US")} LP remaining, or use the permanent $10 unlock.`;
+        const progress=Math.max(0,Math.min(100,points/1800*100));
+        document.getElementById("identityProgressFill").style.width=`${progress}%`;
+        document.getElementById("identityProgressFill").parentElement.setAttribute("aria-label",`${points} league points, ${Math.max(0,1800-points)} until custom identity unlock`);
+        document.getElementById("profileEntry").setAttribute("aria-label",`Open traveler profile · ${rank.name} · ${points} league points`);
+        const changeAvatarButton=document.getElementById("changeAvatarButton");
+        changeAvatarButton.disabled=points<300;
+        changeAvatarButton.textContent=points>=300?`CHANGE AVATAR · ${assignedTravelerAvatar+1}/30`:`CHANGE AVATAR · ${Math.max(0,300-points)} LP TO GO`;
+        if(next&&points>=300){document.getElementById("identityHint").textContent=`Avatar selection unlocked · ${next.points-points} LP to ${next.name}.`;}
+        if(leaderboardDialog.open)renderLeaderboard();
+      }
+      function openIdentity(){updateIdentityCard();if(!identityDialog.open)identityDialog.showModal();}
+
+      function setAvatarTile(node,index){
+        const avatar=((index%30)+30)%30,column=avatar%6,row=Math.floor(avatar/6);
+        node.style.backgroundImage=`url("${TRAVELER_AVATAR_SHEET}")`;
+        node.style.backgroundSize="600% 500%";
+        node.style.backgroundPosition=`${column*20}% ${row*25}%`;
+      }
+      function setEstateThumb(node,style){
+        const variant=style%7,column=variant%4,row=Math.floor(variant/4);
+        node.style.backgroundImage='url("units/storyboards/tree-estates-7-concepts.png")';
+        node.style.backgroundSize="400% 200%";
+        node.style.backgroundPosition=`${column*100/3}% ${row*100}%`;
+      }
+      function setEstateView(node,style,view){
+        const variant=style%7,column=(variant%4)*2+view,row=Math.floor(variant/4);
+        node.style.backgroundImage='url("units/storyboards/tree-estates-7-concepts.png")';
+        node.style.backgroundSize="800% 200%";
+        node.style.backgroundPosition=`${column*100/7}% ${row*100}%`;
+      }
+      function getPlayerHomes(){
+        const attackers=unitSpecs.filter(spec=>{const role=spec.role||spec.person.role||"support";return role==="attack"||role==="support";}).length;
+        const mine=trapStock.mine?1:0,net=trapStock.net?1:0;
+        const homes=[{id:"player-office",name:"Paper & Co. Office",style:assignedTravelerAvatar%7,strength:520+unitSpecs.length*19+securedOffices.size*85+(mine+net)*54,mines:mine,nets:net,raiders:attackers}];
+        const conquered={"northstar-legal":{name:"Northstar Legal",style:5,strength:830,mines:0,nets:0,raiders:attackers}};
+        securedOffices.forEach((id,index)=>{
+          const office=conquered[id]||{name:id.replace(/[-_]/g," ").replace(/\b\w/g,char=>char.toUpperCase()),style:(index+2)%7,strength:760+index*40,mines:0,nets:0,raiders:attackers};
+          homes.push({id:`conquered-${id}`, ...office});
+        });
+        return homes;
+      }
+      function getPlayerLeagueEntry(){return {id:"player",nickname:"Your Traveler",points:getLeaguePoints(),avatar:assignedTravelerAvatar,homes:getPlayerHomes(),isPlayer:true};}
+      function makeHouseThumb(home){const thumb=document.createElement("span");thumb.className="house-thumb";thumb.setAttribute("aria-hidden","true");setEstateThumb(thumb,home.style);return thumb;}
+      function renderLeaderboard(){
+        if(!leaderboardRows)return;
+        const player=getPlayerLeagueEntry();
+        const entries=[...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player]
+          .sort((a,b)=>b.points-a.points||(a.isPlayer?1:-1));
+        const playerPosition=entries.findIndex(entry=>entry.isPlayer)+1;
+        document.getElementById("leaguePlayerPlace").textContent=`Your place: #${playerPosition}`;
+        leaderboardRows.replaceChildren();
+        entries.forEach((entry,index)=>{
+          const row=document.createElement("article");row.className=`league-row${entry.isPlayer?" is-player":""}`;
+          const place=document.createElement("span");place.className="league-place";place.textContent=`#${index+1}`;
+          const avatar=document.createElement("span");avatar.className="league-avatar";avatar.setAttribute("aria-label",`Traveler avatar ${entry.avatar%30+1} of 30`);setAvatarTile(avatar,entry.avatar);
+          const copy=document.createElement("div");copy.className="league-agent-copy";
+          const name=document.createElement("b");name.textContent=entry.nickname;
+          if(entry.isPlayer){const you=document.createElement("span");you.className="you-tag";you.textContent="YOU";name.append(you);}
+          const rank=document.createElement("small");rank.textContent=`${getLeagueRank(entry.points).name} · ${entry.points.toLocaleString("en-US")} LP`;
+          copy.append(name,rank);
+          const homes=document.createElement("div");homes.className="league-homes";
+          entry.homes.slice(0,2).forEach(home=>{
+            const button=document.createElement("button");button.className="house-link";button.type="button";button.title=`Open ${home.name}`;
+            button.append(makeHouseThumb(home));const label=document.createElement("span");label.textContent=home.name;button.append(label);
+            button.addEventListener("click",()=>openEstateDetail(entry,home));homes.append(button);
+          });
+          if(entry.homes.length>2){const more=document.createElement("button");more.className="house-more";more.type="button";more.textContent=`+${entry.homes.length-2} MORE`;more.addEventListener("click",()=>openEstateDetail(entry,entry.homes[0]));homes.append(more);}
+          row.append(place,avatar,copy,homes);leaderboardRows.append(row);
+        });
+      }
+      function openLeaderboard(){renderLeaderboard();if(!leaderboardDialog.open)leaderboardDialog.showModal();}
+      function openEstateDetail(owner,selectedHome){
+        document.getElementById("estateOwner").textContent=owner.isPlayer?"YOUR TREE ESTATE":`${owner.nickname.toUpperCase()} · TREE ESTATE`;
+        document.getElementById("estateTitle").textContent=selectedHome.name;
+        setEstateView(document.getElementById("estateExterior"),selectedHome.style,0);
+        setEstateView(document.getElementById("estatePlan"),selectedHome.style,1);
+        document.getElementById("estateStrength").textContent=selectedHome.strength.toLocaleString("en-US");
+        const traps=[];if(selectedHome.mines)traps.push(`Mines ×${selectedHome.mines}`);if(selectedHome.nets)traps.push(`Nets ×${selectedHome.nets}`);
+        document.getElementById("estateTraps").textContent=traps.length?traps.join(" · "):"None installed";
+        document.getElementById("estateRaiders").textContent=`${selectedHome.raiders} units`;
+        document.getElementById("estateHoldingsTitle").textContent=`${owner.nickname.toUpperCase()} · ${owner.homes.length} ESTATE${owner.homes.length===1?"":"S"}`;
+        const list=document.getElementById("estateHoldingList");list.replaceChildren();
+        owner.homes.forEach(home=>{const button=document.createElement("button");button.className=`estate-holding-button${home.id===selectedHome.id?" is-selected":""}`;button.type="button";button.append(makeHouseThumb(home));const label=document.createElement("span");label.textContent=home.name;button.append(label);button.addEventListener("click",()=>openEstateDetail(owner,home));list.append(button);});
+        if(!estateDialog.open)estateDialog.showModal();
+      }
+      function changeTravelerAvatar(){
+        if(getLeaguePoints()<300)return;
+        const offset=1+Math.floor(Math.random()*29);
+        assignedTravelerAvatar=(assignedTravelerAvatar+offset)%30;
+        try{localStorage.setItem(TRAVELER_AVATAR_KEY,String(assignedTravelerAvatar));}catch{}
+        updateIdentityCard();showToast("Traveler portrait changed · saved to this browser.");
+      }
+
       function getResourceShortages(cost) {
         const shortages = [];
         if (resources.gold < cost.gold) shortages.push(`${cost.gold - resources.gold} Credits`);
@@ -1752,6 +2012,18 @@
       }
 
       document.getElementById("closeOffice").addEventListener("click", closeOffice);
+      document.getElementById("profileEntry").addEventListener("click",openIdentity);
+      document.getElementById("closeIdentity").addEventListener("click",()=>identityDialog.close());
+      document.getElementById("changeAvatarButton").addEventListener("click",changeTravelerAvatar);
+      document.getElementById("openLeaderboard").addEventListener("click",openLeaderboard);
+      document.getElementById("closeLeaderboard").addEventListener("click",()=>leaderboardDialog.close());
+      document.getElementById("closeEstate").addEventListener("click",()=>estateDialog.close());
+      document.getElementById("identityUnlockButton").addEventListener("click",()=>{
+        const subject=encodeURIComponent("Logotree permanent traveler identity unlock — $10");
+        const body=encodeURIComponent("Hello, I would like to unlock my personal logo and traveler avatar permanently for $10. Please send me a secure payment link and explain how to activate it.");
+        window.location.href=`mailto:mikhail.kyrychenko@gmail.com?subject=${subject}&body=${body}`;
+      });
+      window.addEventListener("storage",event=>{if(event.key===PROFILE_SCORE_KEY)updateIdentityCard();});
       document.getElementById("openArmyButton").addEventListener("click", () => {
         closeOffice();
         setArmyOpen(true);
@@ -1780,6 +2052,7 @@
           removeCasualties("attack", Number(message.losses?.attack)||0);
           removeCasualties("support", Number(message.losses?.support)||0);
           const reward=message.reward||{};
+          updateIdentityCard();
           if(message.result==="victory"&&!securedOffices.has(message.office)){
             securedOffices.add(message.office);
             resources.gold+=Number(reward.gold)||0;
@@ -1829,6 +2102,7 @@
       });
       portraitQuery.addEventListener?.("change", handleOrientation);
       window.addEventListener("resize", handleOrientation, { passive: true });
+      updateIdentityCard();
       document.addEventListener("visibilitychange", () => {
         if (document.hidden && !isPaused) {
           window.cancelAnimationFrame(rafId);
