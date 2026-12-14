@@ -446,6 +446,7 @@
     @media (max-width:680px) { .unit-banter { max-width:112px; padding:2px 5px; font-size:6px; } }
     @media(max-width:680px) { .army-toggle { bottom:max(9px,env(safe-area-inset-bottom)); min-height:44px; gap:7px; padding:0 12px; font-size:10px; } }
   </style>
+<link rel="stylesheet" href="./portrait-battle.css">
 </head>
 <body>
   <main class="battle-app">
@@ -565,7 +566,7 @@
         { id:"cornerstone-office", state:"reserve" },
         { id:"summit-campus", state:"reserve" }
       ];
-      const activeMap = stockMaps.find(item=>item.state==="active").id;
+      const activeMap = stockMaps.find(item=>item.id===params.get("map"))?.id || stockMaps[0].id;
       const activeOffice = stockOffices.find(item=>item.state==="active").id;
       const field = document.getElementById("battleField");
       const fieldWorld = document.getElementById("fieldWorld");
@@ -629,7 +630,39 @@
       let replayQueueIndex = 0;
       const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+
+      const portraitMedia=matchMedia("(max-width: 820px) and (orientation: portrait)");
+      const projectedNodes=new Map();
+      const portraitY=x=>.93-.86*x;
+      const project=(x,y)=>portraitMedia.matches ? {x:y,y:portraitY(x)} : {x,y};
+      function positionNode(node,x,y){
+        const point=project(x,y);
+        node.style.left=point.x*100+"%";
+        node.style.top=point.y*100+"%";
+        if(!node.classList.contains("shot-line"))projectedNodes.set(node,{x,y});
+      }
+      const svgLayers=[...field.querySelectorAll(".lane-route-layer,.fort-animation")].map(svg=>{
+        const group=document.createElementNS("http://www.w3.org/2000/svg","g");
+        group.append(...svg.childNodes);
+        svg.append(group);
+        return {svg,group};
+      });
+      function layoutBattleOrientation(){
+        field.dataset.portrait=String(portraitMedia.matches);
+        for(const {svg,group} of svgLayers){
+          svg.setAttribute("viewBox",portraitMedia.matches?"0 0 470 1000":"0 0 1000 470");
+          if(portraitMedia.matches)group.setAttribute("transform","matrix(0 -.86 1 0 0 930)");
+          else group.removeAttribute("transform");
+        }
+        for(const [node,point] of projectedNodes){
+          if(!node.isConnected)projectedNodes.delete(node);
+          else positionNode(node,point.x,point.y);
+        }
+      }
+      portraitMedia.addEventListener("change",layoutBattleOrientation);
+      layoutBattleOrientation();
       field.dataset.map = activeMap;
+      field.dataset.theme = String(Math.max(0,Math.min(6,Number.parseInt(params.get("targetStyle"),10)||0)));
       field.classList.add("fort-preparation");
       document.querySelector(".battle-header h1").textContent = `${targetName} · Office Raid`;
       document.querySelector(".fort-label").textContent = `${targetName.toUpperCase()} · FORTIFIED`;
@@ -650,7 +683,7 @@
         node.className="lane-trap"; node.dataset.lane=String(lane); node.dataset.trap=kind;
         node.dataset.label=kind==="mine"?"MINE":"NET";
         node.setAttribute("aria-label",`${kind==="mine"?"Laser mine strip":"Capture net strip"} on lane ${lane}`);
-        node.style.top=`${LANE_CENTERS[lane-1]*100}%`;
+        positionNode(node,.42,LANE_CENTERS[lane-1]);
         laneTrapLayer.append(node); trapNodes.set(lane,node);
       });
       function revealTrapRoutes(){
@@ -693,7 +726,7 @@
       const initialGuards=Array.from({length:rivalGuards},(_,index)=>({hp:GUARD_STATS.hp,maxHp:GUARD_STATS.hp,...patrolPosition(index,0),facingLeft:patrolPosition(index,.05).x<patrolPosition(index,0).x,nextAttack:2.2+index*.7,attackingUntil:0,down:false}));
       const guardNodes=initialGuards.map((guard,index)=>{
         const node=document.createElement("div"); node.className="battle-unit rival-guard yard-guard walking";
-        node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
+        positionNode(node,guard.x,guard.y);
         node.setAttribute("aria-label",`Courtyard guard ${index+1}`);
         node.innerHTML='<span class="unit-sprite"></span><span class="unit-hp"><i></i></span><span class="unit-mark">D</span>';
         node.classList.add("storyboard-unit");
@@ -703,7 +736,7 @@
       updateStructureHealth({towers:[STRUCTURE_HP.tower,STRUCTURE_HP.tower],catapult:STRUCTURE_HP.catapult,gate:STRUCTURE_HP.gate,office:STRUCTURE_HP.office,guards:initialGuards});
       function patrolGarrison(now){
         if(battle)return;
-        initialGuards.forEach((guard,index)=>{const point=patrolPosition(index,now/1000),dx=point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;guardNodes[index].style.left=`${point.x*100}%`;guardNodes[index].style.top=`${point.y*100}%`;guardNodes[index].classList.toggle("facing-left",guard.facingLeft);});
+        initialGuards.forEach((guard,index)=>{const point=patrolPosition(index,now/1000),dx=point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;positionNode(guardNodes[index],point.x,point.y);guardNodes[index].classList.toggle("facing-left",guard.facingLeft);});
         patrolRaf=window.requestAnimationFrame(patrolGarrison);
       }
       patrolRaf=window.requestAnimationFrame(patrolGarrison);
@@ -712,7 +745,7 @@
         node.dataset.ripSignPlaced="true";
         const gender=node.dataset.role==="analyst"?"female":"male";
         const sign=document.createElement("span");sign.className=`unit-rip-sign unit-rip-sign--${gender}`;sign.dataset.gender=gender;
-        sign.style.left=node.style.left;sign.style.top=node.style.top;
+        const spot=projectedNodes.get(node);if(spot)positionNode(sign,spot.x,spot.y);
         sign.setAttribute("role","img");sign.setAttribute("aria-label",`Cartoon wooden RIP sign for ${gender} attacker`);
         if(pending)sign.classList.add("is-pending");
         const ornament=gender==="male"
@@ -737,7 +770,7 @@
       }
       const homeNote=document.createElement("p");
       homeNote.className="home-garrison-note";
-      homeNote.textContent=`Your office garrison: ${homeGuards} guard${homeGuards===1?"":"s"} remain at home.`;
+      homeNote.classList.add("compact-garrison");
       if(rivalTraps.size){
         trapCountNote=document.createElement("strong");
         trapCountNote.className="trap-count-status";
@@ -745,66 +778,57 @@
         trapCountNote.textContent=`${rivalTraps.size} RIVAL TRAP${rivalTraps.size===1?"":"S"} · WATCH THE ROUTES`;
         homeNote.append(trapCountNote);
       }
-      document.querySelector(".battle-header").after(homeNote);
+      if(trapCountNote)field.append(homeNote);
+      field.append(drawerToggle);
 
-      function shuffledTrapDestinations(entries){
-        let destinations=[1,2,3].slice(0,entries.length);
-        for(let attempt=0;attempt<12;attempt++){
-          const lanes=[1,2,3];
-          for(let index=lanes.length-1;index>0;index--){const swap=Math.floor(Math.random()*(index+1));[lanes[index],lanes[swap]]=[lanes[swap],lanes[index]];}
-          destinations=lanes.slice(0,entries.length);
-          if(entries.some(([startLane],index)=>startLane!==destinations[index]))break;
-        }
-        return destinations;
-      }
       function playTrapShuffle(){
-        const entries=[...rivalTraps.entries()].sort((a,b)=>a[0]-b[0]);
+        const entries=[...rivalTraps];
         if(!entries.length||trapShuffleActive)return;
-        const destinations=shuffledTrapDestinations(entries);
-        const moving=entries.map(([startLane,kind],index)=>({node:trapNodes.get(startLane),startLane,kind,destination:destinations[index],index})).filter(item=>item.node);
-        if(!moving.length)return;
-        trapShuffleActive=true;field.classList.add("trap-shuffling");
-        drawerToggle.disabled=true;startButton.disabled=true;
-        laneTrapLayer.removeAttribute("aria-hidden");laneTrapLayer.setAttribute("aria-label","Rival traps shown before route shuffle");
-        if(trapCountNote){trapCountNote.hidden=false;trapCountNote.textContent=`${moving.length} TRAP${moving.length===1?"":"S"} · WATCH THEIR ROUTES`;}
-        const finishShuffle=()=>{
-          const nextTrapNodes=new Map();
-          moving.forEach(item=>{
-            const lane=item.destination;
-            item.node.dataset.lane=String(lane);item.node.dataset.label=item.kind==="mine"?"MINE":"NET";
-            item.node.setAttribute("aria-label",`${item.kind==="mine"?"Laser mine":"Capture net"} hidden on lane ${lane}`);
-            item.node.style.left="42%";item.node.style.top=`${LANE_CENTERS[lane-1]*100}%`;
-            item.node.style.removeProperty("scale");item.node.style.removeProperty("opacity");
-            nextTrapNodes.set(lane,item.node);
-          });
-          rivalTraps.clear();moving.forEach(item=>rivalTraps.set(item.destination,item.kind));
-          trapNodes.clear();nextTrapNodes.forEach((node,lane)=>trapNodes.set(lane,node));
-          laneNameNodes.forEach((node,index)=>{node.classList.remove("is-trapped","is-clear","is-triggered");node.classList.add("is-unknown");node.textContent=`LANE ${index+1}`;});
-          laneTrapLayer.setAttribute("aria-hidden","true");laneTrapLayer.removeAttribute("aria-label");
-          field.classList.remove("trap-shuffling");trapShuffleActive=false;drawerToggle.disabled=false;
-          if(trapCountNote){trapCountNote.classList.remove("is-shuffling");trapCountNote.classList.add("is-shuffled");trapCountNote.textContent=`${moving.length} RIVAL TRAP${moving.length===1?"":"S"} · ROUTES SHUFFLED`;}
+        const lanes=[1,2,3];
+        for(let i=lanes.length-1;i>0;i--){
+          const j=Math.floor(Math.random()*(i+1));
+          [lanes[i],lanes[j]]=[lanes[j],lanes[i]];
+        }
+        const cards=entries.map(([lane,kind],index)=>({node:trapNodes.get(lane),kind,lane:lanes[index]}));
+        trapShuffleActive=true;
+        drawerToggle.disabled=true;
+        startButton.disabled=true;
+        // The preview circles in a shared area. Its movement is independent of the hidden destination.
+        const placeCards=progress=>cards.forEach(({node},index)=>{
+          const angle=index*Math.PI*2/cards.length+progress*Math.PI*4;
+          const orbit=1-progress*.88;
+          positionNode(node,.43+Math.cos(angle)*.055*orbit,.51+Math.sin(angle)*.13*orbit);
+          node.style.opacity=String(1-Math.max(0,progress-.65)/.35);
+        });
+        placeCards(0);
+        field.classList.add("trap-shuffling");
+        laneTrapLayer.setAttribute("aria-hidden","true");
+        if(trapCountNote)trapCountNote.textContent="SHUFFLING TRAPS · LANES UNKNOWN";
+        const finish=()=>{
+          field.classList.remove("trap-shuffling");
+          rivalTraps.clear();
+          trapNodes.clear();
+          for(const {node,kind,lane} of cards){
+            node.dataset.lane=String(lane);
+            node.style.removeProperty("opacity");
+            positionNode(node,.42,LANE_CENTERS[lane-1]);
+            rivalTraps.set(lane,kind);
+            trapNodes.set(lane,node);
+          }
+          trapShuffleActive=false;
+          drawerToggle.disabled=false;
+          if(trapCountNote)trapCountNote.textContent=`${cards.length} HIDDEN TRAP${cards.length===1?"":"S"} · LANES UNKNOWN`;
         };
-        const drawShuffleFrame=frame=>{
-          const progress=frame/(TRAP_SHUFFLE_FRAMES-1),eased=progress*progress*(3-2*progress);
-          moving.forEach(item=>{
-            const start=item.startLane-1,destination=item.destination-1;
-            const wave=Math.sin(progress*Math.PI*5+item.index*Math.PI)*.72*Math.sin(progress*Math.PI);
-            const track=Math.max(0,Math.min(2,start+(destination-start)*eased+wave));
-            const lower=Math.min(1,Math.floor(track)),fraction=track>=2?1:track-lower;
-            const y=LANE_CENTERS[lower]+(LANE_CENTERS[lower+1]-LANE_CENTERS[lower])*fraction;
-            const drift=Math.sin(progress*Math.PI*10+item.index*Math.PI)*.065*Math.sin(progress*Math.PI);
-            const pulse=1+.12*Math.sin(progress*Math.PI*12+item.index*Math.PI);
-            item.node.style.left=`${(0.42+drift)*100}%`;item.node.style.top=`${y*100}%`;
-            item.node.style.scale=String(pulse);item.node.style.opacity=String(.78+.22*Math.abs(Math.sin(progress*Math.PI*8+item.index)));
-          });
-          if(frame<TRAP_SHUFFLE_FRAMES-1){window.setTimeout(()=>drawShuffleFrame(frame+1),TRAP_SHUFFLE_FRAME_MS);return;}
-          finishShuffle();
+        if(reducedMotion){finish();return}
+        const start=performance.now();
+        const duration=TRAP_SHUFFLE_FRAME_MS*(TRAP_SHUFFLE_FRAMES-1);
+        const tick=now=>{
+          const progress=Math.min(1,(now-start)/duration);
+          placeCards(progress);
+          if(progress<1)requestAnimationFrame(tick);
+          else finish();
         };
-        window.setTimeout(()=>{
-          if(!trapShuffleActive)return;
-          if(trapCountNote){trapCountNote.classList.add("is-shuffling");trapCountNote.textContent=`SHUFFLING ${moving.length} TRAP${moving.length===1?"":"S"} · 50 FRAMES`;}
-          drawShuffleFrame(0);
-        },650);
+        requestAnimationFrame(tick);
       }
 
       function setText(id, text) { document.getElementById(id).textContent = text; }
@@ -837,8 +861,7 @@
         node.className = "battle-unit storyboard-unit walking";
         node.dataset.role = role;
         node.dataset.gender = role === "analyst" ? "female" : "male";
-        node.style.left = `${x * 100}%`;
-        node.style.top = `${y * 100}%`;
+        positionNode(node,x,y);
         node.dataset.unit = String(placed.length);
         node.innerHTML = `<span class="unit-sprite"></span><span class="unit-hp"><i></i></span><span class="unit-mark">${type.symbol}</span><span class="unit-banter" aria-hidden="true"></span><span class="unit-cause" aria-hidden="true"></span>`;
         const sprite = node.querySelector(".unit-sprite");
@@ -847,8 +870,7 @@
         unitLayer.append(node);
         const ping = document.createElement("span");
         ping.className = "placement-ping";
-        ping.style.left = `${x * 100}%`;
-        ping.style.top = `${y * 100}%`;
+        positionNode(ping,x,y);
         fxLayer.append(ping);
         window.setTimeout(() => ping.remove(), 600);
         placed.push({ type:role, x, y, lane, node, hp:type.hp, initialHp:type.hp, nextAttack:0, down:false });
@@ -869,10 +891,10 @@
         updateDrawerLabel();
       }
       field.addEventListener("click", event => {
-        if (battle||trapShuffleActive) return;
+        if (battle||trapShuffleActive||event.target.closest?.("button")) return;
         const rect = field.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width;
-        const y = (event.clientY - rect.top) / rect.height;
+        const px=(event.clientX-rect.left)/rect.width,py=(event.clientY-rect.top)/rect.height;
+        const x=portraitMedia.matches?(.93-py)/.86:px,y=portraitMedia.matches?px:py;
         if (!selectedRole) { statusText.textContent = "Choose Trial Advocate or Case Analyst first."; setDrawerOpen(true); return; }
         const deployEdge = matchMedia("(max-width:680px) and (orientation:portrait)").matches ? .37 : .32;
         if (x > deployEdge || x < .035 || y < .17 || y > .91) { statusText.textContent = "Choose a clear spot inside one of the three dashed lanes."; return; }
@@ -1011,12 +1033,13 @@
       }
       function showShot(shot) {
         const rect=field.getBoundingClientRect();
-        const x1=shot.x1*rect.width,y1=shot.y1*rect.height,x2=shot.x2*rect.width,y2=shot.y2*rect.height;
+        const from=project(shot.x1,shot.y1),to=project(shot.x2,shot.y2);
+        const x1=from.x*rect.width,y1=from.y*rect.height,x2=to.x*rect.width,y2=to.y*rect.height;
         const line=document.createElement("span");
         line.className=`shot-line${shot.kind==="paper"?" paper":shot.kind==="guard"?" guard":""}`;
         line.style.left=`${x1}px`; line.style.top=`${y1}px`; line.style.width=`${Math.hypot(x2-x1,y2-y1)}px`; line.style.transform=`rotate(${Math.atan2(y2-y1,x2-x1)}rad)`;
         fxLayer.append(line);
-        const impact=document.createElement("span"); impact.className=`impact${shot.kind==="guard"?" guard":shot.kind==="melee"?" wall":""}`; impact.style.left=`${shot.x2*100}%`; impact.style.top=`${shot.y2*100}%`;
+        const impact=document.createElement("span"); impact.className=`impact${shot.kind==="guard"?" guard":shot.kind==="melee"?" wall":""}`; positionNode(impact,shot.x2,shot.y2);
         window.setTimeout(()=>{ line.remove(); fxLayer.append(impact); window.setTimeout(()=>impact.remove(),460); },480);
       }
       function showTrapEvent(event){
@@ -1038,9 +1061,10 @@
         const snapshot=battle.timeline.snapshots[Math.min(battle.timeline.snapshots.length-1,Math.round(event.time*4))];
         const focusUnit=snapshot?.units[victimIndex]||snapshot?.units.find(unit=>unit.lane===event.lane);
         const focusX=((focusUnit?.x??.42)+.42)/2,focusY=((focusUnit?.y??LANE_CENTERS[event.lane-1])+LANE_CENTERS[event.lane-1])/2;
+        const target=project(focusX,focusY);
         const cameraZoom=1.4,worldWidth=fieldWorld.clientWidth,worldHeight=fieldWorld.clientHeight;
-        fieldWorld.style.setProperty("--camera-pan-x",`${worldWidth/2-focusX*worldWidth*cameraZoom}px`);
-        fieldWorld.style.setProperty("--camera-pan-y",`${worldHeight/2-focusY*worldHeight*cameraZoom}px`);
+        fieldWorld.style.setProperty("--camera-pan-x",`${worldWidth/2-target.x*worldWidth*cameraZoom}px`);
+        fieldWorld.style.setProperty("--camera-pan-y",`${worldHeight/2-target.y*worldHeight*cameraZoom}px`);
         fieldWorld.classList.add("is-trap-focused");
         const replayToken=++battle.replayToken;
         window.setTimeout(()=>{
@@ -1101,7 +1125,7 @@
         current.units.forEach((unit,i)=>{
           const node=placed[i].node, nextUnit=future.units[i];
           const x=unit.x+(nextUnit.x-unit.x)*blend, y=unit.y+(nextUnit.y-unit.y)*blend;
-          node.style.left=`${x*100}%`; node.style.top=`${y*100}%`;
+          positionNode(node,x,y);
           markUnitDown(node,unit.down,true);node.classList.toggle("trap-casualty",unit.cause==="mine"||unit.cause==="net"); node.classList.toggle("holding",!unit.down&&unit.holding); node.classList.toggle("walking",!unit.down&&!unit.attacking&&!unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placed[i].type==="advocate"&&unit.wallHit);
           const cause=node.querySelector(".unit-cause");
           cause.textContent=unit.cause==="mine"?"MINE HIT":unit.cause==="net"?"NET CAUGHT":unit.down?"OUT":"";
@@ -1112,7 +1136,7 @@
         });
         current.guards.forEach((guard,i)=>{
           const node=guardNodes[i];
-          node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
+          positionNode(node,guard.x,guard.y);
           markUnitDown(node,guard.down||guard.hp<=0);
           node.classList.toggle("facing-left",guard.facingLeft);
           node.classList.toggle("attacking",guard.hp>0&&guard.attacking);
@@ -1155,14 +1179,14 @@
         placed.forEach((placedUnit,index)=>{
           const node=placedUnit.node;
           const unit=finalSnapshot.units[index];
-          node.style.left=`${unit.x*100}%`; node.style.top=`${unit.y*100}%`;
+          positionNode(node,unit.x,unit.y);
           markUnitDown(node,unit.down,true); node.classList.toggle("trap-casualty",unit.cause==="mine"||unit.cause==="net"); node.classList.toggle("holding",!unit.down&&unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placedUnit.type==="advocate"&&unit.wallHit); node.classList.remove("walking","banter-visible");
           node.querySelector(".unit-cause").textContent=unit.cause==="mine"?"MINE HIT":unit.cause==="net"?"NET CAUGHT":unit.down?"OUT":"";
           node.querySelector(".unit-hp i").style.width=`${unit.hp/placedUnit.initialHp*100}%`;
         });
         finalSnapshot.guards.forEach((guard,index)=>{
           const node=guardNodes[index];
-          node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
+          positionNode(node,guard.x,guard.y);
           markUnitDown(node,guard.down||guard.hp<=0);
           node.classList.toggle("facing-left",guard.facingLeft);
           node.classList.toggle("attacking",guard.hp>0&&guard.attacking);

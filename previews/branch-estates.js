@@ -37,7 +37,7 @@ function tile(file, index, columns, rows, className) {
   return node;
 }
 
-function portrait(owner) {
+export function portrait(owner) {
   const frame = make('span', 'branch-portrait');
   frame.append(tile(sprites + 'traveler-office-avatars-30.png', owner.avatar, 6, 5, 'branch-face'));
   frame.append(make('span', 'branch-portrait-balloon', '🎈'));
@@ -109,27 +109,72 @@ function feature(name, count, file) {
   return item;
 }
 
-function raidAction(owner, home) {
+function raidAction(owner, home, options) {
   const actions = make('div', 'branch-raid-action');
   const button = make('button', '', '⚔ Attack');
   const state = saved('logotree.officeRaidState.v1', {});
   const count = value => Math.max(0, Math.floor(Number(value) || 0));
   const advocates = count(state.advocates);
   const analysts = count(state.analysts);
-  button.disabled = Boolean(home.own) || advocates + analysts === 0;
-  button.title = home.own ? 'This is your estate' : button.disabled ? 'Train an Advocate or Case Analyst in the Office' : '';
-  button.onclick = () => {
-    const target = new URL(office + 'index.html', location.origin);
-    target.searchParams.set('attackEstate', homeId(owner, home));
-    location.assign(target.href);
-  };
+  button.disabled = Boolean(home.own || owner.isPlayer) || !(options.canAttack?.() ?? (advocates + analysts > 0));
+  button.title = (home.own || owner.isPlayer) ? 'This is your estate' : button.disabled ? 'Train an Advocate or Case Analyst in the Office' : '';
+  button.onclick = () => options.onAttack ? options.onAttack(home, owner) : openRaidOverlay(button, homeId(owner, home));
   actions.append(button);
   if (button.disabled) actions.append(make('small', '', button.title));
   return actions;
 }
 
-export function showBranchEstates(branch) {
-  if (!Number.isInteger(branch) || document.querySelector('.branch-estates-dialog[open]')) return;
+function openRaidOverlay(button, estateId) {
+  if (document.querySelector('.branch-raid-dialog[open]')) return;
+  const estate = button.closest('dialog');
+  const dialog = make('dialog', 'branch-raid-dialog');
+  dialog.setAttribute('aria-label', 'Office raid');
+  const frame = make('iframe', 'branch-raid-frame');
+  frame.title = 'Office raid';
+  const target = new URL(office + 'index.html', location.origin);
+  target.searchParams.set('overlayRaid', estateId);
+  const loading = make('div', 'branch-raid-loading');
+  const status = make('span', '', 'Preparing raid…');
+  status.setAttribute('role', 'status');
+  const close = make('button', '', 'Cancel');
+  close.type = 'button';
+  close.onclick = () => dialog.close();
+  loading.append(status, close);
+  dialog.append(frame, loading);
+
+  const animations = estate?.getAnimations({ subtree: true }).filter(item => item.playState === 'running') || [];
+  if (estate) estate.dataset.patrolPaused = 'true';
+  for (const animation of animations) animation.pause();
+  const listener = event => {
+    if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+    if (event.data?.type === 'estate-raid-ready') loading.hidden = true;
+    if (event.data?.type === 'estate-raid-close') dialog.close();
+    if (event.data?.type === 'estate-raid-unavailable') status.textContent = 'Raid unavailable. Check your raid team.';
+  };
+  window.addEventListener('message', listener);
+  dialog.addEventListener('close', () => {
+    window.removeEventListener('message', listener);
+    if (estate) delete estate.dataset.patrolPaused;
+    for (const animation of animations) if (animation.playState === 'paused') animation.play();
+    dialog.remove();
+    try {
+      const state = saved('logotree.officeRaidState.v1', {});
+      button.disabled = !(Number(state.advocates) + Number(state.analysts) > 0) ||
+        (state.homes || []).some(home => String(home.publicId) === String(estateId));
+      if (!button.disabled) button.focus({ preventScroll: true });
+    } catch { /* Leave returning focus to the browser. */ }
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  frame.src = target.href;
+}
+
+export function showEstateDetails(owner, home, options = {}) {
+  return showBranchEstates(null, { ...options, owner, home });
+}
+
+export function showBranchEstates(branch, options = {}) {
+  if ((!options.home && !Number.isInteger(branch)) || document.querySelector('.branch-estates-dialog[open]')) return;
   const dialog = make('dialog', 'branch-estates-dialog');
   dialog.setAttribute('aria-labelledby', 'branch-estates-title');
   const header = make('header', 'branch-estates-header');
@@ -137,7 +182,7 @@ export function showBranchEstates(branch) {
   title.id = 'branch-estates-title';
   const back = make('button', '', '← Branch ' + branch);
   const close = make('button', '', '×');
-  close.setAttribute('aria-label', 'Close branch');
+  close.setAttribute('aria-label', options.home ? 'Close estate' : 'Close branch');
   header.append(title, back, close);
   const body = make('div', 'branch-estates-body');
   let stopPatrol;
@@ -146,7 +191,7 @@ export function showBranchEstates(branch) {
   close.onclick = () => dialog.close();
   dialog.addEventListener('close', () => { stopPatrol?.(); dialog.remove(); }, { once: true });
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
-  const owners = ownersOnBranch(branch);
+  const owners = options.owner ? [options.owner] : ownersOnBranch(branch);
 
   function list() {
     stopPatrol?.();
@@ -173,7 +218,7 @@ export function showBranchEstates(branch) {
 
   function detail(owner, home) {
     title.textContent = 'Estate · #' + homeId(owner, home);
-    back.hidden = false;
+    back.hidden = Boolean(options.home);
     const layout = make('div', 'branch-estate-layout');
     const info = make('section', 'branch-estate-info');
     const images = make('div', 'branch-estate-images');
@@ -191,7 +236,7 @@ export function showBranchEstates(branch) {
       feature('Capture net', home.nets ? 'Installed ×' + home.nets : 'Not installed', 'capture-net-strip-30f.png'),
       feature('Raid crew', home.raiders + ' units', 'trial-advocate-30f.png')
     );
-    info.append(make('h3', '', owner.nickname), images, stats, features, raidAction(owner, home));
+    info.append(make('h3', '', owner.nickname), images, stats, features, raidAction(owner, home, options));
     const mapFrame = make('div', 'estate-patrol-map');
     const map = make('img', 'branch-office-map');
     map.src = art + 'office-map-' + maps[home.style] + '.jpg';
@@ -200,11 +245,12 @@ export function showBranchEstates(branch) {
     layout.append(info, mapFrame);
     body.replaceChildren(layout);
     stopPatrol = mountOfficePatrol(mapFrame, new URL(office, location.origin),
-      home.own ? saved('logotree.estatePatrolRoster.v1', undefined) : undefined);
+      options.roster ?? (home.own ? saved('logotree.estatePatrolRoster.v1', undefined) : undefined));
     body.scrollTop = 0;
   }
   back.onclick = list;
-  list();
+  if (options.home) detail(options.owner, options.home);
+  else list();
   dialog.showModal();
 }
 

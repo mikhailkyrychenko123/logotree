@@ -56,7 +56,9 @@ export function mountOfficePatrol(map, assets, roster) {
     if (!world.isConnected) { dispose(); return; }
     const delta = last ? Math.min(.045, (now - last) / 1000) : 0;
     last = now;
-    renderActors(delta);
+    if (map.closest('dialog')?.dataset.patrolPaused !== 'true' && !document.getElementById('battleDialog')?.open) {
+      renderActors(delta);
+    }
     frame = requestAnimationFrame(step);
   }
 

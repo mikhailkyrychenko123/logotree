@@ -1185,7 +1185,7 @@
     .army-drawer .drawer-cards .card-portrait.storyboard-40 .sprite { background-size:800% 500%; background-position:0% 0%; animation:portrait-storyboard-40 5.6s steps(1,end) infinite; transform:none; }
     .army-drawer .drawer-cards .card-desc { display:none; }
     .army-drawer .drawer-cards .owned-line { display:none; }
-    .army-drawer .drawer-cards .trap-card > div:not(.card-portrait) { display:contents; }
+    .army-drawer .drawer-cards .trap-card > .card-top { display:contents; }
     .army-drawer .drawer-cards .trap-card h3 { display:none; }
     .army-drawer .drawer-cards .trap-card p { display:none; }
     .army-drawer .drawer-cards .trap-status { min-height:15px; margin:0; color:#607665; font-size:8px; font-weight:800; text-align:center; }
@@ -1237,6 +1237,20 @@
   .embedded-traveler #identityDialog::backdrop{background:transparent;backdrop-filter:none}
   .embedded-traveler #identityDialog .identity-body{max-height:calc(100dvh - 72px)}
 </style>
+<style>
+  body:has(#battleDialog[open]) :is(.world,.estate-patrol-layer,#estateFeatures) * { animation-play-state:paused!important }
+  html.embedded-raid,html.embedded-raid body { margin:0; padding:0; min-width:0; overflow:hidden; background:transparent }
+  .embedded-raid .page { display:none!important }
+  .embedded-raid #battleDialog { inset:0; width:100%;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:0 }
+  .embedded-raid #battleDialog::backdrop { background:transparent;backdrop-filter:none }
+</style>
+<script>
+  if(window.parent!==window&&new URLSearchParams(location.search).has("overlayRaid")){
+    document.documentElement.classList.add("embedded-raid");
+  }
+</script>
+<link rel="stylesheet" href="./office-portrait-theme.css">
+<link rel="stylesheet" href="./office-layout.css?v=8">
 </head>
 <body>
   <main class="page">
@@ -1253,17 +1267,65 @@
         <div class="resource files"><span class="resource-icon" aria-hidden="true">≡</span><span><b id="filesValue" class="resource-value">18</b><small class="resource-label">Case files</small></span></div>
         <div class="resource influence"><span class="resource-icon" aria-hidden="true">✦</span><span><b id="influenceValue" class="resource-value">8</b><small class="resource-label">Influence</small></span></div>
       </aside>
+      <div class="office-profile-stack">
       <button id="profileEntry" class="profile-entry" type="button" aria-haspopup="dialog" aria-controls="identityDialog">
         <span class="profile-avatar" aria-hidden="true"><i></i></span><span class="profile-copy"><b id="profileDisplayName">Your Traveler</b><small><span id="profileRank">UNRANKED</span> · <span id="profilePoints">0 LP</span></small></span><span class="profile-lock" aria-hidden="true">✦</span>
       </button>
+      <button id="openLeaderboard" class="leaderboard-open" type="button">BALLOON LEAGUE · OPEN TABLE</button>
+      </div>
       <a class="tree-flight-link map-flight-link" href="../tree-renderer-options-test.html?flight=1"><span aria-hidden="true">🎈</span> TO THE TREE</a>
-    </section>
-
+  <button id="armyToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="armyDrawer">
+    <span class="toggle-plus" aria-hidden="true">+</span><span>OPEN ARMY &amp; TRAINING</span><span id="armyToggleCount" class="toggle-count">12</span>
+  </button>
+  <section id="armyDrawer" class="army-drawer" aria-label="Army and unit training" aria-hidden="true">
+    <div class="drawer-grip" aria-hidden="true"></div>
+    <header class="drawer-head">
+      <div class="drawer-heading"><h2>Your Army &amp; Training</h2></div>
+      <div class="drawer-head-actions"><span id="armyTotal" class="army-total">12 units</span><button id="closeArmy" class="drawer-close" type="button" aria-label="Close army panel">×</button></div>
+    </header>
     <footer id="legend" class="legend">
       <div class="status"><span class="dot"></span><span><strong id="unitCount">12 crew members</strong> · tap <strong>Paper &amp; Co.</strong> or open Army &amp; Training</span></div>
       <span>Player office · rival legal firm · training center</span>
-      <button id="openLeaderboard" class="leaderboard-open" type="button">BALLOON LEAGUE · OPEN TABLE</button>
     </footer>
+    <div class="card-slider-controls" aria-label="Recruit and trap cards">
+      <button id="cardSliderPrevious" type="button" aria-label="Previous cards">‹</button>
+      <span id="cardSliderPosition" class="card-slider-position" aria-live="polite">1–3 / 5</span>
+      <button id="cardSliderNext" type="button" aria-label="Next cards">›</button>
+    </div>
+    <div class="drawer-cards" id="officeCardSlider">
+      <article class="recruit-card" data-card="defense">
+        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="defense"><span class="sprite"></span></div><div class="card-title"><h4>Office Guard (3)</h4><span class="role-pill">DEFENSE</span></div></div>
+        <p class="card-desc">Keep a costly garrison at home to protect your office.</p>
+        <div class="card-cost"><span class="cost-chip">$280 Credits</span><span class="cost-chip files">3 Case Files</span></div>
+        <button class="recruit-button" type="button">Train Guard</button>
+      </article>
+      <article class="recruit-card" data-card="attack">
+        <div class="card-top"><div class="card-portrait storyboard-40" data-hero="attack"><span class="sprite"></span></div><div class="card-title"><h4>Trial Advocate (4)</h4><span class="role-pill attack">ATTACK</span></div></div>
+        <p class="card-desc">Fast offense with a talent for finding the weak clause.</p>
+        <div class="card-cost"><span class="cost-chip">$150 Credits</span><span class="cost-chip files">2 Case Files</span></div>
+        <button class="recruit-button" type="button">Train Advocate</button>
+      </article>
+      <article class="recruit-card" data-card="support">
+        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="support"><span class="sprite"></span></div><div class="card-title"><h4>Case Analyst (5)</h4><span class="role-pill support">SUPPORT</span></div></div>
+        <p class="card-desc">Finds leverage and keeps nearby allies coordinated.</p>
+        <div class="card-cost"><span class="cost-chip">$120 Credits</span><span class="cost-chip files">1 Case File</span><span class="cost-chip">1 Influence</span></div>
+        <button class="recruit-button" type="button">Train Analyst</button>
+      </article>
+      <article class="trap-card" data-trap="mine">
+        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Laser Mine Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
+        <h3>Laser mine strip</h3><p>Motion beams trigger a single-use blast across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
+        <div class="card-cost"><span class="cost-chip">$560 Credits</span><span class="cost-chip files">6 Case Files</span><span class="cost-chip">3 Influence</span></div>
+        <button class="trap-action" type="button">Build mine strip</button>
+      </article>
+      <article class="trap-card" data-trap="net">
+        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Capture Net Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
+        <h3>Capture net strip</h3><p>Pressure plates release a weighted net across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
+        <div class="card-cost"><span class="cost-chip">$640 Credits</span><span class="cost-chip files">7 Case Files</span><span class="cost-chip">4 Influence</span></div>
+        <button class="trap-action" type="button">Build net strip</button>
+      </article>
+    </div>
+  </section>
+    </section>
   </main>
 
   <dialog id="officeDialog" aria-labelledby="officeTitle">
@@ -1333,74 +1395,17 @@
     </div>
   </dialog>
   <dialog id="leaderboardDialog" aria-labelledby="leaderboardTitle">
-    <header class="league-header"><div><h2 id="leaderboardTitle">Balloon League</h2><p>Season 01 · standings, traveler portraits and tree estates</p></div><span class="league-chip">SEASON TABLE</span><button class="close-button" id="closeLeaderboard" type="button" aria-label="Close league table">×</button></header>
-    <div class="league-content"><p class="league-intro"><span>Choose a rival estate to inspect its home, office map, strength, traps and raid team. Start the raid from its details.</span><a class="leaderboard-open" href="house-map-review/" target="_blank" rel="noopener">HOUSE STYLE PREVIEW · 7</a><strong id="leaguePlayerPlace">Your place: #21</strong></p><div id="leaderboardRows" class="league-rows" aria-live="polite"></div><p class="league-footnote">This preview combines your local points with the season's sample standings. Online accounts will make places and estates shared between players.</p></div>
+    <header class="league-header"><div><h2 id="leaderboardTitle">Balloon League</h2><p class="league-season"><span class="league-chip">SEASON TABLE</span><span>Season 01 · standings, traveler portraits and tree estates</span></p></div><button class="close-button" id="closeLeaderboard" type="button" aria-label="Close league table">×</button></header>
+    <div class="league-content"><p class="league-intro"><span>Choose a rival estate to inspect its home, office map, strength, traps and raid team. Start the raid from its details.</span><a class="leaderboard-open" href="house-map-review/" target="_blank" rel="noopener">HOUSE STYLE PREVIEW · 7</a><strong id="leaguePlayerPlace">Your place: #21</strong></p><div id="leaderboardRows" class="league-rows" aria-live="polite"></div></div>
   </dialog>
-  <dialog id="estateDialog" aria-labelledby="estateTitle">
-    <header class="estate-header"><div><p id="estateOwner">TRAVELER ESTATE</p><h2 id="estateTitle">Northwind Loft</h2></div><button class="close-button" id="closeEstate" type="button" aria-label="Close estate details">×</button></header>
-    <div class="estate-body"><div class="estate-overview"><div class="estate-gallery"><div class="estate-view"><span id="estateExterior" class="estate-view-art"></span><span class="estate-view-label">EXTERIOR VIEW</span></div><div class="estate-view plan"><span id="estatePlan" class="estate-view-art"></span><span class="estate-view-label">ESTATE PLAN · TOP DOWN</span></div></div>
-      <section class="estate-map-section"><h3>OFFICE MAP · OWNER'S TERRITORY</h3><div id="estateOfficeMap" class="estate-office-map-preview"><span id="estateOfficeMapTag" class="estate-map-tag">OFFICE MAP · #00000</span><span id="estateMapTraveler" class="estate-map-traveler"><b>OWNER'S TRAVELER</b></span></div><p class="estate-map-caption"></p></section></div>
-      <div class="estate-stats"><div class="estate-stat"><small>HOME STRENGTH</small><strong id="estateStrength">0</strong></div><div class="estate-stat"><small>RAID TEAM</small><strong id="estateRaiders">0 units</strong></div></div>
-      <div id="estateFeatures" class="estate-features" aria-label="Animated estate defenses and raid team"></div>
-      <div class="estate-actions"><button id="estateAttackButton" class="estate-attack-button" type="button">ATTACK · CAPTURE</button><p id="estateAttackNote" class="estate-attack-note"></p></div>
-      <section class="estate-holdings"><h3 id="estateHoldingsTitle">PLAYER HOLDINGS</h3><div id="estateHoldingList" class="estate-holding-list"></div></section>
-    </div>
-  </dialog>
-  <button id="armyToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="armyDrawer">
-    <span class="toggle-plus" aria-hidden="true">+</span><span>OPEN ARMY &amp; TRAINING</span><span id="armyToggleCount" class="toggle-count">12</span>
-  </button>
-  <section id="armyDrawer" class="army-drawer" aria-label="Army and unit training" aria-hidden="true">
-    <div class="drawer-grip" aria-hidden="true"></div>
-    <header class="drawer-head">
-      <div class="drawer-heading"><h2>Your Army &amp; Training</h2></div>
-      <div class="drawer-head-actions"><span id="armyTotal" class="army-total">12 units</span><button id="closeArmy" class="drawer-close" type="button" aria-label="Close army panel">×</button></div>
-    </header>
-    <div class="card-slider-controls" aria-label="Recruit and trap cards">
-      <button id="cardSliderPrevious" type="button" aria-label="Previous cards">‹</button>
-      <span id="cardSliderPosition" class="card-slider-position" aria-live="polite">1–3 / 5</span>
-      <button id="cardSliderNext" type="button" aria-label="Next cards">›</button>
-    </div>
-    <div class="drawer-cards" id="officeCardSlider">
-      <article class="recruit-card" data-card="defense">
-        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="defense"><span class="sprite"></span></div><div class="card-title"><h4>Office Guard (3)</h4><span class="role-pill">DEFENSE</span></div></div>
-        <p class="card-desc">Keep a costly garrison at home to protect your office.</p>
-        <div class="card-cost"><span class="cost-chip">$280 Credits</span><span class="cost-chip files">3 Case Files</span></div>
-        <button class="recruit-button" type="button">Train Guard</button>
-      </article>
-      <article class="recruit-card" data-card="attack">
-        <div class="card-top"><div class="card-portrait storyboard-40" data-hero="attack"><span class="sprite"></span></div><div class="card-title"><h4>Trial Advocate (4)</h4><span class="role-pill attack">ATTACK</span></div></div>
-        <p class="card-desc">Fast offense with a talent for finding the weak clause.</p>
-        <div class="card-cost"><span class="cost-chip">$150 Credits</span><span class="cost-chip files">2 Case Files</span></div>
-        <button class="recruit-button" type="button">Train Advocate</button>
-      </article>
-      <article class="recruit-card" data-card="support">
-        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="support"><span class="sprite"></span></div><div class="card-title"><h4>Case Analyst (5)</h4><span class="role-pill support">SUPPORT</span></div></div>
-        <p class="card-desc">Finds leverage and keeps nearby allies coordinated.</p>
-        <div class="card-cost"><span class="cost-chip">$120 Credits</span><span class="cost-chip files">1 Case File</span><span class="cost-chip">1 Influence</span></div>
-        <button class="recruit-button" type="button">Train Analyst</button>
-      </article>
-      <article class="trap-card" data-trap="mine">
-        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Laser Mine Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
-        <h3>Laser mine strip</h3><p>Motion beams trigger a single-use blast across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
-        <div class="card-cost"><span class="cost-chip">$560 Credits</span><span class="cost-chip files">6 Case Files</span><span class="cost-chip">3 Influence</span></div>
-        <button class="trap-action" type="button">Build mine strip</button>
-      </article>
-      <article class="trap-card" data-trap="net">
-        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Capture Net Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
-        <h3>Capture net strip</h3><p>Pressure plates release a weighted net across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
-        <div class="card-cost"><span class="cost-chip">$640 Credits</span><span class="cost-chip files">7 Case Files</span><span class="cost-chip">4 Influence</span></div>
-        <button class="trap-action" type="button">Build net strip</button>
-      </article>
-    </div>
-    <button id="openBattleButton" class="control-button primary" type="button" style="width:100%; min-height:48px; margin-top:12px">Plan a Rival Office Raid&nbsp; →</button>
-  </section>
   <dialog id="battleDialog" aria-label="Rival office battle">
     <iframe id="battleFrame" title="Separate battle module" src="about:blank" loading="lazy"></iframe>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="league-data.js"></script>
-  <script>
+  <script type="module">
+    import { portrait, showEstateDetails } from "./branch-estates-office.js";
     (async () => {
       "use strict";
 
@@ -1413,12 +1418,11 @@
       const armyDrawer = document.getElementById("armyDrawer");
       const armyToggle = document.getElementById("armyToggle");
       const battleDialog = document.getElementById("battleDialog");
+      const embeddedRaid=document.documentElement.classList.contains("embedded-raid");
       const battleFrame = document.getElementById("battleFrame");
-      const battleButton = document.getElementById("openBattleButton");
       const toastElement = document.getElementById("toast");
       const identityDialog = document.getElementById("identityDialog");
       const leaderboardDialog = document.getElementById("leaderboardDialog");
-      const estateDialog = document.getElementById("estateDialog");
       const leaderboardRows = document.getElementById("leaderboardRows");
       const PROFILE_SCORE_KEY = "logotree.leaguePoints.v1";
       const GAME_SESSION_KEY = "logotree.previewGameSession.homesPreview.v1";
@@ -1600,6 +1604,8 @@
         unitSpecs = [...unitSpecs.filter(spec=>specRole(spec)!=="defense"), ...decodeDefenders(defense.crew)];
         trapStock.mine=Number(defense.mine)?1:0;
         trapStock.net=Number(defense.net)?1:0;
+        const themedHome=getPlayerHomes().find(item=>item.id===activeEstate);
+        mapFrame.dataset.estateTheme=String(themedHome?.style??playerEstateStyle);
         if (activeEstate !== "player-office") {
           const home = getPlayerHomes().find(item=>item.id===activeEstate);
           const terrain = document.querySelector(".terrain-landscape");
@@ -1909,7 +1915,7 @@
         if (!lastTime) lastTime = now;
         const delta = Math.min(.045, Math.max(0, (now - lastTime) / 1000));
         lastTime = now;
-        if (!estateDialog.open) renderActors(delta);
+        if (!leaderboardDialog.open && !battleDialog.open && !document.querySelector(".branch-estates-dialog[open]")) renderActors(delta);
         rafId = window.requestAnimationFrame(animate);
       }
 
@@ -1953,12 +1959,9 @@
       function getLeagueRank(points){let rank=PROFILE_RANKS[0];for(const item of PROFILE_RANKS){if(points>=item.points)rank=item;else break;}return rank;}
       function updateIdentityCard(){
         const points=getLeaguePoints(),rank=getLeagueRank(points),next=PROFILE_RANKS.find(item=>item.points>points);
-        const avatarColumn=assignedTravelerAvatar%6,avatarRow=Math.floor(assignedTravelerAvatar/6);
         document.querySelectorAll(".profile-avatar").forEach(node=>{
           node.classList.add("has-avatar");
-          node.style.backgroundImage=`url("${TRAVELER_AVATAR_SHEET}")`;
-          node.style.backgroundSize="600% 500%";
-          node.style.backgroundPosition=`${avatarColumn*20}% ${avatarRow*25}%`;
+          node.replaceChildren(portrait({avatar: assignedTravelerAvatar}));
           node.setAttribute("aria-label",`Randomly assigned office traveler avatar ${assignedTravelerAvatar+1} of 30`);
           node.querySelector(".profile-logo-overlay")?.remove();
           if(identityState.logoData){const mark=document.createElement("img");mark.className="profile-logo-overlay";mark.src=identityState.logoData;mark.alt="";node.append(mark);}
@@ -2080,84 +2083,36 @@
         document.getElementById("leaguePlayerPlace").textContent=`Your place: #${playerPosition}`;
         leaderboardRows.replaceChildren();
         entries.forEach((entry,index)=>{
-          const row=document.createElement("article");row.className=`league-row${entry.isPlayer?" is-player":""}`;
+          const row=document.createElement("article");row.className=`branch-owner league-row${entry.isPlayer?" is-player":""}`;
           const place=document.createElement("span");place.className="league-place";place.textContent=`#${index+1}`;
-          const avatar=document.createElement("span");avatar.className="league-avatar";avatar.setAttribute("aria-label",`Traveler avatar ${entry.avatar%30+1} of 30`);setAvatarTile(avatar,entry.avatar);
+          const avatar=portrait(entry);avatar.classList.add("league-avatar");avatar.setAttribute("aria-label",`Traveler avatar ${entry.avatar%30+1} of 30`);
           const copy=document.createElement("div");copy.className="league-agent-copy";
           const name=document.createElement("b");name.textContent=entry.nickname;
            if(entry.isPlayer&&entry.logoData){const mark=document.createElement("span");mark.className="league-logo-mark";mark.title=entry.logoLabel||"Personal logo";const image=document.createElement("img");image.src=entry.logoData;image.alt="";mark.append(image);name.append(mark);}
           if(entry.isPlayer){const you=document.createElement("span");you.className="you-tag";you.textContent="YOU";name.append(you);}
           const rank=document.createElement("small");rank.textContent=`${getLeagueRank(entry.points).name} · ${entry.points.toLocaleString("en-US")} LP`;
           copy.append(name,rank);
-          const homes=document.createElement("div");homes.className="league-homes";
-          entry.homes.slice(0,2).forEach(home=>{
+          const homes=document.createElement("div");homes.className="branch-homes league-homes";
+          entry.homes.forEach(home=>{
             const publicId=getEstatePublicId(entry,home);
             const button=document.createElement("button");button.className="house-link";button.type="button";button.title=`Open estate #${publicId}`;
             button.append(makeHouseThumb(home));const label=document.createElement("span");label.textContent=`#${publicId}`;button.append(label);
             button.addEventListener("click",()=>openEstateDetail(entry,home));homes.append(button);
           });
-          if(entry.homes.length>2){const more=document.createElement("button");more.className="house-more";more.type="button";more.textContent=`+${entry.homes.length-2} MORE`;more.addEventListener("click",()=>openEstateDetail(entry,entry.homes[0]));homes.append(more);}
-          row.append(place,avatar,copy,homes);leaderboardRows.append(row);
+          const info=document.createElement("div");info.className="league-row-info";info.append(copy,homes);row.append(place,avatar,info);leaderboardRows.append(row);
         });
       }
       function openLeaderboard(){renderLeaderboard();if(!leaderboardDialog.open)leaderboardDialog.showModal();}
-      function makeEstateFeature(kind,label,count,image,subcopy){
-        const card=document.createElement("article");card.className="estate-feature";
-        const visual=document.createElement("span");visual.className=`estate-feature-visual${kind==="army"?" estate-feature-army":""}`;
-        if(image){const sprite=document.createElement("i");sprite.setAttribute("aria-hidden","true");sprite.style.backgroundImage=`url("${image}")`;visual.append(sprite);}
-        const copy=document.createElement("span");copy.className="estate-feature-copy";
-        const kicker=document.createElement("small");kicker.textContent=kind==="army"?"RAID TEAM":"INSTALLED TRAP";
-        const title=document.createElement("strong");title.textContent=count?`${label} ×${count}`:label;
-        const note=document.createElement("p");note.textContent=subcopy;
-        copy.append(kicker,title,note);card.append(visual,copy);return card;
-      }
-      let estatePatrol;
-      let estatePatrolRequest = 0;
-      document.getElementById("estateOfficeMap").closest("dialog").addEventListener("close", () => {
-        estatePatrolRequest++;
-        estatePatrol?.();
-        estatePatrol = undefined;
-      });
-      function openEstateDetail(owner,selectedHome){
-        const publicId=getEstatePublicId(owner,selectedHome);
-        document.getElementById("estateOwner").textContent=owner.isPlayer?"YOUR TREE ESTATE":`${owner.nickname.toUpperCase()} · TREE ESTATE`;
-        document.getElementById("estateTitle").textContent=`Estate · #${publicId}`;
-        setEstatePreviewTile(document.getElementById("estateExterior"),selectedHome.style,false);
-        setEstatePreviewTile(document.getElementById("estatePlan"),selectedHome.style,true);
-        const officeMap=document.getElementById("estateOfficeMap");
-        officeMap.style.backgroundImage=`url("${ESTATE_MAP_ASSET_ROOT}${estateMapFile(selectedHome.style)}")`;
-        document.getElementById("estateOfficeMapTag").textContent=`OFFICE MAP · #${publicId}`;
-        const mapTraveler=document.getElementById("estateMapTraveler"),ownerAvatar=((Number(owner.avatar)||0)%30+30)%30;
-        mapTraveler.style.backgroundImage=`url("${TRAVELER_AVATAR_SHEET}")`;
-        mapTraveler.style.backgroundSize="600% 500%";
-        mapTraveler.style.backgroundPosition=`${(ownerAvatar%6)*20}% ${Math.floor(ownerAvatar/6)*25}%`;
-        mapTraveler.setAttribute("aria-label",`${owner.nickname}'s randomly assigned traveler appears on the office map`);
-        document.getElementById("estateStrength").textContent=selectedHome.strength.toLocaleString("en-US");
-        const traps=[];if(selectedHome.mines)traps.push(`Mines ×${selectedHome.mines}`);if(selectedHome.nets)traps.push(`Nets ×${selectedHome.nets}`);
-        document.getElementById("estateRaiders").textContent=`${selectedHome.raiders} units`;
-        const features=document.getElementById("estateFeatures");features.replaceChildren();
-        if(selectedHome.mines)features.append(makeEstateFeature("trap","Laser mine strip",selectedHome.mines,"units/storyboards/laser-mine-strip-30f.png","Animated preview · one trigger per strip"));
-        if(selectedHome.nets)features.append(makeEstateFeature("trap","Capture net strip",selectedHome.nets,"units/storyboards/capture-net-strip-30f.png","Animated preview · one trigger per strip"));
-        if(!traps.length)features.append(makeEstateFeature("trap","No traps installed",0,"","This estate has no lane traps"));
-        features.append(makeEstateFeature("army","Raid crew",selectedHome.raiders,selectedHome.raiders?"units/storyboards/trial-advocate-30f.png":"","Crew size is visible · guards remain hidden"));
-        const attackButton=document.getElementById("estateAttackButton"),attackNote=document.getElementById("estateAttackNote");
-        const available=getRaidArmyCounts();
-        let ownsTreehouse=false;try{const saved=localStorage.getItem(TREEHOUSE_KEY);ownsTreehouse=Boolean(saved&&saved!=="0");}catch{}
-        attackButton.disabled=Boolean(owner.isPlayer)||!ownsTreehouse||(!available.advocates&&!available.analysts);
-        attackButton.textContent=owner.isPlayer?"YOUR ESTATE · READY TO DEFEND":"ATTACK · CAPTURE";
-        attackNote.textContent=owner.isPlayer?"Your own estate cannot be selected as a raid target.":!ownsTreehouse?"Build your own treehouse first. Use Return to Tree Flight below.":available.advocates+available.analysts?`Choose estate #${publicId} to plan the raid. Its guards stay hidden until battle.`:"No raid units available. Open Army & Training and train an Advocate or Case Analyst first.";
-        attackButton.onclick=()=>{if(!owner.isPlayer)openBattleModule(selectedHome,owner);};
-        document.getElementById("estateHoldingsTitle").textContent=`${owner.nickname.toUpperCase()} · ${owner.homes.length} ESTATE${owner.homes.length===1?"":"S"}`;
-        const list=document.getElementById("estateHoldingList");list.replaceChildren();
-        owner.homes.forEach(home=>{const button=document.createElement("button");button.className=`estate-holding-button${home.id===selectedHome.id?" is-selected":""}`;button.type="button";button.append(makeHouseThumb(home));const label=document.createElement("span");label.textContent=`#${getEstatePublicId(owner,home)}`;button.append(label);button.addEventListener("click",()=>openEstateDetail(owner,home));list.append(button);});
-        if(!estateDialog.open)estateDialog.showModal();
-        estatePatrol?.();
-        const request = ++estatePatrolRequest;
-        import("./office-patrol.js").then(({ mountOfficePatrol }) => {
-          if (request === estatePatrolRequest && estateDialog.open) {
-            estatePatrol = mountOfficePatrol(officeMap, new URL(".", document.baseURI), owner.isPlayer ? unitSpecs : undefined);
-          }
-        }).catch(error => console.warn("Estate patrol unavailable", error));
+      function openEstateDetail(owner, home) {
+        showEstateDetails(owner, {...home, publicId: getEstatePublicId(owner, home)}, {
+          roster: owner.isPlayer ? unitSpecs : undefined,
+          canAttack: () => {
+            const {advocates, analysts} = getRaidArmyCounts();
+            const house = localStorage.getItem(TREEHOUSE_KEY);
+            return Boolean(house && house !== "0" && (advocates || analysts));
+          },
+          onAttack: () => openBattleModule(home, owner)
+        });
       }
       function getResourceShortages(cost) {
         const shortages = [];
@@ -2411,7 +2366,6 @@
       document.getElementById("openLeagueFromIdentity").addEventListener("click",()=>{identityDialog.close();openLeaderboard();});
       document.getElementById("openLeaderboard").addEventListener("click",openLeaderboard);
       document.getElementById("closeLeaderboard").addEventListener("click",()=>leaderboardDialog.close());
-      document.getElementById("closeEstate").addEventListener("click",()=>estateDialog.close());
       document.getElementById("identityUnlockButton").addEventListener("click",()=>{
         const subject=encodeURIComponent("Logotree permanent traveler identity unlock — $10");
         const body=encodeURIComponent("Hello, I would like to unlock my personal logo and traveler avatar permanently for $10. Please send me a secure payment link and explain how to activate it.");
@@ -2424,8 +2378,16 @@
       });
       armyToggle.addEventListener("click", () => setArmyOpen(armyToggle.getAttribute("aria-expanded") !== "true"));
       document.getElementById("closeArmy").addEventListener("click", () => setArmyOpen(false));
-      battleButton.addEventListener("click", openLeaderboard);
-      battleDialog.addEventListener("close", () => { battleFrame.src = "about:blank"; });
+      battleDialog.addEventListener("close", () => {
+        battleFrame.src = "about:blank";
+        if(embeddedRaid)window.parent.postMessage({type:"estate-raid-close"},location.origin);
+      });
+      if(embeddedRaid)battleFrame.addEventListener("load",()=>{
+        battleFrame.contentDocument?.querySelector(".tree-flight-link")?.addEventListener("click",event=>{
+          event.preventDefault();
+          battleDialog.close();
+        });
+      });
       window.addEventListener("message", event => {
         if (event.source !== battleFrame.contentWindow || !battleDialog.open) return;
         const message = event.data;
@@ -2458,6 +2420,10 @@
           } else if(message.result==="defeat") showToast("Raid repelled · regroup and recruit replacements.");
           updateIdentityCard();
           updateHud();
+          if(embeddedRaid){
+            window.clearTimeout(gameStateSaveTimer);
+            void saveGameState();
+          }
           return;
         }
         if (message?.type === "close-battle-module") battleDialog.close();
@@ -2478,18 +2444,21 @@
         const first = officeCardSlider.firstElementChild;
         return first ? first.getBoundingClientRect().width + parseFloat(getComputedStyle(officeCardSlider).gap || "0") : 0;
       };
+      const visibleCards = () => Number(getComputedStyle(officeCardSlider).getPropertyValue("--visible-cards"));
       const updateCardSlider = () => {
-        const maxFirst = Math.max(0, officeCardSlider.children.length - 3);
+        const visible = visibleCards();
+        const maxFirst = Math.max(0, officeCardSlider.children.length - visible);
         const step = sliderStep();
         const first = Math.max(0, Math.min(maxFirst, step ? Math.round(officeCardSlider.scrollLeft / step) : 0));
-        cardSliderPosition.textContent = `${first + 1}–${Math.min(first + 3, officeCardSlider.children.length)} / ${officeCardSlider.children.length}`;
+        cardSliderPosition.parentElement.hidden = maxFirst === 0;
+        cardSliderPosition.textContent = `${first + 1}–${Math.min(first + visible, officeCardSlider.children.length)} / ${officeCardSlider.children.length}`;
         document.getElementById("cardSliderPrevious").disabled = first === 0;
         document.getElementById("cardSliderNext").disabled = first >= maxFirst;
       };
-      document.getElementById("cardSliderPrevious").addEventListener("click", () => officeCardSlider.scrollBy({ left: -sliderStep() * 3, behavior: "smooth" }));
-      document.getElementById("cardSliderNext").addEventListener("click", () => officeCardSlider.scrollBy({ left: sliderStep() * 3, behavior: "smooth" }));
+      document.getElementById("cardSliderPrevious").addEventListener("click", () => officeCardSlider.scrollBy({ left: -sliderStep() * visibleCards(), behavior: "smooth" }));
+      document.getElementById("cardSliderNext").addEventListener("click", () => officeCardSlider.scrollBy({ left: sliderStep() * visibleCards(), behavior: "smooth" }));
       officeCardSlider.addEventListener("scroll", updateCardSlider, { passive: true });
-      window.addEventListener("resize", updateCardSlider, { passive: true });
+      new ResizeObserver(updateCardSlider).observe(officeCardSlider);
       document.querySelectorAll(".trap-card").forEach(card => {
         card.querySelector(".trap-action").addEventListener("click", () => {
           const key = card.dataset.trap;
@@ -2517,6 +2486,21 @@
         return;
       }
       enterOwnedEstate();
+      if(embeddedRaid){
+        const target=new URLSearchParams(location.search).get("overlayRaid");
+        const army=getRaidArmyCounts();
+        if(army.advocates+army.analysts){
+          for(const owner of LEAGUE_DATA.agents){
+            const home=owner.homes.find(item=>getEstatePublicId(owner,item)===target);
+            if(!home)continue;
+            openBattleModule(home,owner);
+            window.parent.postMessage({type:"estate-raid-ready"},location.origin);
+            return;
+          }
+        }
+        window.parent.postMessage({type:"estate-raid-unavailable"},location.origin);
+        return;
+      }
       updateIdentityCard();
       if(new URLSearchParams(location.search).get("profile")==="1"){
         const profileLink=new URL(location.href);
@@ -2537,6 +2521,7 @@
         history.replaceState(history.state,"",clean);
       }
       if(new URLSearchParams(location.search).get("raid")==="choose")window.setTimeout(openLeaderboard,80);
+      if(new URLSearchParams(location.search).get("training")==="1")window.setTimeout(()=>setArmyOpen(true),80);
       document.addEventListener("visibilitychange", () => {
         if (document.hidden && !isPaused) {
           window.cancelAnimationFrame(rafId);

@@ -1,0 +1,46 @@
+.lo-workbook .branch-estates-dialog:has(.branch-estate-layout) {
+  max-height: calc(100dvh - 16px);
+}
+.branch-estates-dialog:has(.branch-estate-layout) .branch-estates-header {
+  padding: 8px 13px;
+}
+.branch-estates-dialog:has(.branch-estate-layout) .branch-estates-header h2 {
+  font-size: clamp(19px, 3.4dvh, 29px);
+}
+.branch-estates-dialog:has(.branch-estate-layout) .branch-estates-body {
+  padding: 9px 13px;
+}
+.branch-estate-layout { gap: 11px; }
+.branch-estate-layout .branch-estate-images {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.branch-estate-layout .branch-estate-images figure {
+  width: min(100%, 22dvh, 142px);
+  justify-self: start;
+}
+.branch-estate-layout .branch-estate-images figcaption { margin-top: 2px; }
+.branch-estate-layout .estate-patrol-map {
+  width: min(100%, 77dvh);
+  justify-self: center;
+}
+.branch-estate-layout .branch-estate-stats { margin: 5px 0; }
+.branch-estate-layout .branch-features {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.branch-estate-layout .branch-feature {
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 2px 4px;
+  padding: 4px;
+  line-height: 1.15;
+}
+.branch-estate-layout .branch-sprite { width: 24px; height: 24px; }
+.branch-estate-layout .branch-raid-action { margin-top: 6px; }
+.branch-estate-layout .branch-raid-action button { padding: 5px 11px; }
+@media (max-width: 600px) {
+  .branch-estate-layout .branch-estate-images figure { width: min(100%, 15dvh); }
+  .branch-estate-layout .estate-patrol-map { width: min(100%, 54dvh); }
+  .branch-estate-layout .branch-feature { grid-template-columns: 19px minmax(0, 1fr); }
+  .branch-estate-layout .branch-sprite { width: 19px; height: 19px; }
+}
