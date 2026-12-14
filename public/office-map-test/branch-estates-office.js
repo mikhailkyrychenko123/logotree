@@ -39,6 +39,14 @@ function tile(file, index, columns, rows, className) {
 
 export function portrait(owner) {
   const frame = make('span', 'branch-portrait');
+  if (/^data:image\/(?:png|jpeg|webp);base64,/.test(owner.avatarData || '')) {
+    const image = make('img', '');
+    image.src = owner.avatarData;
+    image.alt = '';
+    Object.assign(image.style, { width: '100%', height: '100%', objectFit: 'cover' });
+    frame.append(image);
+    return frame;
+  }
   frame.append(tile(sprites + 'traveler-office-avatars-30.png', owner.avatar, 6, 5, 'branch-face'));
   frame.append(make('span', 'branch-portrait-balloon', '🎈'));
   return frame;
@@ -88,7 +96,7 @@ export function ownersOnBranch(branch) {
   }
   if (playerHomes.length) owners.unshift({
     nickname: saved('logotree.identitySettings.homesPreview.v1', {}).nickname || 'Your Traveler',
-    avatar: saved('logotree.travelerOfficeAvatar.v1', 0), homes: playerHomes
+    avatar: saved('logotree.travelerOfficeAvatar.v1', 0), avatarData: saved('logotree.identitySettings.homesPreview.v1', {}).avatarData, homes: playerHomes
   });
   return owners.sort((first, second) => first.nickname.localeCompare(second.nickname));
 }

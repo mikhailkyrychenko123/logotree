@@ -143,3 +143,22 @@
 @media(prefers-reduced-motion:reduce){.flight-resource-item.gained,.flight-resource-item.lost,.flight-pickup-pop,.flight-gift-collected,.flight-crow-wing,.flight-hit-vignette.visible,.flight-hit-cloud,.flight-hit-message,.flight-balloon-hit{animation:none}}
 @media(max-width:700px){.flight-resource-heading{font-size:8px}.flight-resource-heading small{font-size:6px}}
 .flight-parked .flight-hud{z-index:8}
+
+@media (pointer: fine) and (hover: hover) {
+  .flight-steer-pad, .flight-controls .flight-thrust { display: none; }
+}
+@media (pointer: coarse), (hover: none) {
+  .flight-steer-pad { top: auto; bottom: 12px; transform: none; }
+  .flight-steer-pad .flight-steer { background: #f9fff399; }
+}
+
+.balloon-flight-layer.flight-parked .flight-balloon {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.balloon-flight-layer.flight-parked .flight-balloon:focus-visible {
+  outline: 2px solid #507e5a;
+  outline-offset: 3px;
+  border-radius: 42%;
+}

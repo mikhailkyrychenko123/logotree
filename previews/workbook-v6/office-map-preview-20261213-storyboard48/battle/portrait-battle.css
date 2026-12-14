@@ -31,15 +31,37 @@ body { padding: 6px 8px; }
 .field[data-theme="4"] { --field-floor:#a1c57d;--field-gate:#e8c98c;--fort-tint:hue-rotate(-7deg) saturate(1.02); }
 .field[data-theme="5"] { --field-floor:#a9beca;--field-gate:#e0e7e8;--fort-tint:saturate(.52) hue-rotate(36deg) brightness(1.12); }
 .field[data-theme="6"] { --field-floor:#697e94;--field-gate:#a9b7c4;--fort-tint:hue-rotate(44deg) saturate(.75); }
+/* Crop the seven approved panels from the contact sheet. The panel labels stay outside the field. */
 .field[data-portrait=true] .field-world {
-  background-image: repeating-linear-gradient(90deg,transparent 0 10%,#fff2 10% 11%,transparent 11% 22%),
-    linear-gradient(var(--field-gate),var(--field-floor) 53%,var(--field-floor));
-  background-size:100% 100%;
+  background: url("./portrait-battle-atlas.png") var(--portrait-atlas-position) / var(--portrait-atlas-size) no-repeat;
 }
-.field[data-portrait=true] .field-world::before {
-  content:"";position:absolute;z-index:0;inset:0 0 53%;pointer-events:none;
-  background:url("battle-maps-concept.png") no-repeat 99% var(--atlas-row) / auto 300%;
-  filter:var(--fort-tint);mask-image:linear-gradient(#000 0 68%,transparent);
+.field[data-theme="0"] {
+  --portrait-atlas-size: 423.1405% 224.5614%;
+  --portrait-atlas-position: 1.4066% 1.1737%;
+}
+.field[data-theme="1"] {
+  --portrait-atlas-size: 439.4850% 224.5614%;
+  --portrait-atlas-position: 34.0076% 1.1737%;
+}
+.field[data-theme="2"] {
+  --portrait-atlas-size: 441.3793% 224.5614%;
+  --portrait-atlas-position: 65.7828% 1.1737%;
+}
+.field[data-theme="3"] {
+  --portrait-atlas-size: 426.6667% 224.5614%;
+  --portrait-atlas-position: 98.5969% 1.1737%;
+}
+.field[data-theme="4"] {
+  --portrait-atlas-size: 423.1405% 224.5614%;
+  --portrait-atlas-position: 1.4066% 91.0798%;
+}
+.field[data-theme="5"] {
+  --portrait-atlas-size: 439.4850% 224.5614%;
+  --portrait-atlas-position: 34.0076% 91.0798%;
+}
+.field[data-theme="6"] {
+  --portrait-atlas-size: 441.3793% 224.5614%;
+  --portrait-atlas-position: 65.7828% 91.0798%;
 }
 .field[data-portrait=true] .deployment-zone { inset:61% 8% 10% 16%; }
 .field[data-portrait=true] .deployment-lane { inset:0 auto 0 0;width:calc(33.333% - 4px);height:auto;border-width:2px;border-radius:10px; }
@@ -50,12 +72,12 @@ body { padding: 6px 8px; }
 .field[data-portrait=true] .lane-name[data-lane="3"] { left:78.67%; }
 .field[data-portrait=true] .structure { width:22%; }
 .field[data-portrait=true] .structure-name { font-size:6px; }
-.field[data-portrait=true] .structure[data-target="tower-west"] { left:24%;top:41.4%; }
-.field[data-portrait=true] .structure[data-target="tower-east"] { left:38%;top:15.6%; }
-.field[data-portrait=true] .structure[data-target="catapult"] { left:52%;top:32.8%; }
-.field[data-portrait=true] .structure[data-target="gate"] { left:53%;top:44%; }
-.field[data-portrait=true] .structure[data-target="office"] { left:17%;top:20.7%; }
-.field[data-portrait=true] .fort-label { bottom:auto;top:45%;right:2%;font-size:6px; }
+.field[data-portrait=true] .structure[data-target="tower-west"] { left:21%;top:17%; }
+.field[data-portrait=true] .structure[data-target="tower-east"] { left:21%;top:20%; }
+.field[data-portrait=true] .structure[data-target="catapult"] { left:79%;top:26%; }
+.field[data-portrait=true] .structure[data-target="gate"] { left:50%;top:36%; }
+.field[data-portrait=true] .structure[data-target="office"] { left:67%;top:15%; }
+.field[data-portrait=true] .fort-label { bottom:auto;top:40%;right:2%;font-size:6px; }
 .field[data-portrait=true] .battle-unit { width:clamp(25px,8vw,39px); }
 .field[data-portrait=true] .unit-rip-sign { width:clamp(21px,6vw,31px); }
 .field[data-portrait=true] .field-note,.field[data-portrait=true] .battle-clock { top:46px; }
@@ -65,3 +87,14 @@ body { padding: 6px 8px; }
   .field[data-portrait=true] .status-label { letter-spacing:0;font-size:7px; }
   .field[data-portrait=true] .army-toggle { bottom:5px;min-height:34px; }
 }
+
+.field[data-portrait=false] .field-world { background-blend-mode: soft-light; }
+.field[data-portrait=false][data-theme="1"] .field-world { background-color: #a8642638; }
+.field[data-portrait=false][data-theme="2"] .field-world { background-color: #89724644; }
+.field[data-portrait=false][data-theme="3"] .field-world { background-color: #637b7640; }
+.field[data-portrait=false][data-theme="4"] .field-world { background-color: #b8739830; }
+.field[data-portrait=false][data-theme="5"] .field-world { background-color: #b9d9ed68; }
+.field[data-portrait=false][data-theme="6"] .field-world { background-color: #687cba61; }
+
+.field[data-portrait=true] .battle-unit.yard-guard { transform: translate(-50%, -91%); }
+.field[data-portrait=true] .fort-animation { display: none; }

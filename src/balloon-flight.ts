@@ -104,6 +104,7 @@ export class BalloonFlightController {
   private zoomHint!: HTMLDivElement;
   private mooringCaption!: HTMLDivElement;
   private house?: HTMLDivElement;
+  private readonly flightInput = new AbortController();
   private logoNote!: HTMLDivElement;
   private landingSites: HTMLDivElement[] = [];
   private siteAnchors: Point[] = [];
@@ -204,6 +205,7 @@ export class BalloonFlightController {
     this.updateFlightBounds();
     this.layer.classList.add('flight-flying');
     this.bindControls();
+    this.lockFlightPointer();
     window.addEventListener('keydown', this.keyDown);
     window.addEventListener('keyup', this.keyUp);
     window.addEventListener('resize', this.resize);
@@ -223,6 +225,24 @@ export class BalloonFlightController {
     this.frame = requestAnimationFrame(this.tick);
   }
 
+  private lockFlightPointer(): void {
+    const block = (event: Event) => {
+      if (this.stage !== 'flying' && this.stage !== 'mooring') return;
+      if (event.type !== 'wheel' && event.target instanceof Element &&
+          event.target.closest('button,a,input,select,textarea,[role="dialog"]')) return;
+      if (event.cancelable) event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const options = { capture: true, passive: false, signal: this.flightInput.signal };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove',
+      'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'wheel', 'gesturestart', 'gesturechange']) {
+      this.host.addEventListener(type, block, options);
+    }
+    window.addEventListener('blur', () => {
+      this.leftHeld = this.rightHeld = this.upHeld = this.downHeld = this.thrustHeld = false;
+    }, { signal: this.flightInput.signal });
+  }
+
   private bindControls(): void {
     const bindHold = (selector: string, set: (value: boolean) => void) => {
       const button = this.layer.querySelector(selector) as HTMLButtonElement;
@@ -237,6 +257,9 @@ export class BalloonFlightController {
     bindHold('.flight-up', value => { this.upHeld = value; });
     bindHold('.flight-down', value => { this.downHeld = value; });
     bindHold('.flight-thrust', value => { this.thrustHeld = value; });
+    this.balloon.setAttribute('role', 'button');
+    this.balloon.setAttribute('aria-label', 'Toggle branch menu');
+    this.balloon.addEventListener('click', () => this.toggleBranchMenu());
     this.layer.querySelector('.flight-stop')!.addEventListener('click', () => this.stopAndMoor());
     this.layer.querySelector('.flight-exit')!.addEventListener('click', () => this.onExit());
     this.plus.addEventListener('click', () => {
@@ -264,7 +287,7 @@ export class BalloonFlightController {
       if (!this.actionDock.contains(event.relatedTarget as Node | null)) this.closeBranchMenu();
     });
     this.layer.querySelector('.flight-action-office')!.addEventListener('click', () => {
-      if (!this.getSavedHome()) this.buildHouse();
+      if (!this.getSavedHome()) void this.chooseFirstOffice();
       else window.location.assign(this.officeMapUrl());
     });
     this.layer.querySelector('.flight-action-battle')!.addEventListener('click', () => {
@@ -316,7 +339,13 @@ export class BalloonFlightController {
     const balloonBaseY = viewport.height * .58;
     this.verticalOffset += (Number(this.downHeld) - Number(this.upHeld)) * 205 * dt;
     this.verticalOffset = Math.max(minY - balloonBaseY, Math.min(maxY - balloonBaseY, this.verticalOffset));
-    this.progress = Math.min(.995, this.progress + dt * (this.thrustHeld ? .027 : .009));
+    this.progress += dt * (this.thrustHeld ? .027 : .009);
+    if (this.progress >= 1) {
+      this.progress %= 1;
+      for (const gift of this.gifts) gift.node.remove();
+      this.gifts.length = 0;
+      this.nextGiftAt = this.elapsed + 1.8;
+    }
     const point = this.scene.getFlightPathPosition(this.progress);
     if (point) {
       this.scene.setFlightCamera(point.x, point.y, .58);
@@ -672,15 +701,30 @@ export class BalloonFlightController {
     this.plus?.focus();
   }
 
-  private buildHouse(): void {
+  private async chooseFirstOffice(): Promise<void> {
+    if (!this.anchor || this.getSavedHome()) return;
+    this.closeBranchMenu();
+    const moduleUrl = new URL('estate-styles.js', this.officeMapUrl()).href;
+    const { chooseFirstEstate } = await import(/* @vite-ignore */ moduleUrl) as {
+      chooseFirstEstate(): Promise<number | null>;
+    };
+    const style = await chooseFirstEstate();
+    if (style === null || this.destroyed || !this.anchor || this.getSavedHome()) return;
+    this.buildHouse(style);
+    window.location.assign(this.officeMapUrl('?newHome=1'));
+  }
+
+  private buildHouse(style?: number): void {
     if (!this.anchor || this.house) return;
     this.closeBranchMenu();
     this.house = document.createElement('div');
     this.house.className = 'flight-house visible';
     this.house.innerHTML = houseSvg;
     this.layer.append(this.house);
-    try{localStorage.setItem(TREEHOUSE_KEY,JSON.stringify(this.anchor));}catch{}
-    savePreviewGameState({ treehouseBuilt: JSON.stringify(this.anchor) });
+    if (style !== undefined) {
+      localStorage.setItem(TREEHOUSE_KEY, JSON.stringify({ ...this.anchor, style }));
+      localStorage.setItem('logotree.playerEstateStyle.v1', String(style));
+    }
     this.positionFlightElements();
     this.layer.querySelector('.flight-state')!.textContent = 'Your treehouse is ready';
     this.updateActionState();
@@ -733,6 +777,7 @@ export class BalloonFlightController {
   }
 
   destroy(): void {
+    this.flightInput.abort();
     if (this.destroyed) return;
     this.destroyed = true;
     cancelAnimationFrame(this.frame);

@@ -11,6 +11,7 @@ DB = os.environ.get("GAME_STATE_DB", "/opt/logotree/data/flight-league-preview-t
 HOST = "127.0.0.1"
 PORT = 8873
 MAX_BODY = 1_200_000
+TREE_TOP_PATH = "/state/tree-top"
 SESSION_RE = re.compile(r"[a-f0-9-]{36}")
 ALLOWED_FIELDS = {
     "version", "resources", "unitSpecs", "traps", "securedOffices", "identity",
@@ -22,6 +23,7 @@ def connect():
     db = sqlite3.connect(DB, timeout=10)
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("CREATE TABLE IF NOT EXISTS preview_game_state (session_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+    db.execute("CREATE TABLE IF NOT EXISTS preview_tree_top (slot INTEGER PRIMARY KEY CHECK(slot=1), logo TEXT NOT NULL, label TEXT NOT NULL)")
     return db
 
 
@@ -45,6 +47,10 @@ class Handler(BaseHTTPRequestHandler):
         return match.group(1)
 
     def do_GET(self):
+        if urlparse(self.path).path == TREE_TOP_PATH:
+            with connect() as db:
+                row = db.execute("SELECT logo, label FROM preview_tree_top WHERE slot=1").fetchone()
+            return self.write_json({"placement": {"logo": row[0], "label": row[1]} if row else None})
         session_id = self.session_id()
         if not session_id:
             return self.write_json({"error": "Invalid preview session"}, 400)
@@ -59,8 +65,9 @@ class Handler(BaseHTTPRequestHandler):
         return self.write_json({"state": state, "updatedAt": row[1]})
 
     def do_PATCH(self):
+        tree_top = urlparse(self.path).path == TREE_TOP_PATH
         session_id = self.session_id()
-        if not session_id:
+        if not session_id and not tree_top:
             return self.write_json({"error": "Invalid preview session"}, 400)
         origin = self.headers.get("Origin")
         if origin and urlparse(origin).hostname != "logotree.basturma.kiev.ua":
@@ -77,6 +84,8 @@ class Handler(BaseHTTPRequestHandler):
             patch = json.loads(self.rfile.read(length))
         except (json.JSONDecodeError, UnicodeDecodeError):
             return self.write_json({"error": "Invalid JSON"}, 400)
+        if tree_top:
+            return self.place_tree_logo(patch)
         if not isinstance(patch, dict) or not patch or set(patch) - ALLOWED_FIELDS:
             return self.write_json({"error": "Unsupported preview state fields"}, 400)
         if len(json.dumps(patch, ensure_ascii=False).encode("utf-8")) > MAX_BODY:
@@ -105,6 +114,23 @@ class Handler(BaseHTTPRequestHandler):
             )
             db.commit()
         return self.write_json({"saved": True, "fields": sorted(patch)}, 200)
+
+    def place_tree_logo(self, payload):
+        session = payload.get("sessionId") if isinstance(payload, dict) else None
+        if not isinstance(session, str) or not SESSION_RE.fullmatch(session):
+            return self.write_json({"error": "Invalid preview session"}, 400)
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT state_json FROM preview_game_state WHERE session_id=?", (session,)).fetchone()
+            identity = json.loads(row[0]).get("identity") if row else None
+            if not isinstance(identity, dict) or identity.get("hasCode") is not True:
+                return self.write_json({"error": "Access code required"}, 403)
+            logo = identity.get("logoData")
+            if not isinstance(logo, str) or len(logo) > 970_000 or not re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+", logo):
+                return self.write_json({"error": "An approved logo is required"}, 422)
+            label = str(identity.get("logoLabel") or identity.get("nickname") or "Traveler logo")[:64]
+            db.execute("INSERT INTO preview_tree_top(slot,logo,label) VALUES(1,?,?) ON CONFLICT(slot) DO UPDATE SET logo=excluded.logo,label=excluded.label", (logo,label))
+        return self.write_json({"placed": True})
 
     def log_message(self, fmt, *args):
         # Avoid logging browser IDs or state payloads to the service journal.

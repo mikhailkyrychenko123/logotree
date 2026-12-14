@@ -446,7 +446,7 @@
     @media (max-width:680px) { .unit-banter { max-width:112px; padding:2px 5px; font-size:6px; } }
     @media(max-width:680px) { .army-toggle { bottom:max(9px,env(safe-area-inset-bottom)); min-height:44px; gap:7px; padding:0 12px; font-size:10px; } }
   </style>
-<link rel="stylesheet" href="./portrait-battle.css">
+<link rel="stylesheet" href="./portrait-battle.css?v=3">
 </head>
 <body>
   <main class="battle-app">
@@ -633,13 +633,30 @@
 
       const portraitMedia=matchMedia("(max-width: 820px) and (orientation: portrait)");
       const projectedNodes=new Map();
-      const portraitY=x=>.93-.86*x;
+      const portraitY=x=>.93-1.02*x;
+      // The simulation keeps its original coordinates. Only portrait sprite positions
+      // are fitted to the paved strip between the office facade and the fence.
+      const courtyardPoint=(x,y)=>({
+        x:.32+(y-.525)*2.45,
+        y:.287-(x-.62)*.48
+      });
+      const portraitTargets={
+        "tower-west":{x:.20,y:.17},"tower-east":{x:.22,y:.19},
+        catapult:{x:.79,y:.26},gate:{x:.50,y:.36},office:{x:.67,y:.15}
+      };
       const project=(x,y)=>portraitMedia.matches ? {x:y,y:portraitY(x)} : {x,y};
-      function positionNode(node,x,y){
-        const point=project(x,y);
+      function projectBattlePoint(point){
+        if(portraitMedia.matches){
+          if(point.structure)return portraitTargets[point.structure];
+          if(point.courtyard)return courtyardPoint(point.x,point.y);
+        }
+        return project(point.x,point.y);
+      }
+      function positionNode(node,x,y,detail){
+        const point=projectBattlePoint(detail||{x,y,courtyard:node.classList.contains("yard-guard")});
         node.style.left=point.x*100+"%";
         node.style.top=point.y*100+"%";
-        if(!node.classList.contains("shot-line"))projectedNodes.set(node,{x,y});
+        if(!node.classList.contains("shot-line"))projectedNodes.set(node,{x,y,detail});
       }
       const svgLayers=[...field.querySelectorAll(".lane-route-layer,.fort-animation")].map(svg=>{
         const group=document.createElementNS("http://www.w3.org/2000/svg","g");
@@ -651,12 +668,12 @@
         field.dataset.portrait=String(portraitMedia.matches);
         for(const {svg,group} of svgLayers){
           svg.setAttribute("viewBox",portraitMedia.matches?"0 0 470 1000":"0 0 1000 470");
-          if(portraitMedia.matches)group.setAttribute("transform","matrix(0 -.86 1 0 0 930)");
+          if(portraitMedia.matches)group.setAttribute("transform","matrix(0 -1.02 1 0 0 930)");
           else group.removeAttribute("transform");
         }
         for(const [node,point] of projectedNodes){
           if(!node.isConnected)projectedNodes.delete(node);
-          else positionNode(node,point.x,point.y);
+          else positionNode(node,point.x,point.y,point.detail);
         }
       }
       portraitMedia.addEventListener("change",layoutBattleOrientation);
@@ -736,7 +753,7 @@
       updateStructureHealth({towers:[STRUCTURE_HP.tower,STRUCTURE_HP.tower],catapult:STRUCTURE_HP.catapult,gate:STRUCTURE_HP.gate,office:STRUCTURE_HP.office,guards:initialGuards});
       function patrolGarrison(now){
         if(battle)return;
-        initialGuards.forEach((guard,index)=>{const point=patrolPosition(index,now/1000),dx=point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;positionNode(guardNodes[index],point.x,point.y);guardNodes[index].classList.toggle("facing-left",guard.facingLeft);});
+        initialGuards.forEach((guard,index)=>{const point=patrolPosition(index,now/1000),dx=portraitMedia.matches?point.y-guard.y:point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;positionNode(guardNodes[index],point.x,point.y);guardNodes[index].classList.toggle("facing-left",guard.facingLeft);});
         patrolRaf=window.requestAnimationFrame(patrolGarrison);
       }
       patrolRaf=window.requestAnimationFrame(patrolGarrison);
@@ -894,7 +911,7 @@
         if (battle||trapShuffleActive||event.target.closest?.("button")) return;
         const rect = field.getBoundingClientRect();
         const px=(event.clientX-rect.left)/rect.width,py=(event.clientY-rect.top)/rect.height;
-        const x=portraitMedia.matches?(.93-py)/.86:px,y=portraitMedia.matches?px:py;
+        const x=portraitMedia.matches?(.93-py)/1.02:px,y=portraitMedia.matches?px:py;
         if (!selectedRole) { statusText.textContent = "Choose Trial Advocate or Case Analyst first."; setDrawerOpen(true); return; }
         const deployEdge = matchMedia("(max-width:680px) and (orientation:portrait)").matches ? .37 : .32;
         if (x > deployEdge || x < .035 || y < .17 || y > .91) { statusText.textContent = "Choose a clear spot inside one of the three dashed lanes."; return; }
@@ -937,8 +954,8 @@
         const patrolOrigin=performance.now()/1000;
         const state={towers:[STRUCTURE_HP.tower,STRUCTURE_HP.tower],catapult:STRUCTURE_HP.catapult,gate:STRUCTURE_HP.gate,office:STRUCTURE_HP.office,guards:initialGuards.map(guard=>({...guard})),resolvedAt:null};
         const shots=[],snapshots=[],trapEvents=[]; const usedTraps=new Set(); let towerFire=[1.4,2.2],catapultFire=4.8;
-        const pointForTarget=name=>({"tower-west":{x:.60,y:.15},"tower-east":{x:.965,y:.57},catapult:{x:.70,y:.52},gate:{x:.57,y:.53},office:{x:.84,y:.15}})[name];
-        const pointForGuard=index=>state.guards[index];
+        const pointForTarget=name=>({...({"tower-west":{x:.60,y:.15},"tower-east":{x:.965,y:.57},catapult:{x:.70,y:.52},gate:{x:.57,y:.53},office:{x:.84,y:.15}})[name], structure:name});
+        const pointForGuard=index=>({...state.guards[index],courtyard:true});
         const arcStation=(unit,cx,rx,ry)=>{
           const angle=(unit.formationCount<=1?0:(unit.formationSlot/(unit.formationCount-1)-.5)*Math.PI);
           return {x:cx-rx*Math.cos(angle),y:LANE_CENTERS[unit.lane-1]+ry*Math.sin(angle)};
@@ -962,7 +979,7 @@
         const canAttack=(unit,targetName,target)=>unit.type==="analyst"
           ? !!targetName&&!!target&&distanceBetween(unit,target)<=unitTypes.analyst.range
           : ["gate","office"].includes(targetName)&&distanceBetween(unit,perimeterStation(unit))<=.026;
-        const addShot=(time,from,to,kind)=>shots.push({time,x1:from.x,y1:from.y,x2:to.x,y2:to.y,kind});
+        const addShot=(time,from,to,kind)=>shots.push({time,from:{...from},to:{...to},kind});
         const aliveUnits=()=>simUnits.filter(unit=>!unit.down);
         const makeSnapshot=time=>({time,units:simUnits.map(unit=>{
           const goal=movementGoalFor(unit),atStation=distanceBetween(unit,goal)<=.035,targetName=targetForUnit(unit),attacking=!unit.down&&time<unit.attackingUntil;
@@ -972,7 +989,7 @@
         for(let step=0;step<=maxSteps;step++){
           const time=step*.25;
           if(step>0&&(state.office<=0||aliveUnits().length===0))break;
-          state.guards.forEach((guard,index)=>{if(guard.hp>0){const point=patrolPosition(index,patrolOrigin+time),dx=point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;}});
+          state.guards.forEach((guard,index)=>{if(guard.hp>0){const point=patrolPosition(index,patrolOrigin+time),dx=portraitMedia.matches?point.y-guard.y:point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;}});
           if(step>0){
             for(const guard of state.guards){
               if(guard.hp<=0||time+.001<guard.nextAttack)continue;
@@ -980,7 +997,7 @@
               const frontliners=attackers.filter(unit=>unit.type==="advocate"),candidates=frontliners.length?frontliners:attackers;
               const victim=candidates.reduce((a,b)=>distanceBetween(a,guard)<=distanceBetween(b,guard)?a:b);
               if(distanceBetween(victim,guard)>.78)continue;
-              victim.hp-=GUARD_STATS.damage;guard.attackingUntil=time+.65;addShot(time,{x:guard.x,y:guard.y-.02},victim,"guard");
+              victim.hp-=GUARD_STATS.damage;guard.attackingUntil=time+.65;addShot(time,{x:guard.x,y:guard.y-.02,courtyard:true},victim,"guard");
               if(victim.hp<=0){victim.hp=0;victim.down=true;victim.cause="fire";}
             }
             for(const target of [0,1]){
@@ -1033,13 +1050,13 @@
       }
       function showShot(shot) {
         const rect=field.getBoundingClientRect();
-        const from=project(shot.x1,shot.y1),to=project(shot.x2,shot.y2);
+        const from=projectBattlePoint(shot.from),to=projectBattlePoint(shot.to);
         const x1=from.x*rect.width,y1=from.y*rect.height,x2=to.x*rect.width,y2=to.y*rect.height;
         const line=document.createElement("span");
         line.className=`shot-line${shot.kind==="paper"?" paper":shot.kind==="guard"?" guard":""}`;
         line.style.left=`${x1}px`; line.style.top=`${y1}px`; line.style.width=`${Math.hypot(x2-x1,y2-y1)}px`; line.style.transform=`rotate(${Math.atan2(y2-y1,x2-x1)}rad)`;
         fxLayer.append(line);
-        const impact=document.createElement("span"); impact.className=`impact${shot.kind==="guard"?" guard":shot.kind==="melee"?" wall":""}`; positionNode(impact,shot.x2,shot.y2);
+        const impact=document.createElement("span"); impact.className=`impact${shot.kind==="guard"?" guard":shot.kind==="melee"?" wall":""}`; positionNode(impact,shot.to.x,shot.to.y,shot.to);
         window.setTimeout(()=>{ line.remove(); fxLayer.append(impact); window.setTimeout(()=>impact.remove(),460); },480);
       }
       function showTrapEvent(event){

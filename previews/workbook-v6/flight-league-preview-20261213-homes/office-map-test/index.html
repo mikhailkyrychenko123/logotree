@@ -1115,12 +1115,10 @@
         grid-row: 3;
         align-self: start;
         justify-self: center;
-        width: 124px !important;
-        min-width: 124px !important;
-        max-width: 124px !important;
-        height: 124px !important;
-        flex: 0 0 124px !important;
-        aspect-ratio: auto;
+        width: min(100%, 124px);
+        height: auto;
+        flex: 0 0 auto;
+        aspect-ratio: 1;
         border-radius: 11px;
       }
       .drawer-cards .owned-line {
@@ -1250,7 +1248,8 @@
   }
 </script>
 <link rel="stylesheet" href="./office-portrait-theme.css">
-<link rel="stylesheet" href="./office-layout.css?v=8">
+<link rel="stylesheet" href="./office-layout.css?v=9">
+<link rel="stylesheet" href="./traveler-profile-v6.css">
 </head>
 <body>
   <main class="page">
@@ -1272,6 +1271,7 @@
         <span class="profile-avatar" aria-hidden="true"><i></i></span><span class="profile-copy"><b id="profileDisplayName">Your Traveler</b><small><span id="profileRank">UNRANKED</span> · <span id="profilePoints">0 LP</span></small></span><span class="profile-lock" aria-hidden="true">✦</span>
       </button>
       <button id="openLeaderboard" class="leaderboard-open" type="button">BALLOON LEAGUE · OPEN TABLE</button>
+      <select id="officeSwitcher" class="office-switcher" aria-label="Switch office" hidden></select>
       </div>
       <a class="tree-flight-link map-flight-link" href="/phaser2/tree-flight-workbook-v6.html?stress=1&amp;diag=full&amp;tree=svg&amp;labels=1&amp;layer3=products&amp;hover=default&amp;productsFromZoom=1.7&amp;mosaics=server&amp;candidateLimit=250&amp;tileSize=18&amp;l=demo-stress-sheet-0&amp;flight=1&amp;crows=1" target="_top"><span aria-hidden="true">🎈</span> TO THE TREE</a>
   <button id="armyToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="armyDrawer">
@@ -1285,7 +1285,6 @@
     </header>
     <footer id="legend" class="legend">
       <div class="status"><span class="dot"></span><span><strong id="unitCount">12 crew members</strong> · tap <strong>Paper &amp; Co.</strong> or open Army &amp; Training</span></div>
-      <span>Player office · rival legal firm · training center</span>
     </footer>
     <div class="card-slider-controls" aria-label="Recruit and trap cards">
       <button id="cardSliderPrevious" type="button" aria-label="Previous cards">‹</button>
@@ -1357,40 +1356,49 @@
     <header class="identity-header"><div><h2 id="identityTitle">Your Traveler</h2><p>Your name and mark appear on the office map and in the league.</p></div><div class="identity-header-actions"><a class="tree-flight-link" href="/phaser2/tree-flight-workbook-v6.html?stress=1&amp;diag=full&amp;tree=svg&amp;labels=1&amp;layer3=products&amp;hover=default&amp;productsFromZoom=1.7&amp;mosaics=server&amp;candidateLimit=250&amp;tileSize=18&amp;l=demo-stress-sheet-0&amp;flight=1&amp;crows=1" target="_top"><span aria-hidden="true">🎈</span> TO THE TREE</a><button class="close-button" id="closeIdentity" type="button" aria-label="Close traveler profile">×</button></div></header>
     <div class="identity-body">
       <section class="identity-current" aria-live="polite"><span class="profile-avatar" aria-hidden="true"><i></i></span><div class="identity-current-copy"><b id="identityName">Your Traveler</b><span id="identityRank" class="identity-rank">WAYFARER</span><span class="identity-points"><span id="identityPoints">0</span> LEAGUE POINTS</span><p id="identityHint">Personalize your traveler, logo and place on the tree.</p><div class="identity-current-actions"><button id="openLeagueFromIdentity" class="identity-small-button primary" type="button">TOURNAMENT TABLE</button></div></div></section>
+      <details class="profile-access"><summary>Have an access code?</summary>
+        <p>Use a personal access code to unlock avatar uploads and manage an approved logo.</p>
+        <form id="identityCodeForm"><label class="identity-label" for="identityCodeInput">Access code</label><div class="identity-form-row"><input id="identityCodeInput" class="identity-input" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" placeholder="Enter your code"><button class="identity-small-button primary" type="submit">APPLY CODE</button></div><p id="identityCodeMessage" class="identity-message" role="status"></p></form>
+      </details>
       <nav class="identity-tabs" role="tablist" aria-label="Traveler profile settings">
         <button class="identity-tab" id="identityTabName" type="button" role="tab" aria-controls="identityPanelName" aria-selected="true" data-panel="identityPanelName">NAME &amp; AVATAR</button>
         <button class="identity-tab" id="identityTabLogo" type="button" role="tab" aria-controls="identityPanelLogo" aria-selected="false" data-panel="identityPanelLogo">YOUR LOGO</button>
         <button class="identity-tab" id="identityTabTree" type="button" role="tab" aria-controls="identityPanelTree" aria-selected="false" data-panel="identityPanelTree">TREE PLACE</button>
-        <button class="identity-tab" id="identityTabCode" type="button" role="tab" aria-controls="identityPanelCode" aria-selected="false" data-panel="identityPanelCode">I HAVE A CODE</button>
       </nav>
       <section id="identityPanelName" class="identity-panel" role="tabpanel" aria-labelledby="identityTabName">
         <h3>Your name &amp; traveler</h3>
         <p>Choose a name that is not already used by another traveler in this season.</p>
         <form id="identityNameForm"><label class="identity-label" for="identityNameInput">Display name</label><div class="identity-form-row"><input id="identityNameInput" class="identity-input" type="text" maxlength="20" autocomplete="nickname" placeholder="3–20 characters"><button class="identity-small-button primary" type="submit">SAVE NAME</button></div><p id="identityNameMessage" class="identity-message" role="status"></p></form>
         <div class="identity-gate" id="avatarAccessNote">Avatar changes unlock at 300 LP, or instantly with your personal access code.</div>
-        <div id="identityAvatarGrid" class="identity-avatar-grid" role="group" aria-label="Choose one of 30 traveler portraits"></div>
+        <form id="profileAvatarForm" class="profile-upload" hidden>
+          <label class="profile-upload-circle" for="profileAvatarFile" aria-label="Choose a profile picture"><img id="profileAvatarPreview" alt="" hidden><span aria-hidden="true">+</span></label>
+          <div><strong>Custom avatar</strong><p>PNG, JPEG or WebP · up to 1 MB</p>
+            <input id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp">
+            <button id="profileAvatarApply" class="identity-small-button primary" type="submit" disabled>Apply avatar</button>
+          </div>
+          <p id="profileAvatarMessage" class="identity-message" role="status"></p>
+        </form>
       </section>
       <section id="identityPanelLogo" class="identity-panel" role="tabpanel" aria-labelledby="identityTabLogo" hidden>
         <h3>Your personal logo</h3>
-        <p>Add or replace your logo. It appears beside your traveler in the league; custom identity unlocks at 1,800 LP or with your access code.</p>
-        <div class="identity-logo-box"><span id="identityLogoPreview" class="identity-logo-preview"><span>LOGO<br>PREVIEW</span></span><div class="identity-logo-actions"><input id="identityLogoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden><button id="chooseIdentityLogo" class="identity-small-button" type="button">CHOOSE LOGO</button><small id="identityLogoFileName">PNG, JPG or WebP · up to 700 KB</small><button id="clearIdentityLogo" class="identity-small-button" type="button" hidden>REMOVE LOGO</button></div></div>
-        <label class="identity-label" for="identityLogoName">Logo label</label><div class="identity-form-row"><input id="identityLogoName" class="identity-input" type="text" maxlength="32" placeholder="Your brand or mark"><button id="saveIdentityLogo" class="identity-small-button primary" type="button">SAVE LOGO</button></div><p id="identityLogoMessage" class="identity-message" role="status"></p>
+        <p>We create your logo mosaic from the product images in your feed. Once you reach <strong>1,800 League Points</strong>, you can submit your feed for review.</p>
+        <div class="profile-feed-format"><h4>What to send</h4><ul>
+          <li>A UTF-8 CSV file or a link to your product feed. Include a unique product ID, product title, product URL and a direct image URL for each item.</li>
+          <li>Your brand logo as a separate PNG or SVG, or a direct link to it. Use publicly accessible HTTPS URLs for the feed and images.</li>
+        </ul></div>
+        <div id="profileFeedRequest" class="profile-feed-request" hidden>
+          <label for="profileFeedCode">Feed submission code</label>
+          <div class="identity-form-row"><input id="profileFeedCode" class="identity-input" readonly><button id="profileFeedCopy" class="identity-small-button" type="button">Copy code</button></div>
+          <p>Email the code, your feed and your logo to <a id="profileFeedEmail" href="mailto:mikhail.kyrychenko@gmail.com">mikhail.kyrychenko@gmail.com</a>.</p>
+        </div>
+        <p id="profileFeedStatus" class="identity-message" role="status"></p>
       </section>
       <section id="identityPanelTree" class="identity-panel" role="tabpanel" aria-labelledby="identityTabTree" hidden>
-        <h3>Place your logo on the tree</h3>
-        <p id="identityPlacementCopy">League points open higher branches. A personal code includes two moves to the first branch.</p>
-        <div class="identity-track" role="progressbar" aria-label="Progress to custom identity unlock"><i id="identityProgressFill"></i></div>
-        <div class="identity-boost-status"><strong id="identityPlacementRank">ROOT · STARTER BRANCH</strong><span id="identityBoostCount">0 / 2 MOVES</span></div>
-        <button id="identityBoostButton" class="identity-small-button primary" type="button">PLACE LOGO ON FIRST BRANCH</button>
-        <form id="identityBoostRequest" hidden><label class="identity-label" for="identityBoostReason">Request another tree lift</label><textarea id="identityBoostReason" class="identity-textarea" maxlength="240" placeholder="Add a short note for the administrator"></textarea><button class="identity-small-button primary" type="submit">SEND ADMIN REQUEST</button></form>
+        <h3>Place your logo at the top</h3>
+        <p>Your logo stays at the top of the tree until another traveler places theirs.</p>
+        <button id="identityBoostButton" class="identity-small-button primary" type="button">Place logo at the top</button>
+        <a id="profileReplaceLogo" href="mailto:mikhail.kyrychenko@gmail.com?subject=Replace%20my%20Logo%20Tree%20mosaic" hidden>Request a logo replacement</a>
         <p id="identityBoostMessage" class="identity-message" role="status"></p>
-        <p class="identity-milestones"><b>League milestones:</b> 300 LP · first branch &nbsp; 800 LP · higher branch &nbsp; 1,800 LP · custom identity &nbsp; 3,500 LP · crown canopy.</p>
-      </section>
-      <section id="identityPanelCode" class="identity-panel" role="tabpanel" aria-labelledby="identityTabCode" hidden>
-        <h3>Have a personal access code?</h3>
-        <p>Your code unlocks unlimited avatar and logo changes plus two first-branch moves.</p>
-        <form id="identityCodeForm"><label class="identity-label" for="identityCodeInput">Access code</label><div class="identity-form-row"><input id="identityCodeInput" class="identity-input" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" placeholder="Enter your code"><button class="identity-small-button primary" type="submit">APPLY CODE</button></div><p id="identityCodeMessage" class="identity-message" role="status"></p></form>
-        <button id="identityUnlockButton" class="identity-paid-button" type="button">REQUEST ONE-TIME UNLOCK · $10</button>
       </section>
     </div>
   </dialog>
@@ -1405,7 +1413,8 @@
 
   <script src="league-data.js"></script>
   <script type="module">
-    import { portrait, showEstateDetails } from "./branch-estates-office.js";
+    import { portrait, showEstateDetails } from "./branch-estates-office-profile2.js";
+    import { estateStyle, treehouseStyle } from "./estate-styles.js";
     (async () => {
       "use strict";
 
@@ -1439,7 +1448,6 @@
       const PROFILE_ACCESS_CODE = "MHK-TRV-7Q4N-26";
       const PLAYER_ESTATE_ID_KEY = "logotree.playerEstateId.v1";
       const PLAYER_ESTATE_STYLE_KEY = "logotree.playerEstateStyle.v1";
-      const ESTATE_MAP_FILES = ["office-map-48217-summer.jpg","office-map-73104-autumn.jpg","office-map-25863-fallout.jpg","office-map-94612-industrial.jpg","office-map-37085-spring.jpg","office-map-61549-winter.jpg","office-map-80231-lunar.jpg"];
       const ESTATE_THUMB_SHEET = "house-map-review/assets/estate-thumbnails-3x3.jpg";
       const ESTATE_PLAN_SHEET = "house-map-review/assets/estate-plans-3x3.jpg";
       const ESTATE_MAP_ASSET_ROOT = "house-map-review/assets/";
@@ -1566,7 +1574,7 @@
         for(let index=0;index<source.length;index++)hash=Math.imul(hash^source.charCodeAt(index),16777619)>>>0;
         return String(10000+(hash%90000));
       }
-      function estateMapFile(style){return ESTATE_MAP_FILES[((Number(style)||0)%ESTATE_MAP_FILES.length+ESTATE_MAP_FILES.length)%ESTATE_MAP_FILES.length];}
+      function estateMapFile(style){return estateStyle(style).officeMap;}
       function setEstatePreviewTile(node,style,plan=false){
         const tile=((Number(style)||0)%7+7)%7,column=tile%3,row=Math.floor(tile/3);
         node.style.backgroundImage=`url("${plan?ESTATE_PLAN_SHEET:ESTATE_THUMB_SHEET}")`;
@@ -1604,18 +1612,25 @@
         unitSpecs = [...unitSpecs.filter(spec=>specRole(spec)!=="defense"), ...decodeDefenders(defense.crew)];
         trapStock.mine=Number(defense.mine)?1:0;
         trapStock.net=Number(defense.net)?1:0;
-        const themedHome=getPlayerHomes().find(item=>item.id===activeEstate);
-        mapFrame.dataset.estateTheme=String(themedHome?.style??playerEstateStyle);
-        if (activeEstate !== "player-office") {
-          const home = getPlayerHomes().find(item=>item.id===activeEstate);
-          const terrain = document.querySelector(".terrain-landscape");
-          if (home && terrain) terrain.src=ESTATE_MAP_ASSET_ROOT+estateMapFile(home.style);
-          mapFrame.setAttribute("aria-label","Office estate #"+(home?getEstatePublicId({},home):requestedEstate));
-          const mark=document.createElement("span");
-          mark.textContent="Estate #"+(home?getEstatePublicId({},home):requestedEstate);
-          mark.style.cssText="position:absolute;z-index:90;top:82px;left:12px;padding:5px 9px;border-radius:20px;background:#fff9dd;color:#30573f;font:700 11px system-ui";
-          mapFrame.append(mark);
+        const home=getPlayerHomes().find(item=>item.id===activeEstate);
+        const style=home?.style??playerEstateStyle;
+        mapFrame.dataset.estateTheme=String(style);
+        if (activeEstate !== "player-office" || treehouseStyle(localStorage.getItem(TREEHOUSE_KEY)) !== undefined) {
+          document.querySelector(".terrain-landscape").src=ESTATE_MAP_ASSET_ROOT+estateMapFile(style);
         }
+        mapFrame.setAttribute("aria-label","Office estate #"+getEstatePublicId({isPlayer:true},home));
+        refreshOfficeSwitcher();
+      }
+      function refreshOfficeSwitcher(){
+        const select=document.getElementById("officeSwitcher");
+        const homes=getPlayerHomes();
+        select.hidden=homes.length<2;
+        select.replaceChildren(...homes.map(home=>{
+          const id=getEstatePublicId({isPlayer:true},home);
+          const option=new Option(`Estate #${id} · ${estateStyle(home.style).name}`,home.id);
+          return option;
+        }));
+        select.value=activeEstate;
       }
       let isPortrait = portraitQuery.matches;
       let forcedPortrait = null;
@@ -1960,8 +1975,7 @@
         const points=getLeaguePoints(),rank=getLeagueRank(points),next=PROFILE_RANKS.find(item=>item.points>points);
         document.querySelectorAll(".profile-avatar").forEach(node=>{
           node.classList.add("has-avatar");
-          node.replaceChildren(portrait({avatar: assignedTravelerAvatar}));
-          node.setAttribute("aria-label",`Randomly assigned office traveler avatar ${assignedTravelerAvatar+1} of 30`);
+          node.replaceChildren(portrait({avatar: assignedTravelerAvatar, avatarData: identityState.avatarData}));
           node.querySelector(".profile-logo-overlay")?.remove();
           if(identityState.logoData){const mark=document.createElement("img");mark.className="profile-logo-overlay";mark.src=identityState.logoData;mark.alt="";node.append(mark);}
         });
@@ -1973,52 +1987,99 @@
         document.getElementById("identityRank").textContent=rank.name;
         document.getElementById("identityPoints").textContent=points.toLocaleString("en-US");
         const canEditAvatar=identityState.hasCode||points>=300;
-        const canEditLogo=identityState.hasCode||points>=1800;
-        document.getElementById("identityHint").textContent=identityState.hasCode?"Access code active · avatar and logo edits are unlocked.":`${Math.max(0,300-points)} LP to unlock avatar edits · ${Math.max(0,1800-points).toLocaleString("en-US")} LP to unlock a personal logo.`;
-        document.getElementById("avatarAccessNote").textContent=canEditAvatar?"Avatar editing is unlocked. Select any of the 30 portraits below.":`Avatar changes unlock at 300 LP. You have ${points} LP, or enter a personal code for immediate access.`;
-        const avatarGrid=document.getElementById("identityAvatarGrid");
-        avatarGrid.replaceChildren();
-        for(let index=0;index<30;index++){
-          const choice=document.createElement("button");choice.type="button";choice.className="avatar-choice";choice.setAttribute("aria-label",`Traveler portrait ${index+1}`);choice.setAttribute("aria-pressed",String(index===assignedTravelerAvatar));setAvatarTile(choice,index);choice.disabled=!canEditAvatar;choice.addEventListener("click",()=>selectTravelerAvatar(index));avatarGrid.append(choice);
+        document.getElementById("identityHint").textContent=`${canEditAvatar?"Custom avatar unlocked":Math.max(0,300-points)+" LP to unlock a custom avatar"} · ${points>=1800?"Feed submissions open":Math.max(0,1800-points).toLocaleString("en-US")+" LP to submit a logo feed"}.`;
+        document.getElementById("avatarAccessNote").hidden=canEditAvatar;
+        document.getElementById("profileAvatarForm").hidden=!canEditAvatar;
+        if(!pendingAvatar) updateAvatarPreview(identityState.avatarData);
+        const feedRequest=document.getElementById("profileFeedRequest");
+        feedRequest.hidden=points<1800;
+        if(points>=1800){
+          if(!identityState.feedCode){
+            identityState.feedCode="LT-"+crypto.randomUUID().replaceAll("-","").slice(0,16).toUpperCase();
+            saveIdentityState();
+          }
+          document.getElementById("profileFeedCode").value=identityState.feedCode;
+          document.getElementById("profileFeedEmail").href="mailto:mikhail.kyrychenko@gmail.com?subject="+encodeURIComponent("Logo Tree feed · "+identityState.feedCode);
         }
-        const logoPreview=document.getElementById("identityLogoPreview");logoPreview.replaceChildren();
-        if(identityState.logoData){const image=document.createElement("img");image.src=identityState.logoData;image.alt=identityState.logoLabel||"Your personal logo";logoPreview.append(image);}else{const empty=document.createElement("span");empty.innerHTML="LOGO<br>PREVIEW";logoPreview.append(empty);}
-        document.getElementById("chooseIdentityLogo").disabled=!canEditLogo;
-        document.getElementById("clearIdentityLogo").hidden=!identityState.logoData;
-        document.getElementById("clearIdentityLogo").disabled=!canEditLogo;
-        document.getElementById("saveIdentityLogo").disabled=!canEditLogo;
-        document.getElementById("identityLogoName").value=identityState.logoLabel||"";
-        document.getElementById("identityLogoFileName").textContent=identityState.logoFileName||"PNG, JPG or WebP · up to 700 KB";
-        document.getElementById("identityLogoMessage").textContent=canEditLogo?"Your mark will appear beside your name in the standings.":`${Math.max(0,1800-points).toLocaleString("en-US")} LP to unlock logo edits, or use your personal code.`;
+        document.getElementById("profileFeedStatus").textContent=points>=1800?"":`${(1800-points).toLocaleString("en-US")} LP remaining to unlock feed submissions.`;
         document.getElementById("identityNameInput").value=nickname;
-        document.getElementById("identityNameMessage").textContent="";
-        document.getElementById("identityCodeMessage").textContent=identityState.hasCode?"Access code active on this browser.":"";
-        document.getElementById("identityCodeMessage").classList.toggle("error",false);
-        const progress=Math.max(0,Math.min(100,points/1800*100));
-        document.getElementById("identityProgressFill").style.width=`${progress}%`;
-        document.getElementById("identityProgressFill").parentElement.setAttribute("aria-label",`${points} league points, ${Math.max(0,1800-points)} until custom identity unlock`);
-        document.getElementById("profileEntry").setAttribute("aria-label",`Open traveler profile · ${rank.name} · ${points} league points`);
-        document.getElementById("identityPlacementRank").textContent=points>=3500?"CROWN CANOPY":points>=1800?"CUSTOM IDENTITY BRANCH":points>=800?"HIGHER BRANCH":points>=300?"FIRST BRANCH":"ROOT · STARTER BRANCH";
-        document.getElementById("identityBoostCount").textContent=identityState.hasCode?`${identityState.firstBranchMoves} / 2 CODE MOVES`:`${Math.min(2,Math.floor(points/300))} / 2 EARNED STEPS`;
-        document.getElementById("identityPlacementCopy").textContent=identityState.hasCode?"Your code includes two first-branch lifts. After those, send a request for another lift.":next?`${Math.max(0,next.points-points)} LP to ${next.name}. Your league rank determines your tree branch.`:"You have reached the crown-canopy milestone. Higher placement follows your league rank.";
-        const canBoost=identityState.hasCode&&identityState.firstBranchMoves<2&&Boolean(identityState.logoData);
-        document.getElementById("identityBoostButton").hidden=identityState.hasCode&&identityState.firstBranchMoves>=2;
-        document.getElementById("identityBoostButton").disabled=!canBoost;
-        document.getElementById("identityBoostRequest").hidden=!(identityState.hasCode&&identityState.firstBranchMoves>=2);
-        document.getElementById("identityBoostMessage").textContent=!identityState.logoData?"Add a logo before requesting its tree placement.":identityState.hasCode?"Two first-branch lifts are included with your code.":"Branch placement follows your league points.";
+        document.getElementById("profileEntry").setAttribute("aria-label",`Open traveler profile · ${rank.name} · ${points} LP`);
+        document.getElementById("identityBoostButton").disabled=!identityState.hasCode||!identityState.logoData;
+        document.getElementById("profileReplaceLogo").hidden=!identityState.hasCode||!identityState.logoData;
+        document.getElementById("identityBoostMessage").textContent=!identityState.logoData?"Your logo will be available here after your feed is reviewed.":!identityState.hasCode?"Apply your access code to move your logo.":"";
         document.getElementById("profileEntry").setAttribute("title",`${nickname} · ${rank.name} · ${points} LP`);
         if(leaderboardDialog.open)renderLeaderboard();
       }
-      function openIdentity(){updateIdentityCard();if(!identityDialog.open)identityDialog.showModal();}
+      function openIdentity(panelId){
+        updateIdentityCard();
+        if(typeof panelId==="string"&&["identityPanelName","identityPanelLogo","identityPanelTree"].includes(panelId))setIdentityPanel(panelId);
+        if(!identityDialog.open)identityDialog.showModal();
+      }
+      function openRequestedIdentity(){
+        const panel=new URLSearchParams(location.search).get("profileTab");
+        openIdentity(panel==="logo"?"identityPanelLogo":"identityPanelName");
+      }
       function setIdentityPanel(panelId){document.querySelectorAll(".identity-tab").forEach(tab=>tab.setAttribute("aria-selected",String(tab.dataset.panel===panelId)));document.querySelectorAll(".identity-panel").forEach(panel=>panel.hidden=panel.id!==panelId);}
       function setIdentityMessage(id,message,isError=false){const node=document.getElementById(id);node.textContent=message;node.classList.toggle("error",isError);}
-      function selectTravelerAvatar(index){if(!identityState.hasCode&&getLeaguePoints()<300){setIdentityMessage("identityNameMessage","Earn 300 LP or apply your access code to change the avatar.",true);return;}assignedTravelerAvatar=index;try{localStorage.setItem(TRAVELER_AVATAR_KEY,String(index));}catch{}updateIdentityCard();scheduleGameStateSave();showToast("Traveler portrait saved on this browser.");}
+      let pendingAvatar, avatarRead=0;
+      function updateAvatarPreview(src){
+        const preview=document.getElementById("profileAvatarPreview");
+        preview.hidden=!src;
+        if(src)preview.src=src;else preview.removeAttribute("src");
+      }
+      async function previewAvatar(file){
+        const request=++avatarRead;
+        const apply=document.getElementById("profileAvatarApply");
+        pendingAvatar=undefined;
+        apply.disabled=true;
+        updateAvatarPreview(identityState.avatarData);
+        if(!file)return;
+        try{
+          if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1_000_000)throw new Error("Choose a PNG, JPEG or WebP image up to 1 MB.");
+          const image=await createImageBitmap(file);
+          const side=Math.min(image.width,image.height);
+          const canvas=document.createElement("canvas");
+          canvas.width=canvas.height=Math.min(side,384);
+          canvas.getContext("2d").drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,canvas.width,canvas.height);
+          image.close();
+          if(request!==avatarRead)return;
+          pendingAvatar=canvas.toDataURL("image/webp",.86);
+          updateAvatarPreview(pendingAvatar);
+          apply.disabled=false;
+          setIdentityMessage("profileAvatarMessage","Preview ready.");
+        }catch(error){
+          if(request===avatarRead)setIdentityMessage("profileAvatarMessage",error.message||"Could not open this image.",true);
+        }
+      }
+      function applyAvatar(event){
+        event.preventDefault();
+        if(!pendingAvatar||(!identityState.hasCode&&getLeaguePoints()<300))return;
+        identityState.avatarData=pendingAvatar;
+        pendingAvatar=undefined;
+        event.currentTarget.reset();
+        document.getElementById("profileAvatarApply").disabled=true;
+        saveIdentityState();
+        updateIdentityCard();
+        setIdentityMessage("profileAvatarMessage","Avatar updated.");
+      }
       function saveNickname(event){event.preventDefault();const input=document.getElementById("identityNameInput"),nickname=input.value.trim().replace(/\s+/g," ");if(!/^[\p{L}\p{N} ._'-]{3,20}$/u.test(nickname)){setIdentityMessage("identityNameMessage","Use 3–20 letters, numbers, spaces, dots, underscores, apostrophes or hyphens.",true);return;}const duplicate=LEAGUE_DATA.agents.some(agent=>agent.nickname.trim().toLocaleLowerCase()===nickname.toLocaleLowerCase());if(duplicate){setIdentityMessage("identityNameMessage","That nickname is already in the league. Choose another one.",true);return;}identityState.nickname=nickname;saveIdentityState();updateIdentityCard();setIdentityMessage("identityNameMessage","Nickname saved for this browser.");showToast("Traveler name updated.");}
-      function readIdentityLogo(file){if(!file)return;if(!identityState.hasCode&&getLeaguePoints()<1800){setIdentityMessage("identityLogoMessage","Earn 1,800 LP or apply your access code to add a personal logo.",true);return;}if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>700*1024){setIdentityMessage("identityLogoMessage","Choose a PNG, JPG or WebP file no larger than 700 KB.",true);return;}const reader=new FileReader();reader.onload=()=>{identityState.logoData=String(reader.result||"");identityState.logoFileName=file.name.slice(0,100);identityState.logoLabel=identityState.logoLabel||file.name.replace(/\.[^.]+$/," ").trim().slice(0,32);saveIdentityState();updateIdentityCard();setIdentityMessage("identityLogoMessage","Logo loaded. Save its label to finish.");};reader.onerror=()=>setIdentityMessage("identityLogoMessage","The selected image could not be read.",true);reader.readAsDataURL(file);}
-      function saveIdentityLogo(){if(!identityState.hasCode&&getLeaguePoints()<1800){setIdentityMessage("identityLogoMessage","Earn 1,800 LP or apply your access code first.",true);return;}if(!identityState.logoData){setIdentityMessage("identityLogoMessage","Choose an image file before saving.",true);return;}identityState.logoLabel=document.getElementById("identityLogoName").value.trim().slice(0,32);saveIdentityState();updateIdentityCard();setIdentityMessage("identityLogoMessage","Logo saved and shown beside you in the standings.");showToast("Personal logo saved.");}
-      function applyIdentityCode(event){event.preventDefault();const input=document.getElementById("identityCodeInput"),candidate=input.value.trim().toUpperCase();if(candidate!==PROFILE_ACCESS_CODE){setIdentityMessage("identityCodeMessage","This code was not recognized.",true);return;}identityState.hasCode=true;saveIdentityState();updateIdentityCard();input.value="";setIdentityMessage("identityCodeMessage","Access unlocked on this browser: unlimited avatar/logo edits and two first-branch lifts.");showToast("Traveler profile access unlocked.");}
-      function placeIdentityLogo(){if(!identityState.hasCode||identityState.firstBranchMoves>=2||!identityState.logoData)return;identityState.firstBranchMoves++;saveIdentityState();updateIdentityCard();setIdentityMessage("identityBoostMessage",`First-branch lift used · ${identityState.firstBranchMoves} of 2. This preview records the placement locally.`);showToast("Tree placement recorded in this preview.");}
-      function requestIdentityBoost(event){event.preventDefault();const reason=document.getElementById("identityBoostReason").value.trim();let requests=[];try{requests=JSON.parse(localStorage.getItem(IDENTITY_REQUESTS_KEY)||"[]");if(!Array.isArray(requests))requests=[];}catch{requests=[];}requests.push({nickname:identityState.nickname,logoLabel:identityState.logoLabel,reason,requestedAt:new Date().toISOString()});try{localStorage.setItem(IDENTITY_REQUESTS_KEY,JSON.stringify(requests));}catch{}document.getElementById("identityBoostReason").value="";setIdentityMessage("identityBoostMessage","Request saved in this browser preview. It will connect to the admin inbox when that service is added.");}
+      function applyIdentityCode(event){event.preventDefault();const input=document.getElementById("identityCodeInput"),candidate=input.value.trim().toUpperCase();if(candidate!==PROFILE_ACCESS_CODE){setIdentityMessage("identityCodeMessage","This code was not recognized.",true);return;}identityState.hasCode=true;saveIdentityState();updateIdentityCard();input.value="";setIdentityMessage("identityCodeMessage","Access code applied. You can upload an avatar and manage an approved logo.");showToast("Traveler profile access unlocked.");}
+      async function placeIdentityLogo(){
+        if(!identityState.hasCode||!identityState.logoData||!gameSessionId)return;
+        const button=document.getElementById("identityBoostButton");
+        button.disabled=true;
+        try{
+          window.clearTimeout(gameStateSaveTimer);
+          await saveGameState();
+          const response=await fetch(GAME_STATE_API+"/tree-top",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:gameSessionId})});
+          if(!response.ok)throw new Error("Placement failed");
+          setIdentityMessage("identityBoostMessage","Your logo is now at the top of the tree.");
+        }catch{
+          setIdentityMessage("identityBoostMessage","Could not place your logo. Try again.",true);
+        }finally{
+          button.disabled=false;
+        }
+      }
 
       function setAvatarTile(node,index){
         const avatar=((index%30)+30)%30,column=avatar%6,row=Math.floor(avatar/6);
@@ -2071,7 +2132,7 @@
         });
         return homes;
       }
-      function getPlayerLeagueEntry(){return {id:"player",nickname:identityState.nickname||"Your Traveler",points:getLeaguePoints(),avatar:assignedTravelerAvatar,logoData:identityState.logoData,homes:getPlayerHomes(),isPlayer:true};}
+      function getPlayerLeagueEntry(){return {id:"player",nickname:identityState.nickname||"Your Traveler",points:getLeaguePoints(),avatar:assignedTravelerAvatar,avatarData:identityState.avatarData,logoData:identityState.logoData,homes:getPlayerHomes(),isPlayer:true};}
       function makeHouseThumb(home){const thumb=document.createElement("span");thumb.className="estate-thumb";thumb.setAttribute("aria-hidden","true");setEstatePreviewTile(thumb,home.style,false);return thumb;}
       function renderLeaderboard(){
         if(!leaderboardRows)return;
@@ -2210,7 +2271,7 @@
         const moduleUrl = new URL("battle/index.html", document.baseURI);
         moduleUrl.searchParams.set("advocates", String(available.advocates));
         moduleUrl.searchParams.set("analysts", String(available.analysts));
-        moduleUrl.searchParams.set("map", "river-approach-a");
+        moduleUrl.searchParams.set("map", estateStyle(targetHome?.style).battleMap);
         moduleUrl.searchParams.set("fort", "northstar-legal");
         const targetPublicId=targetHome?getEstatePublicId(targetOwner||{},targetHome):"";
         pendingRaidHome=targetHome?{publicId:targetPublicId,name:targetHome.name,style:targetHome.style,strength:targetHome.strength}:null;
@@ -2355,21 +2416,28 @@
       document.getElementById("closeIdentity").addEventListener("click",()=>identityDialog.close());
       document.querySelectorAll(".identity-tab").forEach(tab=>tab.addEventListener("click",()=>setIdentityPanel(tab.dataset.panel)));
       document.getElementById("identityNameForm").addEventListener("submit",saveNickname);
-      document.getElementById("chooseIdentityLogo").addEventListener("click",()=>document.getElementById("identityLogoFile").click());
-      document.getElementById("identityLogoFile").addEventListener("change",event=>readIdentityLogo(event.target.files?.[0]));
-      document.getElementById("saveIdentityLogo").addEventListener("click",saveIdentityLogo);
-      document.getElementById("clearIdentityLogo").addEventListener("click",()=>{if(!identityState.hasCode&&getLeaguePoints()<1800)return;identityState.logoData="";identityState.logoFileName="";identityState.logoLabel="";saveIdentityState();updateIdentityCard();setIdentityMessage("identityLogoMessage","Personal logo removed.");});
+      document.getElementById("profileAvatarFile").addEventListener("change",event=>previewAvatar(event.target.files?.[0]));
+      document.getElementById("profileAvatarForm").addEventListener("submit",applyAvatar);
+      document.getElementById("profileFeedCopy").addEventListener("click",async()=>{
+        const field=document.getElementById("profileFeedCode");
+        try{await navigator.clipboard.writeText(field.value);setIdentityMessage("profileFeedStatus","Code copied.");}
+        catch{field.focus();field.select();setIdentityMessage("profileFeedStatus","Copy the selected code.");}
+      });
       document.getElementById("identityCodeForm").addEventListener("submit",applyIdentityCode);
       document.getElementById("identityBoostButton").addEventListener("click",placeIdentityLogo);
-      document.getElementById("identityBoostRequest").addEventListener("submit",requestIdentityBoost);
       document.getElementById("openLeagueFromIdentity").addEventListener("click",()=>{identityDialog.close();openLeaderboard();});
       document.getElementById("openLeaderboard").addEventListener("click",openLeaderboard);
-      document.getElementById("closeLeaderboard").addEventListener("click",()=>leaderboardDialog.close());
-      document.getElementById("identityUnlockButton").addEventListener("click",()=>{
-        const subject=encodeURIComponent("Logotree permanent traveler identity unlock — $10");
-        const body=encodeURIComponent("Hello, I would like to unlock my personal logo and traveler avatar permanently for $10. Please send me a secure payment link and explain how to activate it.");
-        window.location.href=`mailto:mikhail.kyrychenko@gmail.com?subject=${subject}&body=${body}`;
+      document.getElementById("officeSwitcher").addEventListener("change",event=>{
+        const id=event.target.value;
+        if(!getPlayerHomes().some(home=>home.id===id)||id===activeEstate)return;
+        const url=new URL(location.href);
+        if(id==="player-office")url.searchParams.delete("estate");
+        else url.searchParams.set("estate",id.slice("conquered-".length));
+        for(const key of ["training","profile","raid","attackEstate","newHome"])url.searchParams.delete(key);
+        void saveGameState();
+        location.assign(url);
       });
+      document.getElementById("closeLeaderboard").addEventListener("click",()=>leaderboardDialog.close());
       window.addEventListener("storage",event=>{if(event.key===PROFILE_SCORE_KEY)updateIdentityCard();});
       document.getElementById("openArmyButton").addEventListener("click", () => {
         closeOffice();
@@ -2410,6 +2478,7 @@
           const capturedId=pendingRaidHome?.publicId||message.office;
           if(message.result==="victory"&&!securedOffices.has(capturedId)){
             securedOffices.add(capturedId);
+            refreshOfficeSwitcher();
             if(pendingRaidHome)estateCaptures[capturedId]=pendingRaidHome;
             resources.gold+=Number(reward.gold)||0;
             resources.files+=Number(reward.files)||0;
@@ -2478,13 +2547,26 @@
         });
         leaderboardDialog.addEventListener("close",()=>{if(!identityDialog.open)openIdentity()});
       }
+      const localHome=localStorage.getItem(TREEHOUSE_KEY);
       await restoreGameState();
+      const selectedStyle=treehouseStyle(localHome)??treehouseStyle(localStorage.getItem(TREEHOUSE_KEY));
+      if(selectedStyle!==undefined){
+        playerEstateStyle=selectedStyle;
+        localStorage.setItem(PLAYER_ESTATE_STYLE_KEY,String(selectedStyle));
+        if(treehouseStyle(localHome)!==undefined)localStorage.setItem(TREEHOUSE_KEY,localHome);
+      }
       if(embeddedProfile){
-        openIdentity();
+        openRequestedIdentity();
         window.parent.postMessage({type:"traveler-overlay-ready"},location.origin);
         return;
       }
       enterOwnedEstate();
+      if(selectedStyle!==undefined&&new URLSearchParams(location.search).get("newHome")==="1"){
+        void saveGameState();
+        const url=new URL(location.href);
+        url.searchParams.delete("newHome");
+        history.replaceState(history.state,"",url);
+      }
       if(embeddedRaid){
         const target=new URLSearchParams(location.search).get("overlayRaid");
         const army=getRaidArmyCounts();
@@ -2505,7 +2587,7 @@
         url.searchParams.delete("returnTo");
         url.searchParams.delete("profile");
         history.replaceState(history.state,"",url);
-        openIdentity();
+        openRequestedIdentity();
       }
 
       updateIdentityCard();

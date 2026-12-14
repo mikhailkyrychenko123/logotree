@@ -1,0 +1,75 @@
+.profile-access { padding: 9px 12px; border: 1px solid #d3dfce; border-radius: 12px; background: #f3f7ed; }
+.profile-access summary { cursor: pointer; font-weight: 750; }
+.profile-access p { margin: 5px 0; }
+#identityDialog .identity-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.profile-upload { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 13px; }
+.profile-upload[hidden], .profile-feed-request[hidden] { display: none; }
+.profile-upload-circle { position: relative; display: grid; place-items: center; overflow: hidden; width: clamp(60px, 16vw, 90px); aspect-ratio: 1; border: 2px dashed #8daf8f; border-radius: 50%; background: #eff5e7; color: #456d49; cursor: pointer; font-size: 24px; }
+.profile-upload-circle img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.profile-upload-circle img[hidden] { display: none; }
+.profile-upload input { display: block; max-width: 100%; margin: 5px 0; font-size: 12px; }
+.profile-upload .identity-message { grid-column: 1 / -1; margin: 0; }
+.profile-feed-format, .profile-feed-request { margin: 9px 0; padding: 8px 11px; border-radius: 10px; background: #edf4e7; }
+.profile-feed-format h4 { margin: 0; }
+.profile-feed-format ul { margin: 5px 0 0; padding-left: 20px; }
+.profile-feed-request label { font-weight: 750; }
+#profileFeedCode { min-width: 0; font-family: ui-monospace, monospace; }
+#identityDialog a { overflow-wrap: anywhere; }
+#identityDialog .tree-flight-link { overflow-wrap: normal; }
+
+.office-profile-stack .office-switcher {
+  width: max-content;
+  max-width: min(46cqw, 240px);
+  min-height: 29px;
+  padding: 3px 5px;
+  border: 1px solid #c8d9bd;
+  border-radius: 8px;
+  background: #f8faecf5;
+  color: #315b42;
+  font: 700 11px system-ui, sans-serif;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Compact landscape windows can show all five roles on the map. */
+@media (orientation: landscape) {
+  @container (min-width: 440px) and (max-width: 849px) {
+    #officeCardSlider {
+      --visible-cards: 5;
+      --card-gap: 4px;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      overflow-x: clip;
+      padding-bottom: 0;
+    }
+    #officeCardSlider .card-portrait {
+      width: min(100%, 48px, 9dvh);
+      height: auto;
+      aspect-ratio: 1;
+    }
+    #officeCardSlider > :is(.recruit-card, .trap-card) {
+      padding: 4px;
+      gap: 3px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #armyDrawer .drawer-grip { height: 3px; margin-block: 3px; }
+    #armyDrawer .drawer-close { width: 29px; height: 29px; }
+    #armyDrawer .drawer-heading h2 { font-size: clamp(14px, 2.8cqw, 20px); }
+    #armyDrawer .legend { font-size: 9px; padding-block: 2px; }
+    #officeCardSlider .card-title { gap: 2px; }
+    #officeCardSlider .trap-status { min-height: 0; line-height: 1.1; }
+    #officeCardSlider .card-title h4 {
+      width: 100%;
+      min-width: 0;
+      margin: 0;
+      font-size: 8px;
+      line-height: 1.12;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #officeCardSlider .role-pill { font-size: 6px; }
+    #officeCardSlider .cost-chip { padding: 2px; font-size: 7px; }
+    #officeCardSlider :is(.recruit-button, .trap-action) { min-height: 18px; padding: 2px 3px; white-space: normal; line-height: 1.1; }
+  }
+}

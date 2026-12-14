@@ -44,3 +44,66 @@
   .branch-estate-layout .branch-feature { grid-template-columns: 19px minmax(0, 1fr); }
   .branch-estate-layout .branch-sprite { width: 19px; height: 19px; }
 }
+
+.balloon-flight-layer .flight-landing-pin {
+  min-height: 29px;
+  padding: 2px 6px;
+  gap: 4px;
+  border-radius: 9px;
+  font-size: 10px;
+  box-shadow: 0 0 0 2px #cbe5b68f, 0 3px 8px #24463130;
+}
+.balloon-flight-layer .flight-landing-pin.occupied {
+  box-shadow: 0 0 0 2px #ead09b85, 0 3px 8px #543e1c2b;
+}
+.balloon-flight-layer .flight-landing-pin::after {
+  left: calc(50% - 3px);
+  bottom: -4px;
+  width: 6px;
+  height: 6px;
+}
+.balloon-flight-layer .flight-landing-free { min-height: 13px; padding: 1px 3px; font-size: 7px; }
+.balloon-flight-layer .flight-landing-free svg { width: 10px; height: 10px; }
+@media (pointer: coarse) {
+  .balloon-flight-layer .flight-landing-pin { min-height: 34px; }
+}
+
+.balloon-flight-layer .flight-steering-pad { display: none; }
+@media (pointer: coarse), (hover: none) {
+  .balloon-flight-layer .flight-steering-pad:not([hidden]) {
+    display: grid !important;
+    top: auto;
+    left: 10px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    translate: none;
+    --pad: clamp(35px, 9vw, 44px);
+  }
+  .balloon-flight-layer .flight-steering-pad .flight-control {
+    color: #254f38;
+    background: #f9fff39c;
+    border-color: #a9c2a9;
+    box-shadow: none;
+  }
+  .balloon-flight-layer .flight-steering-pad .flight-control:active { background: #d7efd5e6; }
+  .balloon-flight-layer .flight-steering-pad::after { background: #f9fff355; }
+}
+@media (pointer: fine) and (hover: hover) {
+  .balloon-flight-layer .flight-controls .flight-thrust { display: none !important; }
+}
+
+.balloon-flight-layer.flight-parked .flight-balloon {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.balloon-flight-layer.flight-parked .flight-balloon:focus-visible {
+  outline: 2px solid #507e5a;
+  outline-offset: 3px;
+  border-radius: 42%;
+}
+
+.balloon-flight-layer.flight-choosing .flight-balloon {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
