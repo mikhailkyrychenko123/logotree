@@ -1,0 +1,67 @@
+body { padding: 6px 8px; }
+.battle-app { display:grid; grid-template-rows:auto minmax(0,1fr); gap:5px; height:calc(100dvh - 12px); padding:0; }
+.battle-header { margin:0; padding:5px 10px; border-radius:12px; }
+.battle-header .kicker,.battle-header h1 + p { display:none; }
+.battle-header h1 { font-size:clamp(15px,2.6vw,24px); }
+.battle-header-actions { gap:4px; }
+.battle-header-actions .close-button { width:30px;height:30px;flex-basis:30px; }
+.battle-header-actions .tree-flight-link { min-height:28px; }
+.field-shell { min-height:0; }
+.field-shell .field { width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto; }
+.field .army-toggle { position:absolute;bottom:max(6px,env(safe-area-inset-bottom));min-height:37px;max-width:calc(100% - 16px);font-size:10px; }
+.field .army-toggle[aria-expanded=true] { visibility:hidden; }
+.field .home-garrison-note { position:absolute;z-index:34;top:73px;left:50%;transform:translateX(-50%);padding:0;margin:0;border:0;background:none;width:max-content;max-width:95%;pointer-events:none; }
+.compact-garrison .trap-count-status { margin:0; }
+.field-world { background-size:100% 300%; }
+.field[data-map="garden-court-b"] .field-world { background-position:50% 50%; }
+.field[data-map="stone-plaza-c"] .field-world { background-position:50% 100%; }
+.unit-drawer { max-height: min(56dvh,330px); padding-bottom:6px; }
+.unit-drawer .unit-drawer-body { max-height: min(54dvh,320px); }
+.unit-drawer .role-card { min-height:48px; }
+.unit-drawer .role-portrait { width:34px;height:34px; }
+.unit-drawer .deploy-instructions { min-height:0;margin-top:4px;padding:4px 6px; }
+.unit-drawer .drawer-buttons { margin-top:4px; }
+.unit-drawer .drawer-buttons button { min-height:30px; }
+.field { --field-floor:#90b56c;--field-gate:#dfc081;--fort-tint:none;--atlas-row:0%; }
+.field[data-map="garden-court-b"] { --atlas-row:50%; }
+.field[data-map="stone-plaza-c"] { --atlas-row:100%; }
+.field[data-theme="1"] { --field-floor:#a49b55;--field-gate:#dcb272;--fort-tint:sepia(.33) saturate(1.2); }
+.field[data-theme="2"] { --field-floor:#8f9161;--field-gate:#b4a476;--fort-tint:sepia(.47) saturate(.64); }
+.field[data-theme="3"] { --field-floor:#80917e;--field-gate:#b5aba0;--fort-tint:saturate(.65) contrast(1.08); }
+.field[data-theme="4"] { --field-floor:#a1c57d;--field-gate:#e8c98c;--fort-tint:hue-rotate(-7deg) saturate(1.02); }
+.field[data-theme="5"] { --field-floor:#a9beca;--field-gate:#e0e7e8;--fort-tint:saturate(.52) hue-rotate(36deg) brightness(1.12); }
+.field[data-theme="6"] { --field-floor:#697e94;--field-gate:#a9b7c4;--fort-tint:hue-rotate(44deg) saturate(.75); }
+.field[data-portrait=true] .field-world {
+  background-image: repeating-linear-gradient(90deg,transparent 0 10%,#fff2 10% 11%,transparent 11% 22%),
+    linear-gradient(var(--field-gate),var(--field-floor) 53%,var(--field-floor));
+  background-size:100% 100%;
+}
+.field[data-portrait=true] .field-world::before {
+  content:"";position:absolute;z-index:0;inset:0 0 53%;pointer-events:none;
+  background:url("battle-maps-concept.png") no-repeat 99% var(--atlas-row) / auto 300%;
+  filter:var(--fort-tint);mask-image:linear-gradient(#000 0 68%,transparent);
+}
+.field[data-portrait=true] .deployment-zone { inset:61% 8% 10% 16%; }
+.field[data-portrait=true] .deployment-lane { inset:0 auto 0 0;width:calc(33.333% - 4px);height:auto;border-width:2px;border-radius:10px; }
+.field[data-portrait=true] .deployment-lane[data-lane="2"] { left:calc(33.333% + 2px); }
+.field[data-portrait=true] .deployment-lane[data-lane="3"] { left:calc(66.666% + 4px); }
+.field[data-portrait=true] .lane-name { top:83%;left:29.33%;max-width:24%;transform:translateX(-50%);text-align:center;white-space:normal;font-size:7px; }
+.field[data-portrait=true] .lane-name[data-lane="2"] { left:54%; }
+.field[data-portrait=true] .lane-name[data-lane="3"] { left:78.67%; }
+.field[data-portrait=true] .structure { width:22%; }
+.field[data-portrait=true] .structure-name { font-size:6px; }
+.field[data-portrait=true] .structure[data-target="tower-west"] { left:24%;top:41.4%; }
+.field[data-portrait=true] .structure[data-target="tower-east"] { left:38%;top:15.6%; }
+.field[data-portrait=true] .structure[data-target="catapult"] { left:52%;top:32.8%; }
+.field[data-portrait=true] .structure[data-target="gate"] { left:53%;top:44%; }
+.field[data-portrait=true] .structure[data-target="office"] { left:17%;top:20.7%; }
+.field[data-portrait=true] .fort-label { bottom:auto;top:45%;right:2%;font-size:6px; }
+.field[data-portrait=true] .battle-unit { width:clamp(25px,8vw,39px); }
+.field[data-portrait=true] .unit-rip-sign { width:clamp(21px,6vw,31px); }
+.field[data-portrait=true] .field-note,.field[data-portrait=true] .battle-clock { top:46px; }
+@media(max-width:480px){
+  .battle-header h1 { white-space:normal; }
+  .battle-header-actions .tree-flight-link { font-size:8px;padding-inline:6px; }
+  .field[data-portrait=true] .status-label { letter-spacing:0;font-size:7px; }
+  .field[data-portrait=true] .army-toggle { bottom:5px;min-height:34px; }
+}

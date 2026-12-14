@@ -1,0 +1,109 @@
+.balloon-flight-layer .flight-hud { background: #fffff3bd; }
+.balloon-flight-layer .flight-house { display: none !important; }
+.branch-occupied-pin { position: absolute; left: 0; top: 0; z-index: 12; display: grid; place-items: center; width: 31px; height: 31px; padding: 0; border: 1px solid #d6e5ce; border-radius: 50%; background: #fbfff4ed; color: #527753; box-shadow: 0 2px 8px #31583824; cursor: pointer; pointer-events: auto; touch-action: none; }
+.branch-occupied-pin svg { width: 16px; height: 16px; }
+.branch-occupied-pin:hover, .branch-occupied-pin:focus-visible { background: #e4f0dc; outline: 2px solid #81a17c; outline-offset: 2px; }
+.branch-pickup { position: absolute; z-index: 45; top: 44%; left: 50%; translate: -50% -50%; pointer-events: none; padding: 10px 18px; color: #315a42; background: #eff9dfed; border: 1px solid #cde3bd; border-radius: 99px; box-shadow: 0 0 18px 6px #a5d78949; font: 800 16px system-ui; white-space: nowrap; }
+.branch-estates-dialog { width: min(940px, calc(100% - 20px)); max-height: min(84dvh, 720px); padding: 0; overflow: auto; border: 1px solid #d7e2cf; border-radius: 20px; background: #fcfbf1; color: #315944; box-shadow: 0 20px 55px #102b2b45; font: 14px system-ui; }
+.branch-estates-dialog::backdrop { background: #1d382e65; }
+.branch-estates-dialog button { cursor: pointer; color: inherit; font: 700 12px system-ui; background: #fffef4; border: 1px solid #d5e1cb; border-radius: 10px; padding: 7px 10px; }
+.branch-estates-dialog button:hover { background: #ecf4e3; }
+.branch-estates-dialog button:focus-visible { outline: 2px solid #5d865f; outline-offset: 2px; }
+.branch-estates-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 14px 18px; background: linear-gradient(110deg,#ecf3e3,#faf6e8); border-bottom: 1px solid #dbe5d4; }
+.branch-estates-header h2 { margin: 0 auto 0 0; font: 700 clamp(22px, 4vw, 32px) Georgia, serif; }
+.branch-estates-header button:last-child { font-size: 19px; line-height: 1; }
+.branch-estates-body { padding: 14px; display: grid; gap: 8px; }
+.branch-owner { display: flex; align-items: center; gap: 13px; padding: 8px; border: 1px solid #dee7d7; border-radius: 14px; background: #fffdf6; }
+.branch-owner h3, .branch-estate-info h3 { margin: 0 0 6px; font-size: 14px; }
+.branch-portrait { position: relative; flex: 0 0 clamp(58px,10vw,90px); aspect-ratio: 1; overflow: hidden; border: 2px solid #e6dcc5; border-radius: 50%; background: #f4ebd6; }
+.branch-face { position: absolute; inset: 0; background-repeat: no-repeat; transform: translateY(11%) scale(1.55); transform-origin: 45% 33%; }
+.branch-portrait-balloon { position: absolute; top: 3%; right: 7%; font-size: clamp(13px,3vw,25px); opacity: .82; }
+.branch-homes { display: flex; flex-wrap: wrap; gap: 6px; }
+.branch-homes .branch-home { display: flex; align-items: center; gap: 6px; padding: 4px 7px 4px 4px; }
+.branch-estate-art { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; background-repeat: no-repeat; }
+.branch-home .branch-estate-art { width: 49px; }
+.branch-estate-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.35fr); align-items: start; gap: 14px; }
+.branch-estate-images, .branch-features { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.branch-estate-images figure { margin: 0; text-align: center; font-size: 11px; }
+.branch-estate-stats { display: flex; gap: 10px; margin: 8px 0; font-weight: 700; }
+.branch-office-map { display: block; width: 100%; height: auto; border-radius: 12px; }
+.branch-feature { display: grid; grid-template-columns: 37px 1fr; align-items: center; gap: 2px 6px; padding: 5px; font-size: 11px; background: #f1f5e8; border-radius: 9px; }
+.branch-sprite { width: 37px; height: 37px; grid-row: span 2; background-size: 600% 500%; background-repeat: no-repeat; }
+.branch-feature small { color: #5c705f; }
+@media(max-width: 600px) { .branch-estate-layout { grid-template-columns: 1fr; } .branch-estates-body { padding: 9px; } }
+
+.flight-balloon-branch-badge { position:absolute; left:11%; top:29%; transform:translate(-50%,-50%); z-index:2; padding:4px 9px; border:1px solid #d6e4c9; border-radius:99px; background:#fffdf0f5; box-shadow:0 3px 9px #30483130; color:#375d45; font:750 11px/1.1 system-ui; white-space:nowrap; pointer-events:none; }
+.balloon-flight-layer:not(.flight-parked) .flight-balloon-branch-badge,.flight-balloon-branch-badge:empty { display:none; }
+
+.balloon-flight-layer .flight-hud{
+  display:grid;grid-template-columns:auto auto;align-items:center;gap:5px 9px;
+  box-sizing:border-box;width:max-content;max-width:calc(100% - 16px);padding:8px 9px
+}
+.flight-hud .flight-state{grid-column:1}
+.flight-hud .flight-supply-status{position:static;grid-column:2;grid-row:1;padding:0;background:none;border:0;border-radius:0;box-shadow:none}
+.flight-hud .flight-supply-status .supply-items{gap:3px}
+.flight-hud .flight-supply-status .supply-items span{min-width:25px;padding:3px 4px;gap:3px}
+.flight-hud :is(.flight-controls,.flight-progress,.flight-wind-status){grid-column:1 / -1}
+@media(max-width:380px){.balloon-flight-layer .flight-hud{gap:4px 6px}.flight-hud .flight-state{font-size:11px}.flight-hud .flight-supply-status .supply-items span{min-width:20px;padding:2px 3px}}
+
+.flight-choosing .flight-controls :is(.flight-stop,.flight-thrust){display:none!important}
+.flight-landing-pin{position:absolute;left:0;top:0;z-index:14;min-height:40px;padding:5px 10px;white-space:nowrap;border:1px solid #91b585;border-radius:13px;background:#f2f9e8;color:#315e40;font:750 11px system-ui;box-shadow:0 0 0 4px #cbe5b68f,0 4px 12px #24472c44;pointer-events:auto;touch-action:manipulation;cursor:pointer}
+.flight-landing-pin::after{content:"";position:absolute;left:calc(50% - 4px);bottom:-5px;width:8px;height:8px;background:#f2f9e8;border-right:1px solid #91b585;border-bottom:1px solid #91b585;transform:rotate(45deg)}
+.flight-landing-pin:is(:hover,:focus-visible){outline:2px solid #63976c;outline-offset:3px;background:#e1f4d6}
+
+.balloon-flight-layer .flight-hud .flight-controls .flight-stop{display:inline-flex;align-items:center;gap:4px;font-size:11px;background:#e7f3df;border-color:#a9c5a0;color:#315f3c}
+.flight-landing-pin{display:flex;align-items:center;gap:5px}
+.flight-landing-free{padding:2px 4px;border-radius:5px;background:#d8edcc;color:#366447;font-size:8px;letter-spacing:.04em;text-transform:uppercase}
+.branch-occupied-pin{border-radius:11px;background:linear-gradient(155deg,#fbfff8,#e4efdf);color:#38634b;border-color:#c6dfc6;box-shadow:0 3px 9px #244d363b,inset 0 1px 0 #fff}
+
+.balloon-flight-layer .flight-hud{z-index:28;background:rgba(255,253,240,.48);backdrop-filter:none}
+.balloon-flight-layer .flight-landing-pin{z-index:14}
+
+.flight-landing-pin.occupied{border-color:#d5ad66;background:#fff4dc;color:#70511f;box-shadow:0 0 0 4px #ead09b85,0 4px 12px #543e1c33}
+.flight-landing-pin.occupied::after{background:#fff4dc;border-color:#d5ad66}
+.flight-landing-pin.occupied .flight-landing-free{background:#f2dca9;color:#70511f}
+
+.flight-landing-free{display:inline-flex;align-items:center;justify-content:center;min-height:15px;box-sizing:border-box}.flight-landing-free svg{display:block}
+
+.balloon-flight-layer .flight-hud button.flight-branch-status{width:max-content;max-width:100%;border:0;border-radius:7px;padding:2px 4px;text-align:left;white-space:nowrap;color:#325944;background:none;opacity:1;font:750 13px/1.2 system-ui}
+.balloon-flight-layer.flight-parked .flight-hud button.flight-branch-status{font-size:8.7px;pointer-events:auto;cursor:pointer;background:#edf5e6ca}
+.balloon-flight-layer.flight-parked .flight-hud button.flight-branch-status:hover{background:#d9eacb}
+.balloon-flight-layer .flight-hud button.flight-branch-status:focus-visible{outline:2px solid #65956c;outline-offset:2px}
+
+.balloon-flight-layer .flight-hud .flight-controls{flex-wrap:nowrap!important;gap:4px}
+.balloon-flight-layer .flight-hud .flight-controls button{flex:0 0 auto!important;width:auto!important;margin:0!important;padding:3px 6px!important;font-size:10px}
+.balloon-flight-layer .flight-hud .flight-controls .flight-exit{min-height:31px}
+
+.branch-raid-action{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.branch-estates-dialog .branch-raid-action button{background:#537a59;color:#fff;padding:8px 14px}
+.branch-estates-dialog .branch-raid-action button:disabled{background:#edf1e7;color:#64745f;cursor:not-allowed}
+
+.flight-reference-fan .flight-action-hint.has-office-link{pointer-events:auto;z-index:2;max-width:min(175px,44vw)}
+.flight-action-hint a{color:#28563e;font-weight:800}
+.branch-estates-dialog.branch-owned-dialog{width:min(420px,calc(100% - 20px))}
+.branch-owned-army{margin:0;padding:7px 8px;border-radius:8px;background:#edf3e5;font-weight:700;font-size:12px}
+.branch-estates-dialog .branch-owned-office{display:flex;gap:10px;align-items:center;text-align:left}
+.branch-owned-office .branch-estate-art{width:53px;flex:0 0 53px}
+.branch-owned-office small{display:block;margin-top:4px;color:#5d705f;font-weight:500}
+
+.balloon-flight-layer .flight-profile-anchor{width:44px;height:44px;overflow:hidden;background:#f8f1db;border:2px solid #fffdf2}
+.flight-profile-face{display:block;width:100%;height:100%;pointer-events:none;background:url("/phaser2/flight-league-preview-20261213-homes/office-map-test/units/storyboards/traveler-office-avatars-30.png") no-repeat;background-size:600% 500%;transform:translateY(7%) scale(1.6);transform-origin:45% 33%}
+.flight-profile-anchor:focus-visible{outline:2px solid #517b5b;outline-offset:3px}
+#brandModal.open{z-index:1100}
+#productModal.open{z-index:1110}
+
+.balloon-flight-layer .flight-profile-anchor.visible{width:58px;height:58px;border:3px solid #fffdf4;animation:flight-profile-pulse 3.6s ease-in-out infinite}
+@keyframes flight-profile-pulse{0%,100%{box-shadow:0 0 0 3px #83ad7375,0 3px 12px #2d543f55}50%{box-shadow:0 0 0 8px #a4c39444,0 4px 15px #2d543f60}}
+@media(max-width:600px){.balloon-flight-layer .flight-profile-anchor.visible{width:51px;height:51px}}
+@media(prefers-reduced-motion:reduce){.balloon-flight-layer .flight-profile-anchor.visible{animation:none}}
+
+.balloon-flight-layer .flight-profile-anchor.visible{z-index:34;display:block;pointer-events:auto;cursor:pointer;transform-origin:center;animation:flight-profile-size-pulse 3.6s ease-in-out infinite}
+.flight-reference-fan[data-fan=right].open::before{left:40px;width:calc(var(--dock-right) + 66px)}
+@keyframes flight-profile-size-pulse{0%,100%{scale:.95;box-shadow:0 0 0 3px #83ad7375,0 3px 12px #2d543f55}50%{scale:1.06;box-shadow:0 0 0 7px #a4c39444,0 4px 15px #2d543f60}}
+@media(prefers-reduced-motion:reduce){.balloon-flight-layer .flight-profile-anchor.visible{animation:none}}
+
+.flight-traveler-overlay{width:min(640px,calc(100vw - 18px));height:min(82dvh,760px);max-width:none;max-height:none;overflow:hidden;background:transparent;border:0;padding:0;border-radius:20px}
+.flight-traveler-overlay::backdrop{background:#21382b65}
+.flight-traveler-overlay iframe{display:block;width:100%;height:100%;border:0;background:transparent}
+.flight-traveler-loading{position:absolute;top:8px;right:8px;display:flex;gap:8px;padding:7px;background:#fffef0;border-radius:9px;align-items:center;font:12px system-ui}
+.flight-traveler-loading[hidden]{display:none}

@@ -452,7 +452,7 @@
   <main class="battle-app">
     <header class="battle-header">
       <div><p class="kicker">PAPER THEATRE · ~30 SEC BALANCE TARGET</p><h1>Northstar Legal · Office Raid</h1><p>Choose a unit, place it on the lawn, then watch the prepared battle play out.</p></div>
-      <div class="battle-header-actions"><a class="tree-flight-link" href="../../tree-renderer-options-test.html?flight=1"><span aria-hidden="true">🎈</span> TO THE TREE</a><button id="closeButton" class="close-button" type="button" aria-label="Return to office">×</button></div>
+      <div class="battle-header-actions"><a class="tree-flight-link" href="/phaser2/tree-flight-workbook-v6.html?stress=1&amp;diag=full&amp;tree=svg&amp;labels=1&amp;layer3=products&amp;hover=default&amp;productsFromZoom=1.7&amp;mosaics=server&amp;candidateLimit=250&amp;tileSize=18&amp;l=demo-stress-sheet-0&amp;flight=1&amp;crows=1" target="_top"><span aria-hidden="true">🎈</span> TO THE TREE</a><button id="closeButton" class="close-button" type="button" aria-label="Return to office">×</button></div>
     </header>
     <section class="field-shell" aria-label="Battlefield">
       <div id="battleField" class="field" role="application" aria-label="Tap the clear lawn to place the selected unit">
@@ -1235,7 +1235,7 @@
         window.cancelAnimationFrame(raf); window.cancelAnimationFrame(patrolRaf);
         if(resultAnimationRaf)window.cancelAnimationFrame(resultAnimationRaf);
         if(window.parent!==window) window.parent.postMessage({type:"close-battle-module"},"*");
-        else window.location.assign("../index.html");
+        else window.location.assign("/phaser2/flight-league-preview-20261213-homes/office-map-test/index.html");
       }
       document.getElementById("startButton").addEventListener("click",startBattle);
       document.getElementById("closeButton").addEventListener("click",closeModule);

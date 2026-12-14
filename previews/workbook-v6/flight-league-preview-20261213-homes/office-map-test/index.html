@@ -1,0 +1,2564 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf4df">
+  <title>Player Office Map — Paper Theatre RTS</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #214638;
+      --muted: #708779;
+      --paper: #fffdf5;
+      --edge: #cbdcc0;
+      --green: #5d8b63;
+      --gold: #e2b957;
+      --map-width: 100%;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      padding: 18px clamp(10px, 2vw, 30px) 24px;
+      color: var(--ink);
+      background: radial-gradient(ellipse at 8% 3%, rgba(255,255,255,.95), transparent 34rem), #edf4e6;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    }
+    .page { width: min(1500px, 100%); margin: 0 auto; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 13px;
+      padding: 13px 17px;
+      border: 1px solid rgba(194, 213, 182, .92);
+      border-radius: 18px;
+      background: rgba(255, 253, 245, .89);
+      box-shadow: 0 9px 28px rgba(60, 87, 58, .09);
+    }
+    .heading { min-width: 0; }
+    .eyebrow { margin: 0 0 4px; color: #779170; font-size: 10px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0; font-family: Georgia, serif; font-size: clamp(20px, 3vw, 29px); }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .controls { display: flex; flex: 0 0 auto; gap: 8px; }
+    button { font: inherit; }
+    .control-button {
+      min-height: 40px;
+      padding: 0 14px;
+      border: 1px solid #c8d9bd;
+      border-radius: 12px;
+      color: #28543f;
+      background: #f8fbf2;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 2px 0 rgba(66, 94, 61, .08);
+    }
+    .control-button:hover { background: #eef6e6; }
+    .control-button:focus-visible, .location:focus-visible, .recruit-button:focus-visible, .close-button:focus-visible {
+      outline: 3px solid #e2b957;
+      outline-offset: 2px;
+    }
+    .control-button.primary { border-color: #668d67; color: #fffdf5; background: #668d67; }
+    .control-button.primary:hover { background: #547a56; }
+    .orientation-button { display: none; }
+
+    .map-frame {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      aspect-ratio: 1672 / 941;
+      isolation: isolate;
+      border: 7px solid rgba(255, 253, 245, .94);
+      border-radius: 24px;
+      background: #87bd70;
+      box-shadow: 0 20px 55px rgba(50, 81, 52, .2), 0 2px 8px rgba(30, 61, 40, .12);
+      container-type: inline-size;
+    }
+    .terrain, .world { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .map-camera {
+      position: absolute;
+      inset: 0;
+      transform: translate3d(0, 0, 0) scale(1);
+      transform-origin: 0 0;
+      transition: transform .72s cubic-bezier(.2, .75, .22, 1);
+    }
+    .terrain { object-fit: fill; user-select: none; pointer-events: none; }
+    .terrain-portrait { display: none; }
+    .world { overflow: hidden; }
+    .map-frame.portrait-layout { width: min(100%, 520px, 50vh); height: auto; aspect-ratio: 2 / 3; margin-inline: auto; }
+    .map-frame.portrait-layout .terrain-landscape { display: none; }
+    .map-frame.portrait-layout .terrain-portrait { display: block; }
+
+    .resources {
+      position: absolute;
+      z-index: 100;
+      top: clamp(9px, 1.2cqw, 18px);
+      right: clamp(9px, 1.2cqw, 18px);
+      display: flex;
+      gap: 6px;
+      max-width: calc(100% - 18px);
+      padding: 6px;
+      border: 1px solid rgba(249, 244, 216, .92);
+      border-radius: 15px;
+      background: rgba(30, 65, 54, .9);
+      box-shadow: 0 5px 16px rgba(25, 53, 41, .24);
+      backdrop-filter: blur(5px);
+    }
+    .resource {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 75px;
+      padding: 5px 8px;
+      border: 1px solid rgba(238, 226, 176, .2);
+      border-radius: 10px;
+      color: #fff7d5;
+      background: rgba(255, 255, 255, .08);
+      font-size: clamp(9px, .8cqw, 12px);
+      line-height: 1.05;
+    }
+    .resource-icon {
+      display: grid;
+      width: 23px;
+      height: 23px;
+      flex: 0 0 23px;
+      place-items: center;
+      border: 2px solid rgba(255,255,255,.38);
+      border-radius: 50%;
+      color: #514127;
+      background: #f5cd65;
+      font-size: 12px;
+      font-weight: 1000;
+    }
+    .resource.files .resource-icon { border-radius: 6px; color: #f5f1dc; background: #7e9db0; }
+    .resource.influence .resource-icon { color: #fff4d4; background: #bf8169; }
+    .resource-value { display: block; color: #fffdf0; font-size: 12px; font-weight: 900; }
+    .resource-label { display: block; margin-top: 2px; color: #d8e4d5; font-size: 8px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .profile-entry { position:absolute; z-index:101; top:clamp(9px,1.2cqw,18px); left:clamp(9px,1.2cqw,18px); display:flex; align-items:center; gap:8px; min-height:48px; max-width:190px; padding:5px 11px 5px 6px; border:1px solid rgba(249,244,216,.94); border-radius:999px; color:#fff9df; background:rgba(30,65,54,.92); box-shadow:0 5px 16px rgba(25,53,41,.24); cursor:pointer; text-align:left; backdrop-filter:blur(5px); }
+    .profile-entry:hover { background:rgba(40,82,63,.97); }
+    .profile-entry:focus-visible { outline:3px solid #f1cf77; outline-offset:2px; }
+    .profile-avatar { position:relative; display:grid; width:36px; height:36px; flex:0 0 36px; place-items:center; overflow:hidden; border:1px solid rgba(255,247,210,.82); border-radius:50%; background:radial-gradient(circle at 45% 30%,#fff8d9,#c8dfbc 74%); }
+    .profile-avatar i { position:relative; display:block; width:17px; height:20px; margin-top:-5px; border:2px solid #a95649; border-radius:60% 60% 54% 54%; background:linear-gradient(90deg,#d77b68 0 48%,#efb27a 49%); box-shadow:0 0 0 2px rgba(255,255,255,.6); }
+    .profile-avatar i::before { position:absolute; left:5px; bottom:-7px; width:5px; height:6px; border-left:1px solid #597960; border-right:1px solid #597960; background:#f4d887; content:""; }
+    .profile-avatar i::after { position:absolute; left:4px; bottom:-11px; width:8px; height:4px; border-radius:2px 2px 1px 1px; background:#926943; content:""; }
+    .profile-avatar.has-avatar i { display:none; }
+    .profile-avatar.has-avatar { background-repeat:no-repeat; }
+    .avatar-change { align-self:flex-start; min-height:26px; margin-top:5px; padding:0 8px; border:1px solid #c8d7bd; border-radius:8px; color:#365d44; background:#f6f8ed; font-size:8px; font-weight:900; cursor:pointer; }
+    .avatar-change:disabled { color:#8b9488; border-color:#e1e5dd; background:#f1f2ed; cursor:not-allowed; }
+    .profile-copy { display:block; min-width:0; }
+    .profile-copy b,.profile-copy small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .profile-copy b { font-size:9px; letter-spacing:.09em; }
+    .profile-copy small { margin-top:2px; color:#d9e7d3; font-size:8px; font-weight:800; }
+    .profile-lock { margin-left:auto; color:#f2d781; font-size:13px; }
+    .league-logo-mark { display:inline-grid; width:15px; height:15px; margin-left:5px; overflow:hidden; vertical-align:middle; place-items:center; border:1px solid #d8dfd2; border-radius:4px; background:#fff; }
+    .league-logo-mark img { display:block; width:100%; height:100%; object-fit:contain; }
+    #identityDialog { width:min(590px,calc(100vw - 24px)); max-height:min(92svh,820px); overflow:hidden; }
+    .identity-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; border-bottom:1px solid #dbe5d2; background:linear-gradient(110deg,#f3f7e9,#fffaf0); }
+    .identity-header h2 { margin:0; font:700 22px Georgia,serif; }
+    .identity-header p { margin:4px 0 0; color:var(--muted); font-size:10px; line-height:1.35; }
+    .identity-header-actions { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+    .tree-flight-link { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 10px; border:1px solid #d8ca93; border-radius:999px; color:#604e26; background:linear-gradient(180deg,#fff6d7,#f0dc9c); box-shadow:0 3px 9px #51421d1c; font:1000 9px "Trebuchet MS","Segoe UI",sans-serif; letter-spacing:.05em; text-decoration:none; white-space:nowrap; }
+    .tree-flight-link:hover { background:linear-gradient(180deg,#fff9e8,#f5e6b3); }
+    .tree-flight-link:focus-visible { outline:3px solid #91b17e; outline-offset:2px; }
+    .map-flight-link { position:absolute; z-index:102; top:clamp(60px,7.2cqw,104px); right:clamp(8px,1.2cqw,18px); }
+    .identity-body { display:grid; gap:10px; max-height:calc(min(92svh,820px) - 76px); overflow-y:auto; padding:12px 16px 16px; overscroll-behavior:contain; }
+    .identity-current { display:flex; align-items:center; gap:14px; padding:12px; border:1px solid #d4dfc8; border-radius:15px; background:linear-gradient(135deg,#eef5e6,#fffdf4); }
+    .identity-current .profile-avatar { width:108px; height:108px; flex:0 0 108px; box-shadow:0 4px 12px #29483425,0 0 0 4px #ffffff9c; }
+    .identity-current .profile-avatar i { display:none; }
+    .profile-logo-overlay { position:absolute; right:-2px; bottom:-2px; width:30px; height:30px; overflow:hidden; border:2px solid #fffdf3; border-radius:9px; background:#fff; object-fit:contain; box-shadow:0 2px 6px #263b2d55; }
+    .identity-current-copy { min-width:0; flex:1; }
+    .identity-current-copy b { display:block; overflow:hidden; color:#315b42; font:700 18px Georgia,serif; text-overflow:ellipsis; white-space:nowrap; }
+    .identity-current-copy .identity-rank { display:inline-flex; width:max-content; margin-top:4px; padding:3px 7px; border:1px solid #d9d4ad; border-radius:999px; color:#765e2e; background:#fff6d6; font-size:8px; font-weight:1000; letter-spacing:.08em; }
+    .identity-current-copy .identity-points { display:block; margin-top:5px; color:#718273; font-size:10px; font-weight:900; }
+    .identity-current-copy p { margin:5px 0 8px; color:#657867; font-size:9px; line-height:1.4; }
+    .identity-current-actions { display:flex; flex-wrap:wrap; gap:6px; }
+    .identity-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; padding:4px; border:1px solid #dbe3d4; border-radius:12px; background:#eff3e9; }
+    .identity-tab { min-height:32px; padding:3px 5px; border:1px solid transparent; border-radius:8px; color:#67796a; background:transparent; font:900 8px "Trebuchet MS","Segoe UI",sans-serif; cursor:pointer; }
+    .identity-tab[aria-selected="true"] { border-color:#d4dfc8; color:#315b42; background:#fffef8; box-shadow:0 2px 5px #304b3012; }
+    .identity-panel { padding:11px; border:1px solid #e0e5d9; border-radius:13px; background:#fffef9; }
+    .identity-panel[hidden] { display:none; }
+    .identity-panel h3 { margin:0 0 5px; color:#365c43; font:700 14px Georgia,serif; }
+    .identity-panel p { margin:4px 0 8px; color:#758276; font-size:9px; line-height:1.4; }
+    .identity-label { display:block; margin:0 0 4px; color:#526d58; font-size:8px; font-weight:1000; letter-spacing:.06em; text-transform:uppercase; }
+    .identity-form-row { display:flex; align-items:center; gap:6px; }
+    .identity-input,.identity-textarea { width:100%; min-width:0; min-height:34px; padding:7px 9px; border:1px solid #d9e1d3; border-radius:8px; color:#2e513c; background:#fff; font:11px "Trebuchet MS","Segoe UI",sans-serif; }
+    .identity-textarea { min-height:58px; resize:vertical; }
+    .identity-small-button { min-height:32px; flex:0 0 auto; padding:0 10px; border:1px solid #c8d9bd; border-radius:8px; color:#315b42; background:#f5f8ef; font:900 8px "Trebuchet MS","Segoe UI",sans-serif; cursor:pointer; }
+    .identity-small-button.primary { border-color:#719577; color:#fffaf0; background:#648b68; }
+    .identity-small-button:disabled { opacity:.48; cursor:not-allowed; }
+    .identity-message { min-height:13px; margin:5px 0 0!important; color:#64836a!important; font-size:8px!important; }
+    .identity-message.error { color:#b35449!important; }
+    .identity-gate { margin:0 0 8px; padding:7px 9px; border:1px solid #e7ddb9; border-radius:9px; color:#766338; background:#fff8de; font-size:8px; line-height:1.4; }
+    .identity-avatar-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; margin-top:8px; }
+    .avatar-choice { aspect-ratio:1; min-width:0; padding:0; border:1px solid #dce4d6; border-radius:10px; background-color:#f6f3e7; background-repeat:no-repeat; background-size:600% 500%; cursor:pointer; box-shadow:0 1px 4px #3d563018; }
+    .avatar-choice[aria-pressed="true"] { border:2px solid #d4a549; box-shadow:0 0 0 2px #f4e3b5; }
+    .avatar-choice:disabled { filter:grayscale(.4); opacity:.56; cursor:not-allowed; }
+    .identity-logo-box { display:flex; align-items:center; gap:10px; margin:8px 0; }
+    .identity-logo-preview { display:grid; width:66px; height:66px; flex:0 0 66px; place-items:center; overflow:hidden; border:1px solid #d9e1d3; border-radius:12px; color:#83917f; background:repeating-linear-gradient(45deg,#f1f4ec,#f1f4ec 7px,#fafbf7 7px,#fafbf7 14px); font-size:8px; text-align:center; }
+    .identity-logo-preview img { width:100%; height:100%; object-fit:contain; }
+    .identity-logo-actions { display:grid; gap:5px; min-width:0; }
+    .identity-logo-actions small { overflow-wrap:anywhere; color:#718273; font-size:8px; }
+    .identity-track { height:6px; margin:8px 0; overflow:hidden; border-radius:999px; background:#e5eadf; }
+    .identity-track i { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg,#7da778,#e2bd63); transition:width .4s ease; }
+    .identity-milestones { margin:8px 1px 0!important; color:#6f7f70!important; font-size:8px!important; line-height:1.5!important; }
+    .identity-milestones b { color:#41644a; }
+    .identity-boost-status { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0; padding:8px 9px; border:1px solid #e3dfc9; border-radius:10px; background:#f7f7ed; }
+    .identity-boost-status strong { color:#3d6548; font-size:10px; }
+    .identity-boost-status span { color:#8d7038; font-size:9px; font-weight:1000; }
+    .identity-paid-button { width:100%; min-height:38px; margin-top:8px; border:1px solid #9a7439; border-radius:10px; color:#fffaf0; background:linear-gradient(180deg,#c99a48,#a87531); font-weight:1000; cursor:pointer; box-shadow:0 4px 10px #60451c24; }
+    .identity-paid-button:hover { background:linear-gradient(180deg,#d2a653,#b4823e); }
+    #leaderboardDialog { width:min(980px,calc(100vw - 24px)); max-height:min(90vh,900px); }
+    .league-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid #dbe5d2; background:linear-gradient(110deg,#eef5e6,#fff9e9); }
+    .league-header h2,.estate-header h2 { margin:0; color:#244a39; font:700 23px Georgia,serif; }
+    .league-header p,.estate-header p { margin:4px 0 0; color:#718273; font-size:10px; }
+    .league-chip { padding:6px 9px; border:1px solid #d8d1a5; border-radius:999px; color:#735d2b; background:#fff4cc; font-size:8px; font-weight:1000; letter-spacing:.09em; white-space:nowrap; }
+    .league-content { max-height:calc(90vh - 78px); overflow:auto; padding:14px 16px 17px; }
+    .league-intro { display:flex; justify-content:space-between; gap:8px; margin:0 2px 10px; color:#647766; font-size:10px; line-height:1.4; }
+    .league-rows { display:grid; gap:6px; }
+    .league-row { display:grid; grid-template-columns:34px 62px minmax(0,1fr); grid-template-rows:auto auto; align-items:center; gap:4px 6px; min-height:76px; padding:5px 8px; border:1px solid #e0e6d8; border-radius:13px; background:#fffef8; }
+    .league-row.is-player { border-color:#d7bb69; background:linear-gradient(100deg,#fff8dc,#fffef7 55%); box-shadow:0 2px 9px #6d572015; }
+    .league-place { grid-column:1; grid-row:1/3; color:#8d7741; font:700 14px Georgia,serif; text-align:center; }
+    .league-avatar { grid-column:2; grid-row:1/3; width:58px; height:58px; overflow:hidden; border:1px solid #d7ddc8; border-radius:50%; background-color:#f4f0df; background-repeat:no-repeat; box-shadow:0 2px 5px #38493420; image-rendering:auto; }
+    .league-agent-copy { grid-column:3; grid-row:1; min-width:0; }
+    .league-agent-copy b { display:block; overflow:hidden; color:#315741; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+    .league-agent-copy small { display:block; margin-top:3px; color:#788579; font-size:8px; font-weight:800; letter-spacing:.035em; }
+    .league-agent-copy .you-tag { display:inline-block; margin-left:4px; padding:1px 4px; border-radius:4px; color:#7c6020; background:#f6e6ad; font-size:7px; vertical-align:1px; }
+    .league-homes { grid-column:3; grid-row:2; display:flex; align-items:center; justify-content:flex-start; gap:5px; min-width:0; }
+    .house-link { display:flex; align-items:center; gap:5px; width:98px; min-width:0; padding:3px; border:1px solid #e0e4d9; border-radius:9px; color:#47634c; background:#f9faf3; text-align:left; cursor:pointer; }
+    .house-link:hover,.house-more:hover { border-color:#c1d3b6; background:#eff5e8; }
+    .estate-icon { display:grid; width:30px; height:30px; flex:0 0 30px; place-items:center; border:1px solid color-mix(in srgb,var(--estate-accent,#9a7549) 34%,white); border-radius:9px; background:linear-gradient(145deg,#fffdf5,#e9efdf); box-shadow:inset 0 1px #fff,0 2px 4px #32492c16; }
+    .estate-icon svg { width:25px; height:25px; overflow:visible; }
+    .house-link { width:118px; min-height:34px; gap:6px; padding:4px 6px; }
+    .house-link span:last-child { display:block; min-width:0; overflow:hidden; font-size:9px; font-weight:900; line-height:1.15; text-overflow:ellipsis; }
+    .house-more { min-height:27px; padding:0 6px; border:1px dashed #c7d5be; border-radius:8px; color:#587257; background:#fbfcf7; font-size:8px; font-weight:900; white-space:nowrap; cursor:pointer; }
+    .league-footnote { margin:10px 2px 0; color:#879186; font-size:8px; line-height:1.4; }
+    #estateDialog { width:min(550px,calc(100vw - 24px)); max-height:min(90vh,900px); }
+    .estate-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:15px 18px; border-bottom:1px solid #dbe5d2; background:linear-gradient(110deg,#eef5e6,#fff9e9); }
+    .estate-body { padding:14px 18px 18px; }
+    .estate-gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:8px; }
+    .estate-view { position:relative; overflow:hidden; border:1px solid #d8e0ce; border-radius:12px; background:#f3f0df; }
+    .estate-view-art { display:block; width:100%; aspect-ratio:438 / 897; background-repeat:no-repeat; }
+    .estate-view-label { position:absolute; z-index:1; left:6px; bottom:6px; padding:3px 6px; border:1px solid #fff9; border-radius:6px; color:#fffdf2; background:#284c3ae0; font-size:7px; font-weight:1000; letter-spacing:.08em; }
+    .estate-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:10px; }
+    .estate-stat { padding:9px; border:1px solid #e0e5da; border-radius:10px; background:#fbfcf6; }
+    .estate-stat small { display:block; color:#7a897b; font-size:8px; font-weight:900; letter-spacing:.06em; }
+    .estate-stat strong { display:block; margin-top:4px; color:#355d43; font:700 15px Georgia,serif; }
+    .estate-features { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:9px; }
+    .estate-feature { display:grid; grid-template-columns:46px minmax(0,1fr); align-items:center; gap:8px; min-height:62px; padding:7px; border:1px solid #e0e5da; border-radius:12px; background:linear-gradient(150deg,#fffef9,#f3f6eb); }
+    .estate-feature-visual { position:relative; display:flex; align-items:center; justify-content:center; gap:0; width:46px; height:46px; overflow:hidden; border:1px solid #dce4d5; border-radius:11px; background:#eef2e4; }
+    .estate-feature-visual i { display:block; width:42px; height:42px; flex:0 0 42px; background-repeat:no-repeat; background-size:600% 500%; animation:portrait-storyboard-30 3.8s steps(1,end) infinite; }
+    .estate-feature-army i { width:26px; height:42px; flex-basis:26px; background-size:600% 500%; }
+    .estate-feature-copy small { display:block; color:#7a897b; font-size:7px; font-weight:900; letter-spacing:.06em; }
+    .estate-feature-copy strong { display:block; margin-top:3px; color:#355d43; font:700 12px Georgia,serif; }
+    .estate-feature-copy p { margin:2px 0 0; color:#7b887a; font-size:7px; line-height:1.3; }
+    .estate-actions { display:grid; gap:6px; margin-top:11px; }
+    .estate-attack-button { min-height:44px; padding:8px 12px; border:1px solid #537e5e; border-radius:12px; color:#fffdf5; background:linear-gradient(180deg,#709c70,#4e7958); box-shadow:0 4px 9px #28432b22; font-size:11px; font-weight:1000; letter-spacing:.04em; cursor:pointer; }
+    .estate-attack-button:disabled { border-color:#d5ded0; color:#758276; background:#e9eee5; box-shadow:none; cursor:not-allowed; }
+    .estate-attack-note { margin:0; color:#778578; font-size:8px; line-height:1.4; text-align:center; }
+    .estate-holdings { margin-top:12px; padding-top:10px; border-top:1px solid #e1e6dc; }
+    .estate-holdings h3 { margin:0 0 7px; color:#45664b; font-size:10px; letter-spacing:.06em; }
+    .estate-holding-list { display:flex; flex-wrap:wrap; gap:5px; }
+    .estate-holding-button { display:flex; align-items:center; gap:5px; padding:4px 7px 4px 4px; border:1px solid #dde4d7; border-radius:8px; color:#4d6c51; background:#fffef9; font-size:8px; font-weight:900; cursor:pointer; }
+    .estate-holding-button.is-selected { border-color:#c7a650; background:#fff6d9; }
+    .estate-holding-button .estate-icon { width:28px; height:28px; flex-basis:28px; }
+    .leaderboard-open { padding:5px 8px; border:1px solid #c8d9bd; border-radius:8px; color:#315b42; background:#f5f8ef; font:900 9px "Trebuchet MS","Segoe UI",sans-serif; cursor:pointer; text-decoration:none; }
+    .leaderboard-open:hover { background:#edf5e5; }
+
+    /* Estate previews use the same seven home/map set as the local concept gallery. */
+    .house-link { width:auto; min-height:64px; gap:6px; padding:4px 6px; }
+    .house-link .estate-thumb { width:54px; height:54px; flex:0 0 54px; }
+    .house-link span:last-child { max-width:68px; font-size:8px; }
+    .estate-thumb { display:block; width:54px; height:54px; flex:0 0 54px; overflow:hidden; border:1px solid #e2d7bd; border-radius:10px; background:#f9f1e1 url("house-map-review/assets/estate-thumbnails-3x3.jpg") no-repeat; background-size:300% 300%; box-shadow:0 2px 4px #32492c16; }
+    #estateDialog { width:min(1160px,calc(100vw - 24px)); max-height:min(94vh,1000px); }
+    .estate-overview { display:grid; grid-template-columns:minmax(410px,430px) minmax(0,1fr); align-items:start; gap:12px; }
+    .estate-gallery { grid-template-columns:repeat(2,200px); gap:8px; }
+    .estate-view { width:200px; max-width:100%; }
+    .estate-view-art { width:200px; height:200px; aspect-ratio:1; background-image:url("house-map-review/assets/estate-thumbnails-3x3.jpg"); background-size:300% 300%; }
+    .estate-view.plan .estate-view-art { background-image:url("house-map-review/assets/estate-plans-3x3.jpg"); }
+    .estate-map-section h3 { margin:0 0 7px; color:#45664b; font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
+    .estate-office-map-preview { position:relative; isolation:isolate; overflow:hidden; width:100%; aspect-ratio:1672 / 941; border:1px solid #cbd8c3; border-radius:13px; background:#83b66c url("house-map-review/assets/office-map-25863-fallout.jpg") center/100% 100% no-repeat; box-shadow:0 5px 15px #2d543022; }
+    .estate-office-map-preview::after { position:absolute; z-index:1; inset:0; pointer-events:none; background:linear-gradient(0deg,#29382016,transparent 32%); content:""; }
+    .estate-map-tag { position:absolute; z-index:4; top:2%; left:1.4%; padding:4px 7px; border:1px solid #fff9; border-radius:999px; color:#36583c; background:#fffdf0eb; font-size:clamp(6px,.55vw,8px); font-weight:1000; letter-spacing:.07em; }
+    .estate-map-unit { position:absolute; z-index:3; width:clamp(25px,3vw,40px); height:clamp(25px,3vw,40px); transform:translate(-50%,-75%); background-repeat:no-repeat; filter:drop-shadow(0 1px 2px #26301f99); }
+    .estate-map-unit.walker { background-size:400% 500%; animation:mini-walk .9s steps(4,end) infinite; }
+    .estate-map-unit.guard,.estate-map-unit.attorney { background-size:400% 400%; }
+    .estate-map-traveler { position:absolute; z-index:5; left:51%; top:55%; width:clamp(30px,3.5vw,46px); aspect-ratio:1; transform:translate(-50%,-70%); border:2px solid #fff8dc; border-radius:50%; background:#fff4d7 url("units/storyboards/traveler-office-avatars-30.png") no-repeat; box-shadow:0 2px 6px #24332099,0 0 0 2px #587a5580; }
+    .estate-map-traveler b { position:absolute; top:100%; left:50%; transform:translateX(-50%); padding:2px 5px; border:1px solid #f4df9d; border-radius:999px; color:#5c4d2c; background:#fff7d9; font-size:6px; white-space:nowrap; }
+    .estate-map-caption { margin:6px 1px 0; color:#718174; font-size:8px; text-align:right; }
+
+    .location {
+      position: absolute;
+      left: var(--x);
+      top: var(--y);
+      z-index: 10;
+      display: block;
+      width: var(--w);
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      transform: translate(-50%, -92%);
+      border: 0;
+      border-radius: 0;
+      color: inherit;
+      background: transparent;
+      font: inherit;
+      filter: drop-shadow(0 5px 4px rgba(62, 57, 34, .15));
+      user-select: none;
+      pointer-events: none;
+      box-shadow: none;
+    }
+    .location img { display: block; width: 100%; height: auto; pointer-events: none; }
+    .location.player-office { z-index: 12; cursor: pointer; pointer-events: auto; }
+    .location.player-office:hover { filter: drop-shadow(0 7px 6px rgba(43, 84, 49, .3)) brightness(1.025); }
+    .nameplate {
+      position: absolute;
+      top: calc(100% - 8px);
+      left: 50%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      padding: 5px 9px 5px 7px;
+      transform: translateX(-50%);
+      border: 1px solid rgba(185, 198, 150, .85);
+      border-radius: 999px;
+      color: #315b43;
+      background: rgba(255, 252, 232, .97);
+      box-shadow: 0 2px 5px rgba(58, 75, 48, .12);
+      white-space: nowrap;
+      font-size: clamp(7px, .7cqw, 10px);
+      font-weight: 900;
+      letter-spacing: .025em;
+    }
+    .nameplate::before { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #78a46d; content: ""; }
+    .training .nameplate::before { background: #e49d63; }
+    .entry-cue {
+      position: absolute;
+      top: 5%;
+      left: 50%;
+      padding: 4px 9px;
+      transform: translateX(-50%);
+      border: 1px solid #f4d97b;
+      border-radius: 999px;
+      color: #31553f;
+      background: #fff7ce;
+      box-shadow: 0 3px 9px rgba(50, 58, 36, .18);
+      font-size: clamp(7px, .68cqw, 10px);
+      font-weight: 1000;
+      letter-spacing: .08em;
+      white-space: nowrap;
+      animation: cue-bob 1.7s ease-in-out infinite;
+    }
+    @keyframes cue-bob { 50% { transform: translate(-50%, -4px); } }
+
+    .actor {
+      position: absolute;
+      z-index: 20;
+      width: clamp(35px, 3.3cqw, 60px);
+      aspect-ratio: 1;
+      transform: translate(-50%, -78%);
+      pointer-events: none;
+      isolation: isolate;
+      will-change: left, top;
+    }
+    .actor-shadow {
+      position: absolute;
+      z-index: 1;
+      right: 15%; bottom: 9%; left: 15%;
+      height: 15%;
+      border-radius: 50%;
+      background: rgba(51, 63, 40, .26);
+      filter: blur(1.4px);
+    }
+    .actor .sprite { transform: scaleX(var(--facing, 1)); }
+    .actor.striking .sprite { animation: patrol-strike .68s cubic-bezier(.2, .8, .25, 1) both; }
+    .actor .impact-mark {
+      position: absolute;
+      z-index: 4;
+      top: 13%; right: 2%;
+      color: #f2b94f;
+      font-size: clamp(15px, 1.2cqw, 22px);
+      font-weight: 1000;
+      line-height: 1;
+      opacity: 0;
+      pointer-events: none;
+      text-shadow: 0 1px 2px rgba(104, 65, 20, .24);
+    }
+    .actor.striking .impact-mark { animation: impact-pop .54s ease-out both; }
+    .actor.strike-left .impact-mark { right: auto; left: 2%; }
+    @keyframes patrol-strike {
+      0%, 100% { transform: scaleX(var(--facing, 1)) translateX(0) rotate(0); }
+      28% { transform: scaleX(var(--facing, 1)) translateX(13%) rotate(-6deg); }
+      48% { transform: scaleX(var(--facing, 1)) translateX(18%) rotate(4deg); }
+      72% { transform: scaleX(var(--facing, 1)) translateX(-3%) rotate(-2deg); }
+    }
+    @keyframes impact-pop {
+      0% { opacity: 0; transform: scale(.35) rotate(-20deg); }
+      28% { opacity: 1; transform: scale(1.2) rotate(12deg); }
+      70% { opacity: 1; transform: scale(1) rotate(-4deg); }
+      100% { opacity: 0; transform: scale(.75) rotate(10deg); }
+    }
+    .sprite {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      background-repeat: no-repeat;
+      image-rendering: auto;
+      transform-origin: 50% 70%;
+      filter: drop-shadow(0 2px 1px rgba(47, 42, 26, .18));
+    }
+    .actor .identity {
+      position: absolute;
+      z-index: 3;
+      right: 50%; bottom: 1%;
+      padding: 2px 5px;
+      transform: translateX(50%);
+      border: 1px solid rgba(219, 197, 135, .72);
+      border-radius: 999px;
+      color: #564a37;
+      background: rgba(255, 251, 228, .93);
+      font-size: 8px;
+      font-weight: 900;
+      line-height: 1.1;
+      white-space: nowrap;
+      opacity: .94;
+    }
+    .actor.spawned::before, .actor.spawned::after {
+      position: absolute;
+      z-index: 1;
+      top: 45%; left: 50%;
+      width: 42%; height: 42%;
+      transform: translate(-50%, -50%) scale(.2);
+      border: 3px solid rgba(249, 214, 104, .96);
+      border-radius: 50%;
+      box-shadow: 0 0 12px rgba(255, 230, 123, .72);
+      content: "";
+      animation: recruit-ring .9s ease-out forwards;
+    }
+    .actor.spawned::after { border-color: rgba(115, 191, 123, .95); animation-delay: .18s; }
+    @keyframes recruit-ring {
+      70% { opacity: .75; }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(2.9); }
+    }
+    .actor.spawned { animation: recruit-land .62s cubic-bezier(.18, .82, .28, 1) both; }
+    @keyframes recruit-land {
+      0% { opacity: 0; transform: translate(-50%, -120%) scale(.58); }
+      62% { opacity: 1; transform: translate(-50%, -68%) scale(1.12); }
+      100% { opacity: 1; transform: translate(-50%, -78%) scale(1); }
+    }
+    .arrival-label {
+      position: absolute;
+      z-index: 5;
+      left: 50%; bottom: 68%;
+      padding: 4px 7px;
+      transform: translateX(-50%);
+      border: 1px solid #f2d77d;
+      border-radius: 999px;
+      color: #31553f;
+      background: #fff7d6;
+      box-shadow: 0 3px 9px rgba(55, 59, 34, .2);
+      font-size: 8px;
+      font-weight: 1000;
+      letter-spacing: .05em;
+      white-space: nowrap;
+      animation: arrival-note 1.8s ease-out forwards;
+    }
+    @keyframes arrival-note { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 16% { opacity: 1; transform: translate(-50%, 0) scale(1); } 76% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -15px); } }
+
+    .drop-layer { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+    .supply-drop {
+      position: absolute;
+      left: var(--x); top: var(--y);
+      width: 56px; height: 66px;
+      padding: 0;
+      transform: translate(-50%, -50%);
+      border: 0;
+      color: #3f593e;
+      background: transparent;
+      cursor: pointer;
+      pointer-events: auto;
+      animation: drop-in 1.6s cubic-bezier(.24,.66,.35,1) both, drop-hover 2.1s 1.6s ease-in-out infinite;
+      filter: drop-shadow(0 3px 3px rgba(53, 60, 34, .22));
+    }
+    .drop-canopy {
+      position: absolute;
+      top: 1px; left: 6px;
+      width: 44px; height: 25px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.94);
+      border-radius: 50% 50% 34% 34% / 92% 92% 35% 35%;
+      background: repeating-linear-gradient(90deg, #f0bc50 0 10px, #fff0b9 10px 20px);
+      clip-path: polygon(0 71%,4% 43%,16% 18%,32% 5%,50% 0,68% 5%,84% 18%,96% 43%,100% 71%,88% 67%,75% 82%,62% 69%,50% 84%,38% 69%,25% 82%,12% 67%);
+    }
+    .drop-canopy i { position: absolute; top: 3px; bottom: 4px; width: 1px; background: rgba(255,255,255,.78); }
+    .drop-canopy i:nth-child(1) { left: 23%; transform: rotate(-19deg); }
+    .drop-canopy i:nth-child(2) { left: 43%; transform: rotate(-7deg); }
+    .drop-canopy i:nth-child(3) { left: 63%; transform: rotate(7deg); }
+    .drop-canopy i:nth-child(4) { left: 81%; transform: rotate(19deg); }
+    .drop-lines { position: absolute; top: 21px; left: 8px; width: 40px; height: 17px; pointer-events: none; }
+    .drop-lines i { position: absolute; top: 0; width: 1px; height: 17px; transform-origin: top center; background: #75634d; }
+    .drop-lines i:nth-child(1) { left: 2px; transform: rotate(30deg); }
+    .drop-lines i:nth-child(2) { left: 13px; transform: rotate(10deg); }
+    .drop-lines i:nth-child(3) { left: 26px; transform: rotate(-10deg); }
+    .drop-lines i:nth-child(4) { left: 37px; transform: rotate(-30deg); }
+    .gift-crate {
+      position: absolute;
+      top: 36px; left: 18px;
+      width: 20px; height: 14px;
+      border: 1px solid #a87334;
+      border-radius: 2px 2px 4px 4px;
+      background: linear-gradient(135deg, #e8b863, #c98c43);
+      box-shadow: inset 0 2px 0 rgba(255,244,194,.55), 0 2px 0 #936330;
+    }
+    .gift-crate::before { position: absolute; top: -4px; left: -2px; width: 22px; height: 4px; border: 1px solid #a87334; border-radius: 2px; background: #f5d58a; content: ""; }
+    .gift-crate::after { position: absolute; top: -2px; left: 8px; width: 3px; height: 14px; background: #b94f4b; box-shadow: 0 0 0 1px rgba(255,240,194,.55); content: ""; }
+    .gift-crate i { position: absolute; z-index: 1; top: -8px; left: 7px; width: 6px; height: 4px; }
+    .gift-crate i::before, .gift-crate i::after { position: absolute; top: 0; width: 4px; height: 3px; border: 1px solid #a84440; border-radius: 50% 50% 0 50%; background: #e88472; content: ""; }
+    .gift-crate i::before { left: -1px; transform: rotate(25deg); }
+    .gift-crate i::after { right: -1px; transform: scaleX(-1) rotate(25deg); }
+    .supply-drop .drop-label { position: absolute; top: 53px; left: 50%; padding: 2px 4px; transform: translateX(-50%); border-radius: 5px; background: rgba(255,253,239,.95); font-size: 8px; font-weight: 1000; line-height: 1; white-space: nowrap; }
+    .supply-drop.files .drop-canopy { background: repeating-linear-gradient(90deg, #7ca0ae 0 10px, #eaf2ed 10px 20px); }
+    .supply-drop.influence .drop-canopy { background: repeating-linear-gradient(90deg, #bd8275 0 10px, #fff0d4 10px 20px); }
+    @keyframes drop-in { from { opacity: 0; transform: translate(-50%, calc(-50% - 110px)) rotate(-5deg); } to { opacity: 1; transform: translate(-50%, -50%) rotate(0); } }
+    @keyframes drop-hover { 50% { margin-top: -4px; } }
+    .supply-drop.collecting { animation: drop-collect .25s ease-in forwards; }
+    .supply-drop.expiring { animation: drop-expire 1.25s ease-in forwards; pointer-events:none; }
+    @keyframes drop-collect { to { opacity: 0; transform: translate(-50%, -90%) scale(.7); } }
+    @keyframes drop-expire { 0% { opacity:1; filter:none; } 35% { opacity:.8; filter:grayscale(.7); } 100% { opacity:0; transform:translate(-50%,-12%) scale(.82); filter:grayscale(1); } }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 10px;
+      padding: 9px 13px;
+      border: 1px solid rgba(194, 213, 182, .8);
+      border-radius: 13px;
+      color: #567663;
+      background: rgba(255, 253, 245, .8);
+      font-size: 11px;
+    }
+    .status { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: #75a66e; box-shadow: 0 0 0 3px rgba(117, 166, 110, .15); }
+    .paused .dot { background: #d49b52; box-shadow: 0 0 0 3px rgba(212, 155, 82, .16); }
+    .legend strong { color: #315a42; }
+
+    .army-toggle {
+      position: fixed;
+      z-index: 249;
+      left: 50%; bottom: max(12px, env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 0 18px;
+      transform: translateX(-50%);
+      border: 1px solid #4d7455;
+      border-radius: 999px;
+      color: #fffdf2;
+      background: linear-gradient(180deg, #668d68, #416c50);
+      box-shadow: 0 8px 26px rgba(35, 67, 48, .32), inset 0 1px 0 rgba(255,255,255,.28);
+      font-size: 12px;
+      font-weight: 1000;
+      letter-spacing: .035em;
+      cursor: pointer;
+      transition: opacity .2s ease, transform .24s ease;
+      white-space: nowrap;
+    }
+    .army-toggle .toggle-plus { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; color: #4a6641; background: #fff2c7; font-size: 20px; line-height: 1; }
+    .army-toggle .toggle-count { padding: 4px 7px; border-radius: 999px; color: #395443; background: #e4edcf; font-size: 10px; }
+    .army-toggle[aria-expanded="true"] { transform: translate(-50%, 130%); opacity: 0; pointer-events: none; }
+    .army-drawer {
+      position: fixed;
+      z-index: 250;
+      left: 50%; bottom: 0;
+      width: min(1240px, calc(100vw - 24px));
+      max-height: min(70vh, 680px);
+      overflow: auto;
+      padding: 0 18px max(15px, env(safe-area-inset-bottom));
+      transform: translate(-50%, calc(100% + 24px));
+      border: 1px solid #c4d6b9;
+      border-bottom: 0;
+      border-radius: 22px 22px 0 0;
+      color: var(--ink);
+      background: rgba(255, 253, 245, .94);
+      box-shadow: 0 -16px 55px rgba(31, 59, 42, .27);
+      transition: transform .34s cubic-bezier(.2, .8, .25, 1);
+      overscroll-behavior: contain;
+    }
+    .army-drawer.open { transform: translate(-50%, 0); }
+    .drawer-grip { width: 48px; height: 5px; margin: 9px auto 12px; border-radius: 5px; background: #c7d4bc; }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .drawer-heading h2 { margin: 0; font-family: Georgia, serif; font-size: 21px; }
+    .drawer-heading p { margin: 4px 0 0; color: #718273; font-size: 11px; }
+    .drawer-head-actions { display: flex; align-items: center; gap: 8px; }
+    .army-total { padding: 6px 9px; border: 1px solid #d1dfc5; border-radius: 999px; color: #496b4f; background: #eff5e7; font-size: 10px; font-weight: 900; white-space: nowrap; }
+    .drawer-close { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #d1deca; border-radius: 11px; color: #48694e; background: #fffef8; font-size: 19px; cursor: pointer; }
+    .drawer-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .recruit-card { padding: 11px; }
+    .card-portrait { border-radius: 18px; box-shadow: inset 0 0 0 3px rgba(255,255,255,.35), 0 5px 12px rgba(56,70,44,.1); }
+    .card-portrait .sprite {
+      inset: 0;
+      background-size: var(--portrait-sheet-size, 600% 600%);
+      background-position: 5% var(--portrait-y, 0%);
+      animation: portrait-frames 1.55s steps(1, end) infinite, portrait-nod 2.6s ease-in-out infinite;
+      transform-origin: 50% 62%;
+      filter: drop-shadow(0 1px 1px rgba(47,42,26,.16));
+    }
+    .card-portrait.storyboard-16 .sprite { animation: portrait-storyboard-16 3.5s steps(1, end) infinite, portrait-nod 2.6s ease-in-out infinite; }
+    .card-portrait.storyboard-30 .sprite { background-size:600% 500%; animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .card-portrait.storyboard-40 .sprite { background-size:800% 500%; animation:portrait-storyboard-40 5.6s steps(1,end) infinite; }
+    @keyframes portrait-frames {
+      0%, 24% { background-position-x: 5%; }
+      25%, 49% { background-position-x: 35%; }
+      50%, 74% { background-position-x: 65%; }
+      75%, 100% { background-position-x: 95%; }
+    }
+    @keyframes portrait-storyboard-16 {
+      0% { background-position: 5% 0%; }
+      6.25% { background-position: 35% 0%; }
+      12.5% { background-position: 65% 0%; }
+      18.75% { background-position: 95% 0%; }
+      25% { background-position: 5% 30%; }
+      31.25% { background-position: 35% 30%; }
+      37.5% { background-position: 65% 30%; }
+      43.75% { background-position: 95% 30%; }
+      50% { background-position: 5% 60%; }
+      56.25% { background-position: 35% 60%; }
+      62.5% { background-position: 65% 60%; }
+      68.75% { background-position: 95% 60%; }
+      75% { background-position: 5% 90%; }
+      81.25% { background-position: 35% 90%; }
+      87.5% { background-position: 65% 90%; }
+      93.75%, 100% { background-position: 95% 90%; }
+    }
+    @keyframes portrait-storyboard-30 {
+      0%{background-position:0% 0%}3.333%{background-position:20% 0%}6.666%{background-position:40% 0%}10%{background-position:60% 0%}13.333%{background-position:80% 0%}16.666%{background-position:100% 0%}
+      20%{background-position:0% 25%}23.333%{background-position:20% 25%}26.666%{background-position:40% 25%}30%{background-position:60% 25%}33.333%{background-position:80% 25%}36.666%{background-position:100% 25%}
+      40%{background-position:0% 50%}43.333%{background-position:20% 50%}46.666%{background-position:40% 50%}50%{background-position:60% 50%}53.333%{background-position:80% 50%}56.666%{background-position:100% 50%}
+      60%{background-position:0% 75%}63.333%{background-position:20% 75%}66.666%{background-position:40% 75%}70%{background-position:60% 75%}73.333%{background-position:80% 75%}76.666%{background-position:100% 75%}
+      80%{background-position:0% 100%}83.333%{background-position:20% 100%}86.666%{background-position:40% 100%}90%{background-position:60% 100%}93.333%{background-position:80% 100%}96.666%,100%{background-position:100% 100%}
+    }
+    @keyframes portrait-storyboard-40 {
+      0%{background-position:0% 0%}2.5%{background-position:14.2857% 0%}5%{background-position:28.5714% 0%}7.5%{background-position:42.8571% 0%}10%{background-position:57.1429% 0%}12.5%{background-position:71.4286% 0%}15%{background-position:85.7143% 0%}17.5%{background-position:100% 0%}
+      20%{background-position:0% 25%}22.5%{background-position:14.2857% 25%}25%{background-position:28.5714% 25%}27.5%{background-position:42.8571% 25%}30%{background-position:57.1429% 25%}32.5%{background-position:71.4286% 25%}35%{background-position:85.7143% 25%}37.5%{background-position:100% 25%}
+      40%{background-position:0% 50%}42.5%{background-position:14.2857% 50%}45%{background-position:28.5714% 50%}47.5%{background-position:42.8571% 50%}50%{background-position:57.1429% 50%}52.5%{background-position:71.4286% 50%}55%{background-position:85.7143% 50%}57.5%{background-position:100% 50%}
+      60%{background-position:0% 75%}62.5%{background-position:14.2857% 75%}65%{background-position:28.5714% 75%}67.5%{background-position:42.8571% 75%}70%{background-position:57.1429% 75%}72.5%{background-position:71.4286% 75%}75%{background-position:85.7143% 75%}77.5%{background-position:100% 75%}
+      80%{background-position:0% 100%}82.5%{background-position:14.2857% 100%}85%{background-position:28.5714% 100%}87.5%{background-position:42.8571% 100%}90%{background-position:57.1429% 100%}92.5%{background-position:71.4286% 100%}95%{background-position:85.7143% 100%}97.5%,100%{background-position:100% 100%}
+    }
+    .trap-workshop { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }
+    .trap-card { display:grid; grid-template-columns:54px minmax(0,1fr); align-items:center; gap:8px; min-width:0; padding:8px; border:1px solid #d5e0cb; border-radius:13px; background:linear-gradient(180deg,rgba(255,254,248,.9),rgba(247,248,236,.86)); }
+    .trap-preview { position:relative; width:54px; height:54px; overflow:hidden; border:1px solid #d5ddc8; border-radius:11px; background:#e9efdf; }
+    .trap-preview i { position:absolute; inset:0; background-repeat:no-repeat; background-size:600% 500%; animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .trap-card h3 { margin:0 0 2px; font:700 12px Georgia,serif; }
+    .trap-card p { margin:0 0 5px; color:#728274; font-size:9px; line-height:1.25; }
+    .trap-card .trap-status { display:block; min-height:12px; margin-bottom:5px; color:#526d56; font-size:8px; font-weight:800; }
+    .trap-card button { width:100%; min-height:31px; padding:3px 5px; border:1px solid #628b65; border-radius:8px; color:#fffdf5; background:#628b65; font-size:9px; font-weight:900; cursor:pointer; }
+    .trap-card button:disabled { border-color:#d9e0d5; color:#758176; background:#e9eee6; cursor:not-allowed; }
+    .office-installed-trap { position:absolute; z-index:35; width:8%; min-width:50px; max-width:96px; aspect-ratio:2.2; padding:0; transform:translate(-50%,-50%); overflow:hidden; border:1px solid rgba(255,255,255,.8); border-radius:8px; background:rgba(29,51,38,.58); box-shadow:0 2px 8px #233d2540; cursor:pointer; }
+    .office-installed-trap i { position:absolute; inset:0; background-repeat:no-repeat; background-size:600% 500%; animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .office-installed-trap.triggering i { animation:portrait-storyboard-30 .95s steps(1,end) 1 forwards; }
+    .office-installed-trap span { position:absolute; right:2px; bottom:1px; padding:1px 3px; border-radius:4px; color:#fff; background:#294735d9; font:800 6px/1.2 "Trebuchet MS",Arial,sans-serif; }
+    .trap-flash { position:absolute; z-index:34; width:9%; aspect-ratio:1; border:3px solid #fff1af; border-radius:50%; box-shadow:0 0 18px 8px #ffe27c; pointer-events:none; animation:trap-flash .8s ease-out both; }
+    @keyframes trap-flash { to { transform:scale(2.6); opacity:0; } }
+    @keyframes portrait-nod { 0%, 67%, 100% { transform: rotate(0) translateY(0) scale(1); } 73% { transform: rotate(-7deg) translateY(-5px) scale(1.04); } 80% { transform: rotate(6deg) translateY(2px) scale(1.02); } 88% { transform: rotate(-2deg) translateY(-2px) scale(1.03); } 94% { transform: rotate(0) translateY(0) scale(1); } }
+    .card-top { margin-bottom: 7px; }
+    .card-title h4 { font-size: 15px; }
+    .role-pill { margin-top: 2px; }
+    .card-desc { min-height: 30px; }
+    .mobile-slider-hint { display: none; }
+    .card-cost { margin-bottom: 8px; }
+    .owned-line { display: flex; justify-content: space-between; gap: 7px; margin: 0 0 8px; color: #667b6b; font-size: 10px; }
+    .owned-line strong { color: #315b42; }
+    .balance-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; }
+    .balance-box { padding: 9px 11px; border: 1px solid #dce4d3; border-radius: 11px; color: #6b7b6d; background: #f7f8f0; font-size: 10px; line-height: 1.45; }
+    .balance-box strong { display: block; margin-bottom: 3px; color: #365c43; font-size: 11px; }
+    .balance-footnote { margin: 8px 1px 0; color: #889286; font-size: 9px; line-height: 1.4; }
+
+    dialog {
+      width: min(860px, calc(100vw - 30px));
+      max-width: none;
+      max-height: min(88vh, 850px);
+      padding: 0;
+      overflow: auto;
+      border: 1px solid #cadbbd;
+      border-radius: 22px;
+      color: var(--ink);
+      background: var(--paper);
+      box-shadow: 0 25px 80px rgba(22, 45, 35, .32);
+      animation: panel-in .24s ease-out both;
+    }
+    dialog::backdrop { background: rgba(26, 46, 40, .48); backdrop-filter: blur(4px); }
+    @keyframes panel-in { from { opacity: 0; transform: translateY(13px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    #battleDialog {
+      width: min(1360px, calc(100vw - 24px));
+      height: min(940px, calc(100dvh - 24px));
+      max-height: none;
+      overflow: hidden;
+      border-radius: 18px;
+    }
+    #battleDialog[open] { display: flex; }
+    #battleFrame { display: block; width: 100%; height: 100%; flex: 1 1 auto; border: 0; background: #eaf0df; }
+    .office-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 17px 20px;
+      border-bottom: 1px solid #dbe5d2;
+      background: linear-gradient(110deg, #f3f7e9, #fffaf0);
+    }
+    .office-title { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .office-thumb { width: 90px; height: 65px; flex: 0 0 90px; object-fit: contain; }
+    .office-header h2 { margin: 0; font-family: Georgia, serif; font-size: 23px; }
+    .office-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .close-button {
+      display: grid;
+      width: 38px; height: 38px;
+      flex: 0 0 38px;
+      place-items: center;
+      border: 1px solid #cad9c2;
+      border-radius: 11px;
+      color: #42694f;
+      background: #fffef7;
+      font-size: 22px;
+      cursor: pointer;
+    }
+    .office-content { padding: 17px 20px 20px; }
+    .office-live-scene {
+      position: relative;
+      height: 118px;
+      overflow: hidden;
+      margin-bottom: 15px;
+      border: 1px solid #d7e0c9;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #eaf1e4 0 67%, #d8e7cd 67% 100%);
+    }
+    .office-live-scene::before {
+      position: absolute;
+      right: 10%; bottom: 19px; left: 10%;
+      height: 21px;
+      border: 1px solid #c8a873;
+      border-radius: 8px 8px 3px 3px;
+      background: linear-gradient(#c99450 0 18%, #e8c78c 18% 100%);
+      box-shadow: 0 6px 0 #b58349;
+      content: "";
+    }
+    .office-live-scene::after {
+      position: absolute;
+      bottom: 10px; left: 50%;
+      width: 62%; height: 2px;
+      transform: translateX(-50%);
+      background: rgba(77, 118, 77, .35);
+      content: "";
+    }
+    .scene-tag {
+      position: absolute;
+      z-index: 3;
+      top: 8px; left: 10px;
+      padding: 4px 7px;
+      border: 1px solid #c8d9bd;
+      border-radius: 999px;
+      color: #527553;
+      background: rgba(255, 253, 242, .9);
+      font-size: 8px;
+      font-weight: 1000;
+      letter-spacing: .1em;
+    }
+    .mini-unit {
+      position: absolute;
+      z-index: 2;
+      bottom: 15px;
+      width: 56px; height: 56px;
+      background-repeat: no-repeat;
+      background-size: 400% 500%;
+      filter: drop-shadow(0 2px 1px rgba(47, 42, 26, .2));
+      animation: mini-walk .88s steps(4, end) infinite;
+    }
+    .mini-unit.one { left: 24%; animation-delay: -.18s; }
+    .mini-unit.two { left: 44%; animation-delay: -.56s; }
+    .mini-unit.three { left: 64%; animation-delay: -.37s; }
+    @keyframes mini-walk {
+      from { background-position-x: 0%; }
+      to { background-position-x: 100%; }
+    }
+    .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+    .section-heading h3 { margin: 0; font-size: 16px; }
+    .section-heading span { color: #7b8b78; font-size: 11px; }
+    .recruit-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+    .recruit-card {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      align-items: stretch;
+      padding: 13px;
+      border: 1px solid #d5e0cb;
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(255, 254, 248, .96), rgba(247, 248, 236, .94));
+      box-shadow: 0 4px 12px rgba(61, 79, 52, .08);
+    }
+    .card-top { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+    .card-portrait {
+      position: relative;
+      width: 66px; height: 66px;
+      flex: 0 0 66px;
+      overflow: hidden;
+      border: 1px solid #d5ddc8;
+      border-radius: 13px;
+      background: radial-gradient(ellipse at center, #f8efcf, #e6eddb);
+    }
+    .drawer-cards .card-portrait {
+      width: 30%;
+      height: auto;
+      aspect-ratio: 1;
+      flex: 0 0 30%;
+      min-width: 78px;
+      max-width: 112px;
+      border-radius: 18px;
+      box-shadow: inset 0 0 0 3px rgba(255,255,255,.35), 0 5px 12px rgba(56,70,44,.1);
+    }
+    .card-portrait .sprite { filter: drop-shadow(0 1px 1px rgba(47,42,26,.2)); }
+    .card-title { min-width: 0; }
+    .card-title h4 { margin: 0 0 5px; font-family: Georgia, serif; font-size: 16px; line-height: 1.05; }
+    .role-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 7px;
+      border: 1px solid #c9d7bd;
+      border-radius: 999px;
+      color: #41634b;
+      background: #eaf2e2;
+      font-size: 9px;
+      font-weight: 1000;
+      letter-spacing: .06em;
+    }
+    .role-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5e9568; }
+    .role-pill.attack { color: #8b5145; background: #f9e9df; border-color: #e7c2a8; }
+    .role-pill.attack::before { background: #d27854; }
+    .role-pill.support { color: #5e568e; background: #efecfb; border-color: #d2cbea; }
+    .role-pill.support::before { background: #8a79c6; }
+    .card-desc { min-height: 35px; margin: 2px 0 9px; color: #6f8071; font-size: 11px; line-height: 1.4; }
+    .card-cost { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; margin-bottom: 9px; }
+    .cost-chip { padding: 4px 6px; border: 1px solid #e1d7b0; border-radius: 7px; color: #685631; background: #fbf4d9; font-size: 10px; font-weight: 900; }
+    .cost-chip.files { color: #456072; border-color: #c7d4dc; background: #eaf0f2; }
+    .drawer-cards .recruit-card {
+      display: grid;
+      grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
+      grid-template-rows: auto auto auto;
+      align-items: center;
+      gap: 5px 8px;
+      min-height: 166px;
+      padding: 8px;
+    }
+    .drawer-cards .card-top {
+      grid-column: 1;
+      grid-row: 1 / span 3;
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      gap: 7px;
+      margin: 0;
+    }
+    .drawer-cards .card-title { width: 100%; min-height: 42px; }
+    .drawer-cards .card-title h4 { margin-bottom: 4px; font-size: 14px; }
+    .drawer-cards .card-portrait {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+      flex: 0 0 auto;
+      min-width: 0;
+      max-width: none;
+      border-radius: 14px;
+    }
+    .drawer-cards .card-desc { display: none; }
+    .drawer-cards .owned-line { grid-column: 2; grid-row: 1; align-items: center; margin: 0; }
+    .drawer-cards .owned-line strong { font-size: 15px; font-weight: 1000; }
+    .drawer-cards .card-cost {
+      grid-column: 2;
+      grid-row: 2;
+      display: flex;
+      min-height: 40px;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-content: center;
+      align-items: flex-start;
+      justify-content: flex-start;
+      text-align: left;
+      gap: 3px 4px;
+      margin: 0;
+    }
+    .drawer-cards .cost-chip { align-self: flex-start; white-space: nowrap; text-align: left; }
+    .drawer-cards .recruit-button { grid-column: 2; grid-row: 3; width: 100%; min-height: 42px; }
+    .recruit-button {
+      min-height: 38px;
+      border: 1px solid #547e5b;
+      border-radius: 10px;
+      color: #fffdf5;
+      background: #628b65;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .recruit-button:hover { background: #4e7654; }
+    .recruit-button:disabled { color: #8d9b8c; border-color: #d9e0d5; background: #e9eee6; cursor: not-allowed; }
+    .recruit-button.unavailable { color: #758176; border-color: #d9e0d5; background: #e9eee6; cursor: not-allowed; }
+    @media (min-width: 821px) {
+      .orientation-button { display: inline-flex; align-items: center; }
+    }
+
+    .toast {
+      position: fixed;
+      z-index: 300;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      left: 50%;
+      max-width: calc(100vw - 30px);
+      padding: 10px 16px;
+      transform: translate(-50%, 12px);
+      border: 1px solid #dae3d1;
+      border-radius: 999px;
+      color: #294c3b;
+      background: rgba(255, 253, 244, .97);
+      box-shadow: 0 8px 26px rgba(36, 63, 47, .21);
+      font-size: 12px;
+      font-weight: 900;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .toast.visible { transform: translate(-50%, 0); opacity: 1; }
+
+    @media (max-width: 700px) {
+      body { padding: max(8px, env(safe-area-inset-top)) 9px max(12px, env(safe-area-inset-bottom)); }
+      .toolbar { align-items: flex-start; flex-direction: column; gap: 10px; margin-bottom: 9px; padding: 11px 12px; border-radius: 15px; }
+      .controls { width: 100%; }
+      .control-button { flex: 1; min-height: 38px; padding: 0 7px; font-size: 11px; }
+      .subtitle { font-size: 10px; }
+      .map-frame { border-width: 4px; border-radius: 15px; }
+      .legend { align-items: flex-start; flex-direction: column; gap: 5px; padding: 8px 10px; font-size: 10px; }
+      .actor .identity { display: none; }
+      .resources { gap: 3px; padding: 4px; border-radius: 11px; }
+      .profile-entry { top:7px; left:7px; min-height:40px; gap:5px; padding:3px 7px 3px 4px; }
+      .profile-avatar { width:30px; height:30px; flex-basis:30px; }
+      .profile-copy b { font-size:8px; }
+      .profile-copy small { font-size:7px; }
+      .profile-lock { font-size:10px; }
+      .resource { min-width: 0; gap: 4px; padding: 4px 5px; border-radius: 8px; }
+      .resource-icon { width: 20px; height: 20px; flex-basis: 20px; font-size: 10px; }
+      .resource-value { font-size: 10px; }
+      .resource-label { font-size: 7px; }
+      .nameplate { gap: 4px; padding: 4px 6px; }
+      .nameplate::before { width: 5px; height: 5px; flex-basis: 5px; }
+      .entry-cue { top: 2%; padding: 3px 6px; }
+      dialog { width: calc(100vw - 16px); max-height: 84svh; border-radius: 19px; }
+      .office-header { gap: 9px; padding: 11px 13px; }
+      .office-thumb { width: 65px; height: 50px; flex-basis: 65px; }
+      .office-header h2 { font-size: 19px; }
+      .office-header p { font-size: 10px; }
+      .office-content { padding: 12px; }
+      .league-header,.estate-header { padding:11px 13px; }
+      .league-content,.estate-body { padding:10px; }
+      .league-row { grid-template-columns:27px 39px minmax(0,1fr); gap:5px 6px; padding:6px; }
+      .league-place { grid-row:1/3; }
+      .league-avatar { width:38px; height:38px; }
+      .league-avatar { grid-column:2; grid-row:1; }
+      .league-homes { grid-column:2/4; grid-row:2; justify-content:flex-start; }
+      .league-agent-copy { grid-column:3; grid-row:1; padding-left:0; }
+      .house-link { width:92px; }
+      .estate-stat { padding:7px; }
+      .identity-header { padding:12px 14px; }
+      #identityDialog { width:calc(100vw - 16px); max-height:90svh; }
+      .identity-body { max-height:calc(90svh - 70px); padding:10px; }
+      .identity-current { gap:10px; padding:9px; }
+      .identity-current .profile-avatar { width:108px; height:108px; flex-basis:108px; }
+      .identity-current-copy b { font-size:16px; }
+      .identity-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .identity-tab { min-height:30px; font-size:8px; }
+      .identity-avatar-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+      .map-flight-link { top:60px; right:7px; min-height:30px; padding-inline:8px; font-size:8px; }
+      #battleDialog { width: calc(100vw - 8px); height: calc(100dvh - 8px); border-radius: 13px; }
+      .office-live-scene { height: 92px; margin-bottom: 11px; }
+      .mini-unit { bottom: 13px; width: 47px; height: 47px; }
+      .section-heading { align-items: flex-start; flex-direction: column; gap: 3px; margin-bottom: 9px; }
+      .recruit-cards { grid-template-columns: 1fr; gap: 7px; }
+      .recruit-card { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 8px; border-radius: 13px; }
+      .card-top { grid-column: 1; gap: 8px; margin: 0; }
+      .card-portrait { width: 50px; height: 50px; flex-basis: 50px; }
+      .card-title h4 { font-size: 14px; }
+      .card-desc { grid-column: 1; min-height: 0; margin: 0; padding-left: 58px; font-size: 10px; }
+      .card-cost { grid-column: 1; margin: 0; padding-left: 58px; }
+      .recruit-button { grid-column: 2; grid-row: 1 / span 3; align-self: center; min-width: 78px; min-height: 42px; }
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      body { padding-left: 0; padding-right: 0; }
+      .map-frame.portrait-layout { width: 100%; max-width: none; margin-inline: 0; }
+      .map-frame {
+        width: 100%;
+        max-width: none;
+        aspect-ratio: 2 / 3;
+        margin-inline: 0;
+      }
+      .map-frame .terrain-landscape { display: none; }
+      .map-frame .terrain-portrait { display: block; }
+      .map-frame .location { transform: translate(-50%, -92%); }
+      .resources { top: 7px; right: 7px; }
+      .actor { width: clamp(17px, 4.25cqw, 24px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+      .actor { will-change: auto; }
+      .map-camera, .army-drawer { transition: none !important; }
+    }
+
+    @media (max-width: 700px) {
+      .army-toggle { bottom: max(9px, env(safe-area-inset-bottom)); min-height: 44px; gap: 7px; padding: 0 12px; font-size: 10px; }
+      .army-drawer { width: calc(100vw - 12px); max-height: 76svh; padding: 0 10px max(11px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+      .drawer-grip { margin: 7px auto 9px; }
+      .drawer-head { align-items: flex-start; margin-bottom: 9px; }
+      .drawer-heading h2 { font-size: 18px; }
+      .drawer-heading p { max-width: 240px; font-size: 9px; }
+      .army-total { padding: 5px 7px; font-size: 9px; }
+      .balance-strip { grid-template-columns: 1fr; gap: 6px; margin-top: 8px; }
+      .balance-box { padding: 7px 9px; font-size: 9px; }
+      .supply-drop { transform: translate(-50%, -50%) scale(.88); }
+    }
+    @media (max-width: 820px) and (orientation: portrait) {
+      .drawer-cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+        overflow: visible;
+        padding: 2px 0 8px;
+      }
+      .drawer-cards .recruit-card {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex-direction: column;
+        align-self: stretch;
+        gap: 5px;
+        padding: 6px 5px;
+        border-radius: 12px;
+      }
+      .drawer-cards .card-top {
+        display: flex;
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 7px;
+        margin: 0;
+      }
+      .drawer-cards .card-title { min-height: 30px; text-align: center; }
+      .drawer-cards .card-title h4 { margin: 0; font-size: clamp(9px, 3.2vw, 14px); line-height: 1.05; overflow-wrap: anywhere; }
+      .drawer-cards .role-pill { gap: 3px; padding: 3px 4px; font-size: 7px; }
+      .drawer-cards .role-pill::before { width: 5px; height: 5px; }
+      .drawer-cards .card-portrait {
+        align-self: center;
+        width: min(100%, 148px);
+        height: auto;
+        aspect-ratio: 1;
+        flex: 0 0 auto;
+        min-width: 0;
+        max-width: none;
+        border-radius: 13px;
+      }
+      .drawer-cards .owned-line { flex-direction: row; align-items: center; justify-content: space-between; gap: 2px; min-height: 18px; margin: 0; font-size: clamp(7px, 2.1vw, 9px); white-space: nowrap; }
+      .drawer-cards .owned-line strong { font-size: 13px; font-weight: 1000; }
+      .drawer-cards .card-cost { min-height: 38px; align-content: center; align-items: center; justify-content: center; gap: 3px 4px; margin: 0 auto; text-align: center; }
+      .drawer-cards .cost-chip { align-self: flex-start; padding: 3px 5px; border-radius: 6px; font-size: clamp(7px, 2vw, 9px); line-height: 1.1; white-space: nowrap; }
+      .drawer-cards .recruit-button { width: 100%; min-height: 38px; margin-top: auto; padding: 4px 2px; border-radius: 9px; font-size: clamp(8px, 2.4vw, 10px); line-height: 1.05; }
+      .mobile-slider-hint { display: none; }
+    }
+
+    @media (max-width: 920px) and (orientation: landscape) {
+      body { padding: 5px 0; }
+      .toolbar { margin-bottom: 6px; padding: 6px 10px; border-radius: 11px; }
+      h1 { font-size: 18px; }
+      .eyebrow { margin-bottom: 1px; font-size: 8px; }
+      .subtitle { margin-top: 1px; font-size: 9px; }
+      .control-button { min-height: 32px; padding: 0 8px; font-size: 10px; }
+      .map-frame { border-width: 3px; border-radius: 11px; }
+      .actor { width: clamp(17px, 1.65cqw, 30px); }
+      .legend { margin-top: 5px; padding: 5px 8px; font-size: 9px; }
+    }
+
+    @media (max-width: 920px) and (orientation: landscape) {
+      .army-drawer { max-height: 84svh; padding-inline: 10px; }
+      .drawer-grip { margin: 5px auto 7px; }
+      .drawer-head { margin-bottom: 7px; }
+      .drawer-heading h2 { font-size: 18px; }
+      .drawer-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      .drawer-cards .recruit-card {
+        box-sizing: border-box;
+        grid-template-columns: minmax(0, 1.2fr) minmax(88px, 1fr);
+        grid-template-rows: 20px 18px 124px;
+        align-items: stretch;
+        gap: 4px 7px;
+        height: 184px;
+        min-height: 184px;
+        padding: 6px;
+      }
+      .drawer-cards .card-top { display: contents; }
+      .drawer-cards .card-title { grid-column: 1; grid-row: 1; align-self: center; min-height: 0; width: auto; text-align: left; }
+      .drawer-cards .card-title h4 { overflow: hidden; margin: 0; font-size: 12px; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
+      .drawer-cards .card-portrait {
+        box-sizing: border-box;
+        grid-column: 1;
+        grid-row: 3;
+        align-self: start;
+        justify-self: center;
+        width: 124px !important;
+        min-width: 124px !important;
+        max-width: 124px !important;
+        height: 124px !important;
+        flex: 0 0 124px !important;
+        aspect-ratio: auto;
+        border-radius: 11px;
+      }
+      .drawer-cards .owned-line {
+        grid-column: 1;
+        grid-row: 2;
+        display: flex;
+        min-height: 0;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 5px;
+        margin: 0;
+        font-size: 9px;
+        white-space: nowrap;
+      }
+      .drawer-cards .owned-line strong { font-size: 13px; }
+      .drawer-cards .card-cost {
+        box-sizing: border-box;
+        grid-column: 2;
+        grid-row: 3;
+        align-content: flex-start;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 3px 4px;
+        margin: 0;
+        padding: 2px 0 41px;
+        text-align: left;
+      }
+      .drawer-cards .cost-chip { padding: 3px 4px; font-size: 8px; }
+      .drawer-cards .recruit-button {
+        grid-column: 2;
+        grid-row: 3;
+        align-self: end;
+        width: 100%;
+        min-height: 36px;
+        margin: 0;
+        font-size: 9px;
+      }
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .drawer-cards .card-cost { width: 100%; align-items: flex-start; justify-content: flex-start; text-align: left; }
+      .drawer-cards .cost-chip { align-self: flex-start; text-align: left; }
+    }
+
+    .army-drawer .card-slider-controls { display:flex; align-items:center; justify-content:flex-end; gap:7px; margin:0 0 7px; }
+    .army-drawer .card-slider-controls button { display:grid; width:28px; height:26px; place-items:center; border:1px solid #d0ddc5; border-radius:8px; color:#3f6849; background:#f7f9ef; font-size:16px; font-weight:900; cursor:pointer; }
+    .army-drawer .card-slider-controls button:disabled { opacity:.4; cursor:default; }
+    .army-drawer .card-slider-position { min-width:66px; color:#607665; font-size:10px; font-weight:900; text-align:center; }
+    .army-drawer .drawer-cards { display:flex; grid-template-columns:none; gap:8px; overflow-x:auto; overflow-y:hidden; padding:2px 1px 9px; scroll-snap-type:x mandatory; scroll-behavior:smooth; scrollbar-width:thin; }
+    .army-drawer .drawer-cards > .recruit-card,
+    .army-drawer .drawer-cards > .trap-card { box-sizing:border-box; display:flex!important; flex:0 0 calc((100% - 16px) / 3); flex-direction:column; align-items:stretch; gap:5px; min-width:0; min-height:0; height:auto; padding:8px; border:1px solid #d5e0cb; border-radius:14px; background:linear-gradient(180deg,rgba(255,254,248,.88),rgba(247,248,236,.82)); scroll-snap-align:start; }
+    .army-drawer .drawer-cards .card-top { display:flex; flex-direction:column-reverse; align-items:stretch; gap:5px; margin:0; }
+    .army-drawer .drawer-cards .card-title { display:flex; min-height:35px; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:100%; text-align:center; }
+    .army-drawer .drawer-cards .card-title h4 { margin:0; font:700 clamp(10px,1.2vw,14px)/1.05 Georgia,serif; text-align:center; overflow-wrap:anywhere; }
+    .army-drawer .drawer-cards .role-pill { gap:3px; padding:3px 5px; font-size:7px; }
+    .army-drawer .drawer-cards .role-pill::before { width:5px; height:5px; }
+    .army-drawer .drawer-cards .role-pill.trap { color:#815239; border-color:#e5c89c; background:#fbf0d9; }
+    .army-drawer .drawer-cards .role-pill.trap::before { background:#d58b43; }
+    .army-drawer .drawer-cards .card-portrait { box-sizing:border-box; display:block; align-self:center; width:min(100%,150px); height:auto; min-width:0; max-width:100%; aspect-ratio:1; flex:0 0 auto; border-radius:13px; }
+    .army-drawer .drawer-cards .card-portrait .sprite { inset:0; background-repeat:no-repeat; background-size:600% 500%; }
+    .army-drawer .drawer-cards .card-portrait.storyboard-30 .sprite { animation:portrait-storyboard-30 4.2s steps(1,end) infinite; }
+    .army-drawer .drawer-cards .card-portrait.storyboard-40 .sprite { background-size:800% 500%; background-position:0% 0%; animation:portrait-storyboard-40 5.6s steps(1,end) infinite; transform:none; }
+    .army-drawer .drawer-cards .card-desc { display:none; }
+    .army-drawer .drawer-cards .owned-line { display:none; }
+    .army-drawer .drawer-cards .trap-card > .card-top { display:contents; }
+    .army-drawer .drawer-cards .trap-card h3 { display:none; }
+    .army-drawer .drawer-cards .trap-card p { display:none; }
+    .army-drawer .drawer-cards .trap-status { min-height:15px; margin:0; color:#607665; font-size:8px; font-weight:800; text-align:center; }
+    .army-drawer .drawer-cards .card-cost { display:flex; min-height:34px; align-content:center; align-items:center; justify-content:center; flex-wrap:wrap; gap:3px; margin:0; text-align:center; }
+    .army-drawer .drawer-cards .cost-chip { align-self:center; padding:3px 4px; border-radius:6px; font-size:clamp(7px,1vw,9px); line-height:1.1; white-space:nowrap; }
+    .army-drawer .drawer-cards .recruit-button,
+    .army-drawer .drawer-cards .trap-action { width:100%; min-height:36px; margin-top:auto; padding:4px 3px; border:1px solid #547e5b; border-radius:9px; color:#fffdf5; background:#628b65; font-size:clamp(8px,.95vw,10px); font-weight:900; line-height:1.05; cursor:pointer; }
+    .army-drawer .drawer-cards .trap-action:disabled { opacity:.62; cursor:default; }
+    @media (max-width:820px) and (orientation:portrait) {
+      .army-drawer .drawer-cards { gap:5px; }
+      .army-drawer .drawer-cards > .recruit-card,
+      .army-drawer .drawer-cards > .trap-card { flex-basis:calc((100% - 10px) / 3); gap:4px; padding:6px 4px; border-radius:11px; }
+      .army-drawer .drawer-cards .card-title { min-height:34px; }
+      .army-drawer .drawer-cards .card-title h4 { font-size:clamp(9px,2.8vw,12px); }
+      .army-drawer .drawer-cards .card-portrait { width:100%; max-width:148px; border-radius:11px; }
+      .army-drawer .drawer-cards .card-cost { min-height:32px; gap:2px; }
+      .army-drawer .drawer-cards .cost-chip { font-size:clamp(6px,1.9vw,8px); }
+      .army-drawer .drawer-cards .recruit-button,
+      .army-drawer .drawer-cards .trap-action { min-height:34px; font-size:clamp(7px,2.1vw,9px); }
+    }
+    @media (max-width:920px) and (orientation:landscape) {
+      .army-drawer .drawer-cards > .recruit-card,
+      .army-drawer .drawer-cards > .trap-card { flex-basis:calc((100% - 16px) / 3); }
+      .army-drawer .drawer-cards .card-portrait { max-width:min(22vh,130px); }
+    }
+    @media (max-width:700px) {
+      .league-row { grid-template-columns:25px 54px minmax(0,1fr); gap:4px; padding:6px 5px; }
+      .league-avatar { width:50px; height:50px; }
+      .house-link { width:min(116px,38vw); }
+      .estate-body { padding:10px; }
+      .estate-features { grid-template-columns:1fr; }
+      .estate-stat { padding:7px; }
+      .estate-stat strong { font-size:13px; }
+    }
+    @media (max-width:820px) and (orientation:portrait) { .league-avatar { width:50px; height:50px; } }
+    @media (max-width:1100px) { .estate-overview { grid-template-columns:1fr; } .estate-gallery { grid-template-columns:repeat(2,minmax(0,200px)); } }
+    @media (max-width:700px) { .estate-gallery { grid-template-columns:200px; justify-content:center; } .estate-view { width:200px; } .estate-view-art { width:200px; height:200px; } .house-link .estate-thumb { width:44px; height:44px; flex-basis:44px; } .league-homes { overflow-x:auto; } }
+  </style>
+<link rel="stylesheet" href="./office-patrol.css">
+<script>
+  if(window.parent!==window&&new URLSearchParams(location.search).get("profile")==="overlay"){
+    document.documentElement.classList.add("embedded-traveler");
+  }
+</script>
+<style>
+  html.embedded-traveler,html.embedded-traveler body{background:transparent!important;min-width:0!important;margin:0;overflow:hidden}
+  .embedded-traveler .page{display:none!important}
+  .embedded-traveler #identityDialog{width:100%;max-width:none;max-height:100dvh;margin:auto}
+  .embedded-traveler #identityDialog::backdrop{background:transparent;backdrop-filter:none}
+  .embedded-traveler #identityDialog .identity-body{max-height:calc(100dvh - 72px)}
+</style>
+<style>
+  body:has(#battleDialog[open]) :is(.world,.estate-patrol-layer,#estateFeatures) * { animation-play-state:paused!important }
+  html.embedded-raid,html.embedded-raid body { margin:0; padding:0; min-width:0; overflow:hidden; background:transparent }
+  .embedded-raid .page { display:none!important }
+  .embedded-raid #battleDialog { inset:0; width:100%;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:0 }
+  .embedded-raid #battleDialog::backdrop { background:transparent;backdrop-filter:none }
+</style>
+<script>
+  if(window.parent!==window&&new URLSearchParams(location.search).has("overlayRaid")){
+    document.documentElement.classList.add("embedded-raid");
+  }
+</script>
+<link rel="stylesheet" href="./office-portrait-theme.css">
+<link rel="stylesheet" href="./office-layout.css?v=8">
+</head>
+<body>
+  <main class="page">
+    <section id="mapFrame" class="map-frame" aria-label="Isometric player office map with walking patrols">
+      <div id="mapCamera" class="map-camera">
+        <img class="terrain terrain-landscape" src="maps/first-player-office-base.png" alt="">
+        <img class="terrain terrain-portrait" src="maps/first-player-office-base-portrait.png" alt="">
+        <div id="world" class="world"></div>
+        <div id="dropLayer" class="drop-layer" aria-label="Supply drops"></div>
+      </div>
+
+      <aside class="resources" aria-label="Player resources">
+        <div class="resource gold"><span class="resource-icon" aria-hidden="true">$</span><span><b id="goldValue" class="resource-value">1,250</b><small class="resource-label">Credits</small></span></div>
+        <div class="resource files"><span class="resource-icon" aria-hidden="true">≡</span><span><b id="filesValue" class="resource-value">18</b><small class="resource-label">Case files</small></span></div>
+        <div class="resource influence"><span class="resource-icon" aria-hidden="true">✦</span><span><b id="influenceValue" class="resource-value">8</b><small class="resource-label">Influence</small></span></div>
+      </aside>
+      <div class="office-profile-stack">
+      <button id="profileEntry" class="profile-entry" type="button" aria-haspopup="dialog" aria-controls="identityDialog">
+        <span class="profile-avatar" aria-hidden="true"><i></i></span><span class="profile-copy"><b id="profileDisplayName">Your Traveler</b><small><span id="profileRank">UNRANKED</span> · <span id="profilePoints">0 LP</span></small></span><span class="profile-lock" aria-hidden="true">✦</span>
+      </button>
+      <button id="openLeaderboard" class="leaderboard-open" type="button">BALLOON LEAGUE · OPEN TABLE</button>
+      </div>
+      <a class="tree-flight-link map-flight-link" href="/phaser2/tree-flight-workbook-v6.html?stress=1&amp;diag=full&amp;tree=svg&amp;labels=1&amp;layer3=products&amp;hover=default&amp;productsFromZoom=1.7&amp;mosaics=server&amp;candidateLimit=250&amp;tileSize=18&amp;l=demo-stress-sheet-0&amp;flight=1&amp;crows=1" target="_top"><span aria-hidden="true">🎈</span> TO THE TREE</a>
+  <button id="armyToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="armyDrawer">
+    <span class="toggle-plus" aria-hidden="true">+</span><span>OPEN ARMY &amp; TRAINING</span><span id="armyToggleCount" class="toggle-count">12</span>
+  </button>
+  <section id="armyDrawer" class="army-drawer" aria-label="Army and unit training" aria-hidden="true">
+    <div class="drawer-grip" aria-hidden="true"></div>
+    <header class="drawer-head">
+      <div class="drawer-heading"><h2>Your Army &amp; Training</h2></div>
+      <div class="drawer-head-actions"><span id="armyTotal" class="army-total">12 units</span><button id="closeArmy" class="drawer-close" type="button" aria-label="Close army panel">×</button></div>
+    </header>
+    <footer id="legend" class="legend">
+      <div class="status"><span class="dot"></span><span><strong id="unitCount">12 crew members</strong> · tap <strong>Paper &amp; Co.</strong> or open Army &amp; Training</span></div>
+      <span>Player office · rival legal firm · training center</span>
+    </footer>
+    <div class="card-slider-controls" aria-label="Recruit and trap cards">
+      <button id="cardSliderPrevious" type="button" aria-label="Previous cards">‹</button>
+      <span id="cardSliderPosition" class="card-slider-position" aria-live="polite">1–3 / 5</span>
+      <button id="cardSliderNext" type="button" aria-label="Next cards">›</button>
+    </div>
+    <div class="drawer-cards" id="officeCardSlider">
+      <article class="recruit-card" data-card="defense">
+        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="defense"><span class="sprite"></span></div><div class="card-title"><h4>Office Guard (3)</h4><span class="role-pill">DEFENSE</span></div></div>
+        <p class="card-desc">Keep a costly garrison at home to protect your office.</p>
+        <div class="card-cost"><span class="cost-chip">$280 Credits</span><span class="cost-chip files">3 Case Files</span></div>
+        <button class="recruit-button" type="button">Train Guard</button>
+      </article>
+      <article class="recruit-card" data-card="attack">
+        <div class="card-top"><div class="card-portrait storyboard-40" data-hero="attack"><span class="sprite"></span></div><div class="card-title"><h4>Trial Advocate (4)</h4><span class="role-pill attack">ATTACK</span></div></div>
+        <p class="card-desc">Fast offense with a talent for finding the weak clause.</p>
+        <div class="card-cost"><span class="cost-chip">$150 Credits</span><span class="cost-chip files">2 Case Files</span></div>
+        <button class="recruit-button" type="button">Train Advocate</button>
+      </article>
+      <article class="recruit-card" data-card="support">
+        <div class="card-top"><div class="card-portrait storyboard-30" data-hero="support"><span class="sprite"></span></div><div class="card-title"><h4>Case Analyst (5)</h4><span class="role-pill support">SUPPORT</span></div></div>
+        <p class="card-desc">Finds leverage and keeps nearby allies coordinated.</p>
+        <div class="card-cost"><span class="cost-chip">$120 Credits</span><span class="cost-chip files">1 Case File</span><span class="cost-chip">1 Influence</span></div>
+        <button class="recruit-button" type="button">Train Analyst</button>
+      </article>
+      <article class="trap-card" data-trap="mine">
+        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Laser Mine Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
+        <h3>Laser mine strip</h3><p>Motion beams trigger a single-use blast across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
+        <div class="card-cost"><span class="cost-chip">$560 Credits</span><span class="cost-chip files">6 Case Files</span><span class="cost-chip">3 Influence</span></div>
+        <button class="trap-action" type="button">Build mine strip</button>
+      </article>
+      <article class="trap-card" data-trap="net">
+        <div class="card-top"><div class="card-portrait storyboard-30"><span class="sprite"></span></div><div class="card-title"><h4>Capture Net Strip</h4><span class="role-pill trap">TRAP · 0/1</span></div></div>
+        <h3>Capture net strip</h3><p>Pressure plates release a weighted net across one raid lane.</p><span class="trap-status" data-trap-status>Not installed · 0/1</span>
+        <div class="card-cost"><span class="cost-chip">$640 Credits</span><span class="cost-chip files">7 Case Files</span><span class="cost-chip">4 Influence</span></div>
+        <button class="trap-action" type="button">Build net strip</button>
+      </article>
+    </div>
+  </section>
+    </section>
+  </main>
+
+  <dialog id="officeDialog" aria-labelledby="officeTitle">
+    <header class="office-header">
+      <div class="office-title">
+        <img class="office-thumb" src="buildings/office-modern-01.png" alt="">
+        <div>
+          <h2 id="officeTitle">Paper &amp; Co. Office</h2>
+          <p>Train a crew member. New recruits join the patrol outside.</p>
+        </div>
+      </div>
+      <button class="close-button" id="closeOffice" type="button" aria-label="Close office">×</button>
+    </header>
+    <div class="office-content">
+      <div class="office-live-scene" aria-label="A small animated crew training scene">
+        <span class="scene-tag">CREW TRAINING · LIVE</span>
+        <span class="mini-unit one"></span>
+        <span class="mini-unit two"></span>
+        <span class="mini-unit three"></span>
+      </div>
+      <div class="section-heading">
+        <h3>Ready to build the team?</h3>
+        <span>Recruitment happens in the field panel.</span>
+      </div>
+      <button id="openArmyButton" class="control-button primary" type="button">Open Army &amp; Training&nbsp; ↓</button>
+    </div>
+  </dialog>
+  <dialog id="identityDialog" aria-labelledby="identityTitle">
+    <header class="identity-header"><div><h2 id="identityTitle">Your Traveler</h2><p>Your name and mark appear on the office map and in the league.</p></div><div class="identity-header-actions"><a class="tree-flight-link" href="/phaser2/tree-flight-workbook-v6.html?stress=1&amp;diag=full&amp;tree=svg&amp;labels=1&amp;layer3=products&amp;hover=default&amp;productsFromZoom=1.7&amp;mosaics=server&amp;candidateLimit=250&amp;tileSize=18&amp;l=demo-stress-sheet-0&amp;flight=1&amp;crows=1" target="_top"><span aria-hidden="true">🎈</span> TO THE TREE</a><button class="close-button" id="closeIdentity" type="button" aria-label="Close traveler profile">×</button></div></header>
+    <div class="identity-body">
+      <section class="identity-current" aria-live="polite"><span class="profile-avatar" aria-hidden="true"><i></i></span><div class="identity-current-copy"><b id="identityName">Your Traveler</b><span id="identityRank" class="identity-rank">WAYFARER</span><span class="identity-points"><span id="identityPoints">0</span> LEAGUE POINTS</span><p id="identityHint">Personalize your traveler, logo and place on the tree.</p><div class="identity-current-actions"><button id="openLeagueFromIdentity" class="identity-small-button primary" type="button">TOURNAMENT TABLE</button></div></div></section>
+      <nav class="identity-tabs" role="tablist" aria-label="Traveler profile settings">
+        <button class="identity-tab" id="identityTabName" type="button" role="tab" aria-controls="identityPanelName" aria-selected="true" data-panel="identityPanelName">NAME &amp; AVATAR</button>
+        <button class="identity-tab" id="identityTabLogo" type="button" role="tab" aria-controls="identityPanelLogo" aria-selected="false" data-panel="identityPanelLogo">YOUR LOGO</button>
+        <button class="identity-tab" id="identityTabTree" type="button" role="tab" aria-controls="identityPanelTree" aria-selected="false" data-panel="identityPanelTree">TREE PLACE</button>
+        <button class="identity-tab" id="identityTabCode" type="button" role="tab" aria-controls="identityPanelCode" aria-selected="false" data-panel="identityPanelCode">I HAVE A CODE</button>
+      </nav>
+      <section id="identityPanelName" class="identity-panel" role="tabpanel" aria-labelledby="identityTabName">
+        <h3>Your name &amp; traveler</h3>
+        <p>Choose a name that is not already used by another traveler in this season.</p>
+        <form id="identityNameForm"><label class="identity-label" for="identityNameInput">Display name</label><div class="identity-form-row"><input id="identityNameInput" class="identity-input" type="text" maxlength="20" autocomplete="nickname" placeholder="3–20 characters"><button class="identity-small-button primary" type="submit">SAVE NAME</button></div><p id="identityNameMessage" class="identity-message" role="status"></p></form>
+        <div class="identity-gate" id="avatarAccessNote">Avatar changes unlock at 300 LP, or instantly with your personal access code.</div>
+        <div id="identityAvatarGrid" class="identity-avatar-grid" role="group" aria-label="Choose one of 30 traveler portraits"></div>
+      </section>
+      <section id="identityPanelLogo" class="identity-panel" role="tabpanel" aria-labelledby="identityTabLogo" hidden>
+        <h3>Your personal logo</h3>
+        <p>Add or replace your logo. It appears beside your traveler in the league; custom identity unlocks at 1,800 LP or with your access code.</p>
+        <div class="identity-logo-box"><span id="identityLogoPreview" class="identity-logo-preview"><span>LOGO<br>PREVIEW</span></span><div class="identity-logo-actions"><input id="identityLogoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden><button id="chooseIdentityLogo" class="identity-small-button" type="button">CHOOSE LOGO</button><small id="identityLogoFileName">PNG, JPG or WebP · up to 700 KB</small><button id="clearIdentityLogo" class="identity-small-button" type="button" hidden>REMOVE LOGO</button></div></div>
+        <label class="identity-label" for="identityLogoName">Logo label</label><div class="identity-form-row"><input id="identityLogoName" class="identity-input" type="text" maxlength="32" placeholder="Your brand or mark"><button id="saveIdentityLogo" class="identity-small-button primary" type="button">SAVE LOGO</button></div><p id="identityLogoMessage" class="identity-message" role="status"></p>
+      </section>
+      <section id="identityPanelTree" class="identity-panel" role="tabpanel" aria-labelledby="identityTabTree" hidden>
+        <h3>Place your logo on the tree</h3>
+        <p id="identityPlacementCopy">League points open higher branches. A personal code includes two moves to the first branch.</p>
+        <div class="identity-track" role="progressbar" aria-label="Progress to custom identity unlock"><i id="identityProgressFill"></i></div>
+        <div class="identity-boost-status"><strong id="identityPlacementRank">ROOT · STARTER BRANCH</strong><span id="identityBoostCount">0 / 2 MOVES</span></div>
+        <button id="identityBoostButton" class="identity-small-button primary" type="button">PLACE LOGO ON FIRST BRANCH</button>
+        <form id="identityBoostRequest" hidden><label class="identity-label" for="identityBoostReason">Request another tree lift</label><textarea id="identityBoostReason" class="identity-textarea" maxlength="240" placeholder="Add a short note for the administrator"></textarea><button class="identity-small-button primary" type="submit">SEND ADMIN REQUEST</button></form>
+        <p id="identityBoostMessage" class="identity-message" role="status"></p>
+        <p class="identity-milestones"><b>League milestones:</b> 300 LP · first branch &nbsp; 800 LP · higher branch &nbsp; 1,800 LP · custom identity &nbsp; 3,500 LP · crown canopy.</p>
+      </section>
+      <section id="identityPanelCode" class="identity-panel" role="tabpanel" aria-labelledby="identityTabCode" hidden>
+        <h3>Have a personal access code?</h3>
+        <p>Your code unlocks unlimited avatar and logo changes plus two first-branch moves.</p>
+        <form id="identityCodeForm"><label class="identity-label" for="identityCodeInput">Access code</label><div class="identity-form-row"><input id="identityCodeInput" class="identity-input" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" placeholder="Enter your code"><button class="identity-small-button primary" type="submit">APPLY CODE</button></div><p id="identityCodeMessage" class="identity-message" role="status"></p></form>
+        <button id="identityUnlockButton" class="identity-paid-button" type="button">REQUEST ONE-TIME UNLOCK · $10</button>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="leaderboardDialog" aria-labelledby="leaderboardTitle">
+    <header class="league-header"><div><h2 id="leaderboardTitle">Balloon League</h2><p class="league-season"><span class="league-chip">SEASON TABLE</span><span>Season 01 · standings, traveler portraits and tree estates</span></p></div><button class="close-button" id="closeLeaderboard" type="button" aria-label="Close league table">×</button></header>
+    <div class="league-content"><p class="league-intro"><span>Choose a rival estate to inspect its home, office map, strength, traps and raid team. Start the raid from its details.</span><a class="leaderboard-open" href="house-map-review/" target="_blank" rel="noopener">HOUSE STYLE PREVIEW · 7</a><strong id="leaguePlayerPlace">Your place: #21</strong></p><div id="leaderboardRows" class="league-rows" aria-live="polite"></div></div>
+  </dialog>
+  <dialog id="battleDialog" aria-label="Rival office battle">
+    <iframe id="battleFrame" title="Separate battle module" src="about:blank" loading="lazy"></iframe>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="league-data.js"></script>
+  <script type="module">
+    import { portrait, showEstateDetails } from "./branch-estates-office.js";
+    (async () => {
+      "use strict";
+
+      const world = document.getElementById("world");
+      const mapFrame = document.getElementById("mapFrame");
+      const mapCamera = document.getElementById("mapCamera");
+      const dropLayer = document.getElementById("dropLayer");
+      const legend = document.getElementById("legend");
+      const dialog = document.getElementById("officeDialog");
+      const armyDrawer = document.getElementById("armyDrawer");
+      const armyToggle = document.getElementById("armyToggle");
+      const battleDialog = document.getElementById("battleDialog");
+      const embeddedRaid=document.documentElement.classList.contains("embedded-raid");
+      const battleFrame = document.getElementById("battleFrame");
+      const toastElement = document.getElementById("toast");
+      const identityDialog = document.getElementById("identityDialog");
+      const leaderboardDialog = document.getElementById("leaderboardDialog");
+      const leaderboardRows = document.getElementById("leaderboardRows");
+      const PROFILE_SCORE_KEY = "logotree.leaguePoints.v1";
+      const GAME_SESSION_KEY = "logotree.previewGameSession.homesPreview.v1";
+      const GAME_SNAPSHOT_KEY = "logotree.previewGameSnapshot.homesPreview.v1";
+      const GAME_STATE_API = "/phaser2/flight-league-preview-20261213-homes/api/state";
+      function getGameSessionId(){try{let id=localStorage.getItem(GAME_SESSION_KEY);if(!/^[a-f0-9-]{36}$/.test(id||"")){id=crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,char=>{const value=Math.random()*16|0;return(char==="x"?value:(value&3|8)).toString(16);});localStorage.setItem(GAME_SESSION_KEY,id);}return id;}catch{return "";}}
+      const gameSessionId=getGameSessionId();
+      let gameStateReady=false,gameStateSaveTimer=0;
+      const RAID_STATE_KEY = "logotree.officeRaidState.v1";
+      const TREEHOUSE_KEY = "logotree.treehouseBuilt.v1";
+      const TRAVELER_AVATAR_KEY = "logotree.travelerOfficeAvatar.v1";
+      const IDENTITY_STATE_KEY = "logotree.identitySettings.homesPreview.v1";
+      const IDENTITY_REQUESTS_KEY = "logotree.identityRequests.homesPreview.v1";
+      const PROFILE_ACCESS_CODE = "MHK-TRV-7Q4N-26";
+      const PLAYER_ESTATE_ID_KEY = "logotree.playerEstateId.v1";
+      const PLAYER_ESTATE_STYLE_KEY = "logotree.playerEstateStyle.v1";
+      const ESTATE_MAP_FILES = ["office-map-48217-summer.jpg","office-map-73104-autumn.jpg","office-map-25863-fallout.jpg","office-map-94612-industrial.jpg","office-map-37085-spring.jpg","office-map-61549-winter.jpg","office-map-80231-lunar.jpg"];
+      const ESTATE_THUMB_SHEET = "house-map-review/assets/estate-thumbnails-3x3.jpg";
+      const ESTATE_PLAN_SHEET = "house-map-review/assets/estate-plans-3x3.jpg";
+      const ESTATE_MAP_ASSET_ROOT = "house-map-review/assets/";
+      const TRAVELER_AVATAR_SHEET = "units/storyboards/traveler-office-avatars-30.png";
+      const LEAGUE_DATA = window.LOGOTREE_LEAGUE_DATA;
+      const PROFILE_RANKS = LEAGUE_DATA.rankTiers;
+      function loadIdentityState(){
+        const defaults={nickname:"Your Traveler",logoData:"",logoFileName:"",logoLabel:"",hasCode:false,firstBranchMoves:0,lastBoostRequestAt:0};
+        try{const saved=JSON.parse(localStorage.getItem(IDENTITY_STATE_KEY)||"{}");return {...defaults,...saved,firstBranchMoves:Math.max(0,Math.min(2,Number(saved.firstBranchMoves)||0)),hasCode:saved.hasCode===true};}catch{return defaults;}
+      }
+      let identityState=loadIdentityState();
+      function saveIdentityState(){try{localStorage.setItem(IDENTITY_STATE_KEY,JSON.stringify(identityState));}catch{showToast("Profile storage is full · remove the logo and try a smaller file.");}scheduleGameStateSave();}
+      const portraitQuery = window.matchMedia("(max-width: 820px) and (orientation: portrait)");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const officePool = [
+        { src: "buildings/office-modern-01.png", name: "PAPER & CO." },
+        { src: "buildings/office-modern-02.png", name: "NORTHSTAR LEGAL" }
+      ];
+      const trainingCenter = { src: "buildings/training-center.png", name: "TRAINING CENTER" };
+
+      const walkers = [
+        { atlas: "units/attacker-walk-atlas-a.png", row: 0, rows: 5, gait: "walk", role: "support", name: "Associate" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 1, rows: 5, gait: "walk", role: "attack", name: "Field Counsel" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 2, rows: 5, gait: "walk", role: "defense", name: "Senior Partner" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 3, rows: 5, gait: "walk", role: "attack", name: "Trial Counsel" },
+        { atlas: "units/attacker-walk-atlas-a.png", row: 4, rows: 5, gait: "walk", role: "support", name: "Brief Clerk" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 0, rows: 5, gait: "walk", role: "support", name: "Case Investigator" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 1, rows: 5, gait: "walk", role: "support", name: "Legal Analyst" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 2, rows: 5, gait: "walk", role: "attack", name: "Barrister" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 3, rows: 5, gait: "walk", role: "defense", name: "Records Clerk" },
+        { atlas: "units/attacker-walk-atlas-b.png", row: 4, rows: 5, gait: "walk", role: "defense", name: "Partner" }
+      ];
+      const guardUnit = { atlas: "units/guard-spritesheet-4x4.png", row: 0, rows: 4, attackRow: 1, gait: "walk", role: "defense", name: "Office Guard" };
+      const trialUnit = { atlas: "units/trial-attorney-spritesheet-4x4.png", row: 0, rows: 4, attackRow: 1, gait: "walk", role: "attack", name: "Trial Attorney" };
+      const associateUnit = { atlas: "units/associate-attorney-spritesheet-4x4.png", row: 0, rows: 4, attackRow: 2, gait: "walk", role: "support", name: "Office Associate" };
+      const crewCatalog = [guardUnit, trialUnit, associateUnit, ...walkers.slice(0, 9)];
+      const recruitCards = {
+        defense: { person: guardUnit, name: "Office Guard", role: "defense", hp: 190, vsCrew: 14, vsOffice: 6, cost: { gold: 280, files: 3, influence: 0 } },
+        attack: { person: trialUnit, name: "Trial Advocate", role: "attack", hp: 112, vsCrew: 22, vsOffice: 18, cost: { gold: 150, files: 2, influence: 0 } },
+        support: { person: walkers[4], name: "Case Analyst", role: "support", hp: 100, vsCrew: 18, vsOffice: 7, cost: { gold: 120, files: 1, influence: 1 } }
+      };
+      const trapCatalog = {
+        mine: { name: "Laser mine strip", image: "units/storyboards/laser-mine-strip-30f.png", cost: { gold: 560, files: 6, influence: 3 } },
+        net: { name: "Capture net strip", image: "units/storyboards/capture-net-strip-30f.png", cost: { gold: 640, files: 7, influence: 4 } }
+      };
+      const fieldStatuses = [
+        "Clause spotted", "Still on record", "Due diligence", "A brief objection", "Exhibit A secured", "Noted for appeal",
+        "Calmly proceeding", "Within policy", "The file is watching", "Waiting on counsel", "Motion carried", "Coffee pending",
+        "No loose ends", "Confidence: documented", "Checking the footnotes", "Proceeding professionally"
+      ];
+      const supplyCycle = [
+        { type: "credits", amount: 160, className: "credits", label: "+160" },
+        { type: "files", amount: 2, className: "files", label: "+2 files" },
+        { type: "influence", amount: 1, className: "influence", label: "+1 influence" }
+      ];
+      const MAX_ARMY_SIZE = 18;
+
+      const routes = {
+        landscape: [
+          [[.30,.45],[.36,.51],[.40,.58],[.45,.65],[.52,.70],[.61,.72]],
+          [[.67,.34],[.64,.42],[.62,.50],[.68,.57],[.74,.64],[.82,.69]],
+          [[.31,.22],[.40,.18],[.49,.16],[.58,.17],[.66,.20],[.73,.26]],
+          [[.26,.70],[.36,.75],[.47,.78],[.58,.77],[.69,.74],[.78,.70]],
+          [[.09,.58],[.17,.64],[.27,.68],[.37,.70],[.47,.72],[.55,.73]],
+          [[.89,.43],[.85,.50],[.81,.58],[.80,.65],[.85,.70],[.91,.72]],
+          [[.29,.34],[.36,.40],[.44,.45],[.52,.47],[.60,.45],[.66,.42]]
+        ],
+        portrait: [
+          [[.34,.03],[.30,.11],[.32,.20],[.39,.28],[.47,.34]],
+          [[.25,.18],[.31,.27],[.39,.34],[.49,.39],[.58,.43]],
+          [[.63,.29],[.57,.37],[.50,.45],[.45,.52],[.50,.60]],
+          [[.34,.48],[.43,.55],[.52,.61],[.57,.69],[.50,.76]],
+          [[.53,.56],[.49,.64],[.43,.71],[.48,.78],[.60,.83]],
+          [[.24,.60],[.34,.67],[.43,.74],[.55,.79],[.67,.83]],
+          [[.63,.62],[.56,.70],[.49,.77],[.58,.85],[.69,.93]]
+        ]
+      };
+
+      const officeSlots = {
+        landscape: [{ x: 20, y: 60, w: 19 }, { x: 81, y: 54, w: 17 }],
+        portrait: [{ x: 70, y: 22, w: 36 }, { x: 27, y: 52, w: 35 }]
+      };
+      const academySlots = {
+        landscape: { x: 54, y: 70, w: 19 },
+        portrait: { x: 65, y: 85, w: 38 }
+      };
+      const resources = { gold: 1250, files: 18, influence: 8 };
+      function assignTravelerAvatar(){
+        try{
+          const saved=Number.parseInt(localStorage.getItem(TRAVELER_AVATAR_KEY)||"",10);
+          if(Number.isInteger(saved)&&saved>=0&&saved<30)return saved;
+          const fresh=Math.floor(Math.random()*30);
+          localStorage.setItem(TRAVELER_AVATAR_KEY,String(fresh));
+          return fresh;
+        }catch{return Math.floor(Math.random()*30);}
+      }
+      let assignedTravelerAvatar=assignTravelerAvatar();
+      function assignPlayerEstateStyle(){
+        try{
+          const saved=Number.parseInt(localStorage.getItem(PLAYER_ESTATE_STYLE_KEY)||"",10);
+          if(Number.isInteger(saved)&&saved>=0&&saved<7)return saved;
+          const fresh=Math.floor(Math.random()*7);
+          localStorage.setItem(PLAYER_ESTATE_STYLE_KEY,String(fresh));
+          return fresh;
+        }catch{return Math.floor(Math.random()*7);}
+      }
+      let playerEstateStyle=assignPlayerEstateStyle();
+      function assignPlayerEstatePublicId(){
+        try{
+          const saved=localStorage.getItem(PLAYER_ESTATE_ID_KEY)||"";
+          if(/^\d{5}$/.test(saved))return saved;
+          const fresh=String(10000+Math.floor(Math.random()*90000));
+          localStorage.setItem(PLAYER_ESTATE_ID_KEY,fresh);
+          return fresh;
+        }catch{return String(10000+Math.floor(Math.random()*90000));}
+      }
+      let playerEstatePublicId=assignPlayerEstatePublicId();
+      function getEstatePublicId(owner,home){
+        if(owner?.isPlayer&&home?.id==="player-office")return playerEstatePublicId;
+        if(/^\d{5}$/.test(String(home?.publicId||"")))return String(home.publicId);
+        const source=String((owner?.id||owner?.nickname||"estate")+":"+(home?.id||home?.name||"home"));
+        let hash=2166136261;
+        for(let index=0;index<source.length;index++)hash=Math.imul(hash^source.charCodeAt(index),16777619)>>>0;
+        return String(10000+(hash%90000));
+      }
+      function estateMapFile(style){return ESTATE_MAP_FILES[((Number(style)||0)%ESTATE_MAP_FILES.length+ESTATE_MAP_FILES.length)%ESTATE_MAP_FILES.length];}
+      function setEstatePreviewTile(node,style,plan=false){
+        const tile=((Number(style)||0)%7+7)%7,column=tile%3,row=Math.floor(tile/3);
+        node.style.backgroundImage=`url("${plan?ESTATE_PLAN_SHEET:ESTATE_THUMB_SHEET}")`;
+        node.style.backgroundSize="300% 300%";
+        node.style.backgroundPosition=`${column*50}% ${row*50}%`;
+      }
+      const trapStock = { mine: 0, net: 0 };
+      const trapTriggering = { mine: false, net: false };
+      const officeTrapNodes = new Map();
+      const securedOffices = new Set();
+      const requestedEstate = new URLSearchParams(location.search).get("estate");
+      let activeEstate = "player-office";
+      let estateDefenses = Object.create(null);
+      let estateCaptures = Object.create(null);
+      let pendingRaidHome = null;
+      const specRole = spec => spec.role || spec.person.role || "support";
+      const serializeSpec = spec => ({personName:spec.person.name,role:specRole(spec),recruitedName:spec.recruitedName||""});
+      function decodeDefenders(items) {
+        if (!Array.isArray(items)) return [];
+        return items.slice(0, MAX_ARMY_SIZE).flatMap(item => {
+          const person = crewCatalog.find(candidate => candidate.name===item?.personName);
+          return person ? [{person,role:"defense",recruitedName:item.recruitedName||""}] : [];
+        });
+      }
+      function storeActiveEstateDefense() {
+        estateDefenses[activeEstate] = {
+          crew:unitSpecs.filter(spec=>specRole(spec)==="defense").map(serializeSpec),
+          mine:trapStock.mine?1:0,net:trapStock.net?1:0
+        };
+      }
+      function enterOwnedEstate() {
+        if (!estateDefenses["player-office"]) storeActiveEstateDefense();
+        if (requestedEstate && securedOffices.has(requestedEstate)) activeEstate = "conquered-" + requestedEstate;
+        const defense = estateDefenses[activeEstate] || {crew:[],mine:0,net:0};
+        unitSpecs = [...unitSpecs.filter(spec=>specRole(spec)!=="defense"), ...decodeDefenders(defense.crew)];
+        trapStock.mine=Number(defense.mine)?1:0;
+        trapStock.net=Number(defense.net)?1:0;
+        const themedHome=getPlayerHomes().find(item=>item.id===activeEstate);
+        mapFrame.dataset.estateTheme=String(themedHome?.style??playerEstateStyle);
+        if (activeEstate !== "player-office") {
+          const home = getPlayerHomes().find(item=>item.id===activeEstate);
+          const terrain = document.querySelector(".terrain-landscape");
+          if (home && terrain) terrain.src=ESTATE_MAP_ASSET_ROOT+estateMapFile(home.style);
+          mapFrame.setAttribute("aria-label","Office estate #"+(home?getEstatePublicId({},home):requestedEstate));
+          const mark=document.createElement("span");
+          mark.textContent="Estate #"+(home?getEstatePublicId({},home):requestedEstate);
+          mark.style.cssText="position:absolute;z-index:90;top:82px;left:12px;padding:5px 9px;border-radius:20px;background:#fff9dd;color:#30573f;font:700 11px system-ui";
+          mapFrame.append(mark);
+        }
+      }
+      let isPortrait = portraitQuery.matches;
+      let forcedPortrait = null;
+      let isPaused = false;
+      let rafId = 0;
+      let lastTime = 0;
+      let toastTimer = 0;
+      let cameraReturnTimer = 0;
+      let nextSupplyIndex = 0;
+      let ownOfficeAnchor = { x: 0.24, y: 0.59 };
+      let officeOrder = shuffle(officePool);
+      let unitSpecs = shuffle(crewCatalog).map(person => ({ person }));
+      let actors = [];
+      let routeOccupancy = [];
+
+      function makeGameStateSnapshot(){
+        let flightResources={};try{flightResources=JSON.parse(localStorage.getItem("logotree.flightResources.v1")||"{}");}catch{}
+        let treehouseBuilt=null;try{treehouseBuilt=localStorage.getItem(TREEHOUSE_KEY);}catch{}
+        storeActiveEstateDefense();
+        const primary = estateDefenses["player-office"] || {crew:[],mine:0,net:0};
+        const shared = unitSpecs.filter(spec=>specRole(spec)!=="defense").map(serializeSpec);
+        return {version:1,resources:{...resources},unitSpecs:[...shared,...primary.crew],traps:{mine:primary.mine,net:primary.net},securedOffices:[...securedOffices],identity:{...identityState},avatar:assignedTravelerAvatar,points:getLeaguePoints(),estate:{id:playerEstatePublicId,style:playerEstateStyle,defenses:estateDefenses,captures:estateCaptures},flightResources,treehouseBuilt,savedAt:Date.now()};
+      }
+      async function saveGameState(){
+        if(!gameStateReady)return;
+        const state=makeGameStateSnapshot();
+        try{localStorage.setItem(GAME_SNAPSHOT_KEY,JSON.stringify(state));}catch{}
+        if(!gameSessionId)return;
+        try{await fetch(`${GAME_STATE_API}/${gameSessionId}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(state),credentials:"same-origin",keepalive:true});}catch{}
+      }
+      function scheduleGameStateSave(){if(!gameStateReady)return;window.clearTimeout(gameStateSaveTimer);gameStateSaveTimer=window.setTimeout(saveGameState,350);}
+      function applyGameState(state){
+        if(!state||typeof state!=="object")return;
+        if(state.resources&&typeof state.resources==="object"){for(const key of ["gold","files","influence"]){const value=Number(state.resources[key]);if(Number.isFinite(value)&&value>=0)resources[key]=Math.floor(value);}}
+        if(Array.isArray(state.unitSpecs)){const catalog=[...crewCatalog,...Object.values(recruitCards).map(item=>item.person)];const restored=state.unitSpecs.slice(0,MAX_ARMY_SIZE*2).map(item=>{const person=catalog.find(candidate=>candidate.name===item.personName);return person?{person,role:item.role||person.role||"support",...(item.recruitedName?{recruitedName:item.recruitedName}:{})}:null;}).filter(Boolean);unitSpecs=restored;}
+        if(state.traps&&typeof state.traps==="object"){trapStock.mine=Number(state.traps.mine)?1:0;trapStock.net=Number(state.traps.net)?1:0;}
+        if(Array.isArray(state.securedOffices)){securedOffices.clear();state.securedOffices.filter(item=>typeof item==="string").forEach(item=>securedOffices.add(item));}
+        if(state.identity&&typeof state.identity==="object"){identityState={...identityState,...state.identity,hasCode:state.identity.hasCode===true,firstBranchMoves:Math.max(0,Math.min(2,Number(state.identity.firstBranchMoves)||0))};try{localStorage.setItem(IDENTITY_STATE_KEY,JSON.stringify(identityState));}catch{}}
+        const avatar=Number(state.avatar);if(Number.isInteger(avatar)&&avatar>=0&&avatar<30){assignedTravelerAvatar=avatar;try{localStorage.setItem(TRAVELER_AVATAR_KEY,String(avatar));}catch{}}
+        const points=Number(state.points);if(Number.isFinite(points)&&points>=0){try{localStorage.setItem(PROFILE_SCORE_KEY,String(Math.floor(points)));}catch{}}
+        if(state.estate&&/^\d{5}$/.test(String(state.estate.id||""))){playerEstatePublicId=String(state.estate.id);try{localStorage.setItem(PLAYER_ESTATE_ID_KEY,playerEstatePublicId);}catch{}}
+        if(state.estate&&Number.isInteger(Number(state.estate.style))&&Number(state.estate.style)>=0&&Number(state.estate.style)<7){playerEstateStyle=Number(state.estate.style);try{localStorage.setItem(PLAYER_ESTATE_STYLE_KEY,String(playerEstateStyle));}catch{}}
+        estateDefenses=Object.assign(Object.create(null),state.estate?.defenses||{});
+        estateCaptures=Object.assign(Object.create(null),state.estate?.captures||{});
+        if(state.flightResources&&typeof state.flightResources==="object"){try{localStorage.setItem("logotree.flightResources.v1",JSON.stringify(state.flightResources));}catch{}}
+        if(typeof state.treehouseBuilt==="string"){try{localStorage.setItem(TREEHOUSE_KEY,state.treehouseBuilt);}catch{}}
+      }
+      async function restoreGameState(){
+        try{const cached=JSON.parse(localStorage.getItem(GAME_SNAPSHOT_KEY)||"null");applyGameState(cached);}catch{}
+        if(gameSessionId){try{const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),2200);const response=await fetch(`${GAME_STATE_API}/${gameSessionId}`,{signal:controller.signal,credentials:"same-origin",cache:"no-store"});window.clearTimeout(timer);if(response.ok){const result=await response.json();if(result.state&&Number(result.state.savedAt||0)>=Number(JSON.parse(localStorage.getItem(GAME_SNAPSHOT_KEY)||"{}")?.savedAt||0)){applyGameState(result.state);try{localStorage.setItem(GAME_SNAPSHOT_KEY,JSON.stringify(result.state));}catch{}}}}catch{}}
+        gameStateReady=true;
+      }
+
+      const frameX = [0, 33.333333, 66.666667, 100];
+      const frameY = rows => Array.from({ length: rows }, (_, i) => rows === 1 ? 0 : i * 100 / (rows - 1));
+
+      function shuffle(items) {
+        const copy = [...items];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function activeMode() { return isPortrait ? "portrait" : "landscape"; }
+
+      function makeLocation(item, slot, kind, own = false) {
+        const location = document.createElement(own ? "button" : "div");
+        location.className = `location ${kind}${own ? " player-office" : ""}`;
+        if (own) {
+          location.type = "button";
+          location.setAttribute("aria-label", "Enter Paper and Company office to train a crew");
+          location.addEventListener("click", openOffice);
+          ownOfficeAnchor = { x: slot.x / 100 + (isPortrait ? .075 : .075), y: slot.y / 100 - (isPortrait ? .035 : .025) };
+        }
+        location.style.setProperty("--x", `${slot.x}%`);
+        location.style.setProperty("--y", `${slot.y}%`);
+        location.style.setProperty("--w", `${slot.w}%`);
+        const image = document.createElement("img");
+        image.src = item.src;
+        image.alt = "";
+        image.draggable = false;
+        const label = document.createElement("span");
+        label.className = "nameplate";
+        label.textContent = item.name;
+        location.append(image, label);
+        if (own) {
+          const cue = document.createElement("span");
+          cue.className = "entry-cue";
+          cue.textContent = "↗ ENTER";
+          location.append(cue);
+        }
+        world.append(location);
+      }
+
+      function routeMetrics(route) {
+        const width = world.clientWidth;
+        const height = world.clientHeight;
+        const points = route.map(([x, y]) => ({ x: x * width, y: y * height }));
+        const lengths = [];
+        let total = 0;
+        for (let i = 0; i < points.length - 1; i++) {
+          const length = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+          lengths.push(length);
+          total += length;
+        }
+        return { points, lengths, total };
+      }
+
+      function pointAtDistance(metrics, distance) {
+        let rest = distance;
+        for (let i = 0; i < metrics.lengths.length; i++) {
+          const length = metrics.lengths[i];
+          if (rest <= length || i === metrics.lengths.length - 1) {
+            const a = metrics.points[i];
+            const b = metrics.points[i + 1];
+            const t = length ? Math.min(1, rest / length) : 0;
+            return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          }
+          rest -= length;
+        }
+        return metrics.points[0];
+      }
+
+      function closestRoutePosition(routesForMode, target) {
+        let best = { routeIndex: 0, distance: 0, d2: Infinity };
+        routesForMode.forEach((route, routeIndex) => {
+          const metrics = routeMetrics(route);
+          let travelled = 0;
+          metrics.points.forEach((point, pointIndex) => {
+            const d2 = (point.x - target.x * world.clientWidth) ** 2 + (point.y - target.y * world.clientHeight) ** 2;
+            if (d2 < best.d2) best = { routeIndex, distance: travelled, d2 };
+            travelled += metrics.lengths[pointIndex] || 0;
+          });
+        });
+        return best;
+      }
+
+      function makeActor(spec, withArrivalEffect = false) {
+        const person = spec.person;
+        const routeSet = routes[activeMode()];
+        let routeIndex;
+        let start;
+        if (withArrivalEffect) {
+          const target = {
+            x: Math.min(.94, ownOfficeAnchor.x + (Math.random() - .5) * .04),
+            y: Math.max(.04, ownOfficeAnchor.y + (Math.random() - .5) * .035)
+          };
+          const closest = closestRoutePosition(routeSet, target);
+          routeIndex = closest.routeIndex;
+          start = closest.distance;
+        } else {
+          routeIndex = actors.length % routeSet.length;
+        }
+        const metrics = routeMetrics(routeSet[routeIndex]);
+        const routeSlot = routeOccupancy[routeIndex] || 0;
+        routeOccupancy[routeIndex] = routeSlot + 1;
+        if (!withArrivalEffect) start = metrics.total * 2 * ((routeSlot + .5) / 3);
+        const actor = document.createElement("div");
+        actor.className = `actor${withArrivalEffect ? " spawned" : ""}`;
+        const quip = fieldStatuses[Math.floor(Math.random() * fieldStatuses.length)];
+        actor.title = `${spec.recruitedName || person.name} · ${quip}`;
+        actor.setAttribute("aria-label", actor.title);
+        const shadow = document.createElement("span");
+        shadow.className = "actor-shadow";
+        const sprite = document.createElement("span");
+        sprite.className = "sprite";
+        sprite.style.backgroundImage = `url("${person.atlas}")`;
+        sprite.style.backgroundSize = `400% ${person.rows === 5 ? 500 : 400}%`;
+        const impact = document.createElement("span");
+        impact.className = "impact-mark";
+        impact.textContent = "✦";
+        impact.setAttribute("aria-hidden", "true");
+        const identity = document.createElement("span");
+        identity.className = "identity";
+        identity.textContent = quip;
+        actor.append(shadow, sprite, impact, identity);
+        if (withArrivalEffect) {
+          const arrival = document.createElement("span");
+          arrival.className = "arrival-label";
+          arrival.textContent = "NEW TEAMMATE";
+          actor.append(arrival);
+        }
+        world.append(actor);
+
+        const point = pointAtDistance(metrics, start <= metrics.total ? start : metrics.total * 2 - start);
+        actor.style.left = `${point.x}px`;
+        actor.style.top = `${point.y}px`;
+        const speedRatio = .014 + Math.random() * .002;
+        const instance = {
+          spec,
+          routeIndex,
+          el: actor,
+          sprite,
+          row: person.row,
+          rows: person.rows,
+          rowY: frameY(person.rows)[person.row],
+          walkRowY: frameY(person.rows)[person.row],
+          attackRowY: person.attackRow == null ? null : frameY(person.rows)[person.attackRow],
+          gait: person.gait,
+          metrics,
+          distance: start,
+          speed: world.clientWidth * speedRatio,
+          interval: .32 + Math.random() * .08,
+          strikeTimer: .8 + Math.random() * 3.5,
+          strikeRemaining: 0,
+          strikeInterval: 3.5 + Math.random() * 2.2,
+          frameTimer: Math.random() * .2,
+          frameIndex: Math.floor(Math.random() * 4),
+          direction: 1,
+          previousX: point.x,
+          role: spec.role || person.role || "support"
+        };
+        actors.push(instance);
+        if (withArrivalEffect) window.setTimeout(() => actor.classList.remove("spawned"), 1850);
+        return instance;
+      }
+
+      function storeEstatePatrolRoster() {
+        try {
+          localStorage.setItem("logotree.estatePatrolRoster.v1", JSON.stringify(unitSpecs.map(spec => ({
+            personName: spec.person.name, role: spec.role, recruitedName: spec.recruitedName
+          }))));
+        } catch { /* The office remains usable with storage disabled. */ }
+      }
+      function renderScene() {
+        storeEstatePatrolRoster();
+        window.clearTimeout(cameraReturnTimer);
+        mapCamera.style.transform = "translate3d(0, 0, 0) scale(1)";
+        world.replaceChildren();
+        actors = [];
+        routeOccupancy = Array(routes[activeMode()].length).fill(0);
+        mapFrame.classList.toggle("portrait-layout", isPortrait);
+        const mode = activeMode();
+        officeOrder.forEach((office, index) => {
+          makeLocation(office, officeSlots[mode][index], "office", office.name === "PAPER & CO.");
+        });
+        makeLocation(trainingCenter, academySlots[mode], "training");
+        unitSpecs.forEach(spec => makeActor(spec, false));
+        renderOfficeTraps();
+        renderActors(0);
+        updateHud();
+      }
+
+      function renderActors(deltaSeconds) {
+        for (const actor of actors) {
+          actor.distance = (actor.distance + actor.speed * deltaSeconds) % (actor.metrics.total * 2);
+          const forward = actor.distance <= actor.metrics.total;
+          const distance = forward ? actor.distance : actor.metrics.total * 2 - actor.distance;
+          const point = pointAtDistance(actor.metrics, distance);
+          const dx = point.x - actor.previousX;
+          if (dx < -.1) actor.direction = -1;
+          else if (dx > .1) actor.direction = 1;
+          actor.previousX = point.x;
+          actor.el.style.left = `${point.x}px`;
+          actor.el.style.top = `${point.y}px`;
+          actor.el.style.zIndex = `${20 + Math.round(point.y / Math.max(1, world.clientHeight) * 20)}`;
+
+          if (actor.strikeRemaining > 0) {
+            actor.strikeRemaining -= deltaSeconds;
+            if (actor.strikeRemaining <= 0) {
+              actor.el.classList.remove("striking", "strike-left");
+              actor.rowY = actor.walkRowY;
+              actor.frameIndex = 0;
+              actor.frameTimer = 0;
+              actor.strikeTimer = actor.strikeInterval;
+            }
+          } else {
+            actor.strikeTimer -= deltaSeconds;
+            if (actor.strikeTimer <= 0) {
+              actor.strikeRemaining = .68;
+              actor.el.classList.add("striking");
+              actor.el.classList.toggle("strike-left", actor.direction < 0);
+              actor.rowY = actor.attackRowY ?? actor.walkRowY;
+              actor.frameIndex = 0;
+              actor.frameTimer = 0;
+            }
+          }
+
+          const duringAttack = actor.strikeRemaining > 0;
+          const frameInterval = duringAttack && actor.attackRowY != null ? .14 : actor.interval;
+          if (duringAttack && actor.attackRowY == null) actor.frameIndex = 0;
+          else actor.frameTimer += deltaSeconds;
+          if (!(duringAttack && actor.attackRowY == null) && actor.frameTimer >= frameInterval) {
+            const steps = Math.floor(actor.frameTimer / frameInterval);
+            actor.frameIndex = (actor.frameIndex + steps) % 4;
+            actor.frameTimer %= frameInterval;
+          }
+          actor.sprite.style.backgroundPosition = `${frameX[actor.frameIndex]}% ${actor.rowY}%`;
+          actor.sprite.style.setProperty("--facing", String(actor.direction));
+        }
+      }
+
+      function animate(now) {
+        if (!lastTime) lastTime = now;
+        const delta = Math.min(.045, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+        if (!leaderboardDialog.open && !battleDialog.open && !document.querySelector(".branch-estates-dialog[open]")) renderActors(delta);
+        rafId = window.requestAnimationFrame(animate);
+      }
+
+      function openOffice() {
+        setArmyOpen(false);
+        if (!dialog.open) dialog.showModal();
+      }
+      function closeOffice() { if (dialog.open) dialog.close(); }
+
+      function setArmyOpen(open) {
+        armyDrawer.classList.toggle("open", open);
+        armyDrawer.setAttribute("aria-hidden", String(!open));
+        armyDrawer.inert = !open;
+        armyToggle.setAttribute("aria-expanded", String(open));
+      }
+
+      function focusCameraOn(actor) {
+        if (reducedMotion) return;
+        window.clearTimeout(cameraReturnTimer);
+        const scale = 1.12;
+        const x = Number.parseFloat(actor.el.style.left) || 0;
+        const y = Number.parseFloat(actor.el.style.top) || 0;
+        const targetX = mapFrame.clientWidth * .5;
+        const targetY = mapFrame.clientHeight * (isPortrait ? .39 : .43);
+        const tx = targetX - x * scale;
+        const ty = targetY - y * scale;
+        mapCamera.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+        cameraReturnTimer = window.setTimeout(() => {
+          mapCamera.style.transform = "translate3d(0, 0, 0) scale(1)";
+        }, 2400);
+      }
+
+      function showToast(message) {
+        toastElement.textContent = message;
+        toastElement.classList.add("visible");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => toastElement.classList.remove("visible"), 1900);
+      }
+
+      function getLeaguePoints(){try{return Math.max(0,Number.parseInt(localStorage.getItem(PROFILE_SCORE_KEY)||"0",10)||0);}catch{return 0;}}
+      function getLeagueRank(points){let rank=PROFILE_RANKS[0];for(const item of PROFILE_RANKS){if(points>=item.points)rank=item;else break;}return rank;}
+      function updateIdentityCard(){
+        const points=getLeaguePoints(),rank=getLeagueRank(points),next=PROFILE_RANKS.find(item=>item.points>points);
+        document.querySelectorAll(".profile-avatar").forEach(node=>{
+          node.classList.add("has-avatar");
+          node.replaceChildren(portrait({avatar: assignedTravelerAvatar}));
+          node.setAttribute("aria-label",`Randomly assigned office traveler avatar ${assignedTravelerAvatar+1} of 30`);
+          node.querySelector(".profile-logo-overlay")?.remove();
+          if(identityState.logoData){const mark=document.createElement("img");mark.className="profile-logo-overlay";mark.src=identityState.logoData;mark.alt="";node.append(mark);}
+        });
+        const nickname=identityState.nickname||"Your Traveler";
+        document.getElementById("profileDisplayName").textContent=nickname;
+        document.getElementById("profileRank").textContent=rank.name;
+        document.getElementById("profilePoints").textContent=`${points} LP`;
+        document.getElementById("identityName").textContent=nickname;
+        document.getElementById("identityRank").textContent=rank.name;
+        document.getElementById("identityPoints").textContent=points.toLocaleString("en-US");
+        const canEditAvatar=identityState.hasCode||points>=300;
+        const canEditLogo=identityState.hasCode||points>=1800;
+        document.getElementById("identityHint").textContent=identityState.hasCode?"Access code active · avatar and logo edits are unlocked.":`${Math.max(0,300-points)} LP to unlock avatar edits · ${Math.max(0,1800-points).toLocaleString("en-US")} LP to unlock a personal logo.`;
+        document.getElementById("avatarAccessNote").textContent=canEditAvatar?"Avatar editing is unlocked. Select any of the 30 portraits below.":`Avatar changes unlock at 300 LP. You have ${points} LP, or enter a personal code for immediate access.`;
+        const avatarGrid=document.getElementById("identityAvatarGrid");
+        avatarGrid.replaceChildren();
+        for(let index=0;index<30;index++){
+          const choice=document.createElement("button");choice.type="button";choice.className="avatar-choice";choice.setAttribute("aria-label",`Traveler portrait ${index+1}`);choice.setAttribute("aria-pressed",String(index===assignedTravelerAvatar));setAvatarTile(choice,index);choice.disabled=!canEditAvatar;choice.addEventListener("click",()=>selectTravelerAvatar(index));avatarGrid.append(choice);
+        }
+        const logoPreview=document.getElementById("identityLogoPreview");logoPreview.replaceChildren();
+        if(identityState.logoData){const image=document.createElement("img");image.src=identityState.logoData;image.alt=identityState.logoLabel||"Your personal logo";logoPreview.append(image);}else{const empty=document.createElement("span");empty.innerHTML="LOGO<br>PREVIEW";logoPreview.append(empty);}
+        document.getElementById("chooseIdentityLogo").disabled=!canEditLogo;
+        document.getElementById("clearIdentityLogo").hidden=!identityState.logoData;
+        document.getElementById("clearIdentityLogo").disabled=!canEditLogo;
+        document.getElementById("saveIdentityLogo").disabled=!canEditLogo;
+        document.getElementById("identityLogoName").value=identityState.logoLabel||"";
+        document.getElementById("identityLogoFileName").textContent=identityState.logoFileName||"PNG, JPG or WebP · up to 700 KB";
+        document.getElementById("identityLogoMessage").textContent=canEditLogo?"Your mark will appear beside your name in the standings.":`${Math.max(0,1800-points).toLocaleString("en-US")} LP to unlock logo edits, or use your personal code.`;
+        document.getElementById("identityNameInput").value=nickname;
+        document.getElementById("identityNameMessage").textContent="";
+        document.getElementById("identityCodeMessage").textContent=identityState.hasCode?"Access code active on this browser.":"";
+        document.getElementById("identityCodeMessage").classList.toggle("error",false);
+        const progress=Math.max(0,Math.min(100,points/1800*100));
+        document.getElementById("identityProgressFill").style.width=`${progress}%`;
+        document.getElementById("identityProgressFill").parentElement.setAttribute("aria-label",`${points} league points, ${Math.max(0,1800-points)} until custom identity unlock`);
+        document.getElementById("profileEntry").setAttribute("aria-label",`Open traveler profile · ${rank.name} · ${points} league points`);
+        document.getElementById("identityPlacementRank").textContent=points>=3500?"CROWN CANOPY":points>=1800?"CUSTOM IDENTITY BRANCH":points>=800?"HIGHER BRANCH":points>=300?"FIRST BRANCH":"ROOT · STARTER BRANCH";
+        document.getElementById("identityBoostCount").textContent=identityState.hasCode?`${identityState.firstBranchMoves} / 2 CODE MOVES`:`${Math.min(2,Math.floor(points/300))} / 2 EARNED STEPS`;
+        document.getElementById("identityPlacementCopy").textContent=identityState.hasCode?"Your code includes two first-branch lifts. After those, send a request for another lift.":next?`${Math.max(0,next.points-points)} LP to ${next.name}. Your league rank determines your tree branch.`:"You have reached the crown-canopy milestone. Higher placement follows your league rank.";
+        const canBoost=identityState.hasCode&&identityState.firstBranchMoves<2&&Boolean(identityState.logoData);
+        document.getElementById("identityBoostButton").hidden=identityState.hasCode&&identityState.firstBranchMoves>=2;
+        document.getElementById("identityBoostButton").disabled=!canBoost;
+        document.getElementById("identityBoostRequest").hidden=!(identityState.hasCode&&identityState.firstBranchMoves>=2);
+        document.getElementById("identityBoostMessage").textContent=!identityState.logoData?"Add a logo before requesting its tree placement.":identityState.hasCode?"Two first-branch lifts are included with your code.":"Branch placement follows your league points.";
+        document.getElementById("profileEntry").setAttribute("title",`${nickname} · ${rank.name} · ${points} LP`);
+        if(leaderboardDialog.open)renderLeaderboard();
+      }
+      function openIdentity(){updateIdentityCard();if(!identityDialog.open)identityDialog.showModal();}
+      function setIdentityPanel(panelId){document.querySelectorAll(".identity-tab").forEach(tab=>tab.setAttribute("aria-selected",String(tab.dataset.panel===panelId)));document.querySelectorAll(".identity-panel").forEach(panel=>panel.hidden=panel.id!==panelId);}
+      function setIdentityMessage(id,message,isError=false){const node=document.getElementById(id);node.textContent=message;node.classList.toggle("error",isError);}
+      function selectTravelerAvatar(index){if(!identityState.hasCode&&getLeaguePoints()<300){setIdentityMessage("identityNameMessage","Earn 300 LP or apply your access code to change the avatar.",true);return;}assignedTravelerAvatar=index;try{localStorage.setItem(TRAVELER_AVATAR_KEY,String(index));}catch{}updateIdentityCard();scheduleGameStateSave();showToast("Traveler portrait saved on this browser.");}
+      function saveNickname(event){event.preventDefault();const input=document.getElementById("identityNameInput"),nickname=input.value.trim().replace(/\s+/g," ");if(!/^[\p{L}\p{N} ._'-]{3,20}$/u.test(nickname)){setIdentityMessage("identityNameMessage","Use 3–20 letters, numbers, spaces, dots, underscores, apostrophes or hyphens.",true);return;}const duplicate=LEAGUE_DATA.agents.some(agent=>agent.nickname.trim().toLocaleLowerCase()===nickname.toLocaleLowerCase());if(duplicate){setIdentityMessage("identityNameMessage","That nickname is already in the league. Choose another one.",true);return;}identityState.nickname=nickname;saveIdentityState();updateIdentityCard();setIdentityMessage("identityNameMessage","Nickname saved for this browser.");showToast("Traveler name updated.");}
+      function readIdentityLogo(file){if(!file)return;if(!identityState.hasCode&&getLeaguePoints()<1800){setIdentityMessage("identityLogoMessage","Earn 1,800 LP or apply your access code to add a personal logo.",true);return;}if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>700*1024){setIdentityMessage("identityLogoMessage","Choose a PNG, JPG or WebP file no larger than 700 KB.",true);return;}const reader=new FileReader();reader.onload=()=>{identityState.logoData=String(reader.result||"");identityState.logoFileName=file.name.slice(0,100);identityState.logoLabel=identityState.logoLabel||file.name.replace(/\.[^.]+$/," ").trim().slice(0,32);saveIdentityState();updateIdentityCard();setIdentityMessage("identityLogoMessage","Logo loaded. Save its label to finish.");};reader.onerror=()=>setIdentityMessage("identityLogoMessage","The selected image could not be read.",true);reader.readAsDataURL(file);}
+      function saveIdentityLogo(){if(!identityState.hasCode&&getLeaguePoints()<1800){setIdentityMessage("identityLogoMessage","Earn 1,800 LP or apply your access code first.",true);return;}if(!identityState.logoData){setIdentityMessage("identityLogoMessage","Choose an image file before saving.",true);return;}identityState.logoLabel=document.getElementById("identityLogoName").value.trim().slice(0,32);saveIdentityState();updateIdentityCard();setIdentityMessage("identityLogoMessage","Logo saved and shown beside you in the standings.");showToast("Personal logo saved.");}
+      function applyIdentityCode(event){event.preventDefault();const input=document.getElementById("identityCodeInput"),candidate=input.value.trim().toUpperCase();if(candidate!==PROFILE_ACCESS_CODE){setIdentityMessage("identityCodeMessage","This code was not recognized.",true);return;}identityState.hasCode=true;saveIdentityState();updateIdentityCard();input.value="";setIdentityMessage("identityCodeMessage","Access unlocked on this browser: unlimited avatar/logo edits and two first-branch lifts.");showToast("Traveler profile access unlocked.");}
+      function placeIdentityLogo(){if(!identityState.hasCode||identityState.firstBranchMoves>=2||!identityState.logoData)return;identityState.firstBranchMoves++;saveIdentityState();updateIdentityCard();setIdentityMessage("identityBoostMessage",`First-branch lift used · ${identityState.firstBranchMoves} of 2. This preview records the placement locally.`);showToast("Tree placement recorded in this preview.");}
+      function requestIdentityBoost(event){event.preventDefault();const reason=document.getElementById("identityBoostReason").value.trim();let requests=[];try{requests=JSON.parse(localStorage.getItem(IDENTITY_REQUESTS_KEY)||"[]");if(!Array.isArray(requests))requests=[];}catch{requests=[];}requests.push({nickname:identityState.nickname,logoLabel:identityState.logoLabel,reason,requestedAt:new Date().toISOString()});try{localStorage.setItem(IDENTITY_REQUESTS_KEY,JSON.stringify(requests));}catch{}document.getElementById("identityBoostReason").value="";setIdentityMessage("identityBoostMessage","Request saved in this browser preview. It will connect to the admin inbox when that service is added.");}
+
+      function setAvatarTile(node,index){
+        const avatar=((index%30)+30)%30,column=avatar%6,row=Math.floor(avatar/6);
+        node.style.backgroundImage=`url("${TRAVELER_AVATAR_SHEET}")`;
+        node.style.backgroundSize="600% 500%";
+        node.style.backgroundPosition=`${column*20}% ${row*25}%`;
+      }
+      const estatePalettes=[
+        {roof:"#71865b",wall:"#f3ddb0",door:"#81573b",leaf:"#6e9b64"},{roof:"#536f82",wall:"#ead9b8",door:"#785c48",leaf:"#77a487"},
+        {roof:"#b77a4a",wall:"#f0dda8",door:"#704a36",leaf:"#779b5c"},{roof:"#806b9b",wall:"#f0dfbf",door:"#695044",leaf:"#79a07b"},
+        {roof:"#4f8178",wall:"#f2e4c7",door:"#75533a",leaf:"#73a15e"},{roof:"#9b665b",wall:"#f3dfb7",door:"#76513b",leaf:"#7da06b"},
+        {roof:"#9b824d",wall:"#f1dfb3",door:"#735038",leaf:"#64937a"}
+      ];
+      function setEstateIcon(node,style){
+        const colors=estatePalettes[((style%7)+7)%7];
+        node.className="estate-icon";node.style.setProperty("--estate-accent",colors.roof);
+        node.innerHTML=`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14 16 4l13 10" fill="none" stroke="${colors.door}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 13.5 16 6l10 7.5v14H6z" fill="${colors.wall}" stroke="${colors.door}" stroke-width="1.7"/><path d="M4 14 16 4l12 9-2.4 2L16 8 6.4 16z" fill="${colors.roof}"/><rect x="13" y="19" width="6" height="8.5" rx="2.5" fill="${colors.door}"/><rect x="8.3" y="16.2" width="3.8" height="4" rx=".8" fill="#b7d5c9" stroke="${colors.door}" stroke-width=".8"/><rect x="19.9" y="16.2" width="3.8" height="4" rx=".8" fill="#b7d5c9" stroke="${colors.door}" stroke-width=".8"/><path d="M27 13v-5" stroke="${colors.door}" stroke-width="1.3"/><path d="M27 8h4l-2 2 2 1.7h-4z" fill="${colors.leaf}"/></svg>`;
+      }
+      function setEstateView(node,style,view){
+        const variant=style%7,column=(variant%4)*2+view,row=Math.floor(variant/4);
+        node.style.backgroundImage='url("units/storyboards/tree-estates-7-concepts.png")';
+        node.style.backgroundSize="800% 200%";
+        node.style.backgroundPosition=`${column*100/7}% ${row*100}%`;
+      }
+      function getRaidArmyCounts(){
+        const counts={advocates:0,analysts:0,guards:0};
+        unitSpecs.forEach(spec=>{const role=spec.role||spec.person.role||"support";if(role==="attack")counts.advocates++;else if(role==="support")counts.analysts++;else if(role==="defense")counts.guards++;});
+        return counts;
+      }
+      function saveRaidState(){
+        const army=getRaidArmyCounts();
+        storeActiveEstateDefense();
+        const homes=getPlayerHomes().map(home=>{
+          const defense=estateDefenses[home.id];
+          return {id:home.id,publicId:getEstatePublicId({isPlayer:true,id:"player"},home),style:home.style,
+            guards:defense?.crew?.length||0,mine:defense?.mine||0,net:defense?.net||0};
+        });
+        try{localStorage.setItem(RAID_STATE_KEY,JSON.stringify({hasOffice:true,advocates:army.advocates,analysts:army.analysts,homeGuards:army.guards,mine:trapStock.mine?1:0,net:trapStock.net?1:0,homes,avatar:assignedTravelerAvatar,updatedAt:Date.now()}));}catch{}
+      }
+      function getPlayerHomes(){
+        const attackers=unitSpecs.filter(spec=>{const role=spec.role||spec.person.role||"support";return role==="attack"||role==="support";}).length;
+        const primaryDefense=estateDefenses["player-office"];
+        const mine=primaryDefense?.mine||0,net=primaryDefense?.net||0;
+        const homes=[{id:"player-office",name:"Paper & Co. Office",style:playerEstateStyle,strength:520+unitSpecs.length*19+securedOffices.size*85+(mine+net)*54,mines:mine,nets:net,raiders:attackers}];
+        const conquered={"northstar-legal":{name:"Northstar Legal",style:5,strength:830,mines:0,nets:0,raiders:attackers}};
+        securedOffices.forEach((id,index)=>{
+          const office=estateCaptures[id]||conquered[id]||{name:id.replace(/[-_]/g," ").replace(/\b\w/g,char=>char.toUpperCase()),style:(index+2)%7,strength:760+index*40,mines:0,nets:0,raiders:attackers};
+          const defense=estateDefenses["conquered-"+id];
+          homes.push({id:`conquered-${id}`,...office,mines:defense?.mine||0,nets:defense?.net||0,raiders:attackers});
+        });
+        return homes;
+      }
+      function getPlayerLeagueEntry(){return {id:"player",nickname:identityState.nickname||"Your Traveler",points:getLeaguePoints(),avatar:assignedTravelerAvatar,logoData:identityState.logoData,homes:getPlayerHomes(),isPlayer:true};}
+      function makeHouseThumb(home){const thumb=document.createElement("span");thumb.className="estate-thumb";thumb.setAttribute("aria-hidden","true");setEstatePreviewTile(thumb,home.style,false);return thumb;}
+      function renderLeaderboard(){
+        if(!leaderboardRows)return;
+        const player=getPlayerLeagueEntry();
+        const entries=[...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player]
+          .sort((a,b)=>b.points-a.points||(a.isPlayer?1:-1));
+        const playerPosition=entries.findIndex(entry=>entry.isPlayer)+1;
+        document.getElementById("leaguePlayerPlace").textContent=`Your place: #${playerPosition}`;
+        leaderboardRows.replaceChildren();
+        entries.forEach((entry,index)=>{
+          const row=document.createElement("article");row.className=`branch-owner league-row${entry.isPlayer?" is-player":""}`;
+          const place=document.createElement("span");place.className="league-place";place.textContent=`#${index+1}`;
+          const avatar=portrait(entry);avatar.classList.add("league-avatar");avatar.setAttribute("aria-label",`Traveler avatar ${entry.avatar%30+1} of 30`);
+          const copy=document.createElement("div");copy.className="league-agent-copy";
+          const name=document.createElement("b");name.textContent=entry.nickname;
+           if(entry.isPlayer&&entry.logoData){const mark=document.createElement("span");mark.className="league-logo-mark";mark.title=entry.logoLabel||"Personal logo";const image=document.createElement("img");image.src=entry.logoData;image.alt="";mark.append(image);name.append(mark);}
+          if(entry.isPlayer){const you=document.createElement("span");you.className="you-tag";you.textContent="YOU";name.append(you);}
+          const rank=document.createElement("small");rank.textContent=`${getLeagueRank(entry.points).name} · ${entry.points.toLocaleString("en-US")} LP`;
+          copy.append(name,rank);
+          const homes=document.createElement("div");homes.className="branch-homes league-homes";
+          entry.homes.forEach(home=>{
+            const publicId=getEstatePublicId(entry,home);
+            const button=document.createElement("button");button.className="house-link";button.type="button";button.title=`Open estate #${publicId}`;
+            button.append(makeHouseThumb(home));const label=document.createElement("span");label.textContent=`#${publicId}`;button.append(label);
+            button.addEventListener("click",()=>openEstateDetail(entry,home));homes.append(button);
+          });
+          const info=document.createElement("div");info.className="league-row-info";info.append(copy,homes);row.append(place,avatar,info);leaderboardRows.append(row);
+        });
+      }
+      function openLeaderboard(){renderLeaderboard();if(!leaderboardDialog.open)leaderboardDialog.showModal();}
+      function openEstateDetail(owner, home) {
+        showEstateDetails(owner, {...home, publicId: getEstatePublicId(owner, home)}, {
+          roster: owner.isPlayer ? unitSpecs : undefined,
+          canAttack: () => {
+            const {advocates, analysts} = getRaidArmyCounts();
+            const house = localStorage.getItem(TREEHOUSE_KEY);
+            return Boolean(house && house !== "0" && (advocates || analysts));
+          },
+          onAttack: () => openBattleModule(home, owner)
+        });
+      }
+      function getResourceShortages(cost) {
+        const shortages = [];
+        if (resources.gold < cost.gold) shortages.push(`${cost.gold - resources.gold} Credits`);
+        if (resources.files < cost.files) {
+          const missingFiles = cost.files - resources.files;
+          shortages.push(`${missingFiles} Case File${missingFiles === 1 ? "" : "s"}`);
+        }
+        if (resources.influence < cost.influence) shortages.push(`${cost.influence - resources.influence} Influence`);
+        return shortages;
+      }
+
+      function updateHud() {
+        saveRaidState();
+        document.getElementById("goldValue").textContent = resources.gold.toLocaleString("en-US");
+        document.getElementById("filesValue").textContent = resources.files.toLocaleString("en-US");
+        document.getElementById("influenceValue").textContent = resources.influence.toLocaleString("en-US");
+        const armySize = unitSpecs.length;
+        const armyFull = armySize >= MAX_ARMY_SIZE;
+        const capacityLabel = `${armySize} / ${MAX_ARMY_SIZE}`;
+        document.getElementById("unitCount").textContent = `${capacityLabel} crew members`;
+        const armyTotal = document.getElementById("armyTotal");
+        armyTotal.textContent = capacityLabel;
+        armyTotal.title = `${armySize} of ${MAX_ARMY_SIZE} army spaces used`;
+        armyTotal.setAttribute("aria-label", `${armySize} of ${MAX_ARMY_SIZE} army spaces used`);
+        document.getElementById("armyToggleCount").textContent = `${armySize}/${MAX_ARMY_SIZE}`;
+        const counts = { defense: 0, attack: 0, support: 0 };
+        unitSpecs.forEach(spec => { counts[spec.role || spec.person.role || "support"]++; });
+        for (const cardElement of document.querySelectorAll(".recruit-card[data-card]")) {
+          const key = cardElement.dataset.card;
+          const template = recruitCards[key];
+          const cost = template.cost;
+          const shortages = getResourceShortages(cost);
+          const canAfford = !armyFull && shortages.length === 0;
+          const button = cardElement.querySelector(".recruit-button");
+          cardElement.querySelector(".card-title h4").textContent = `${template.name} (${counts[key]})`;
+          button.disabled = false;
+          button.setAttribute("aria-disabled", String(!canAfford));
+          button.classList.toggle("unavailable", !canAfford);
+          if (!button.dataset.trainLabel) button.dataset.trainLabel = button.textContent;
+          button.textContent = canAfford ? button.dataset.trainLabel : armyFull ? "Army full" : "Cannot train";
+          button.title = canAfford
+            ? `Train ${template.name}; it joins the map immediately`
+            : armyFull
+              ? `Army limit reached (${armySize}/${MAX_ARMY_SIZE}). Time to fight a rival office.`
+              : `Cannot train. Missing: ${shortages.join(", ")}`;
+        }
+        for (const cardElement of document.querySelectorAll(".trap-card")) {
+          const key = cardElement.dataset.trap;
+          const template = trapCatalog[key];
+          const shortages = getResourceShortages(template.cost);
+          const installed = trapStock[key] === 1;
+          const triggering = trapTriggering[key];
+          const button = cardElement.querySelector(".trap-action");
+          const status = cardElement.querySelector("[data-trap-status]");
+          status.textContent = triggering ? "Triggered · clearing strip…" : installed ? "Installed · 1/1 · tap strip to trigger" : "Not installed · 0/1";
+          button.disabled = triggering || (!installed && shortages.length > 0);
+          button.textContent = triggering ? "Triggering…" : installed ? `Trigger ${key === "mine" ? "mine" : "net"} strip` : shortages.length ? "Cannot build" : `Build ${key === "mine" ? "mine" : "net"} strip`;
+          button.title = installed ? "Use this one-time trap; another can be built after it triggers." : shortages.length ? `Cannot build. Missing: ${shortages.join(", ")}` : `Build one ${template.name}; stock limit 1.`;
+        }
+        scheduleGameStateSave();
+      }
+
+      function buildUnit(key) {
+        const template = recruitCards[key];
+        if (!template) return;
+        if (unitSpecs.length >= MAX_ARMY_SIZE) {
+          showToast(`Army full (${unitSpecs.length}/${MAX_ARMY_SIZE}). Time to fight a rival office.`);
+          return;
+        }
+        const { cost } = template;
+        const shortages = getResourceShortages(cost);
+        if (shortages.length) {
+          showToast(`Can't train ${template.name}: missing ${shortages.join(", ")}.`);
+          return;
+        }
+        resources.gold -= cost.gold;
+        resources.files -= cost.files;
+        resources.influence -= cost.influence;
+        const spec = { person: template.person, recruitedName: template.name, role: template.role };
+        unitSpecs.push(spec);
+        const newActor = makeActor(spec, true);
+        updateHud();
+        storeEstatePatrolRoster();
+        focusCameraOn(newActor);
+        if (unitSpecs.length >= MAX_ARMY_SIZE) showToast(`Army full (${unitSpecs.length}/${MAX_ARMY_SIZE}). Time to fight a rival office.`);
+        else showToast(`${template.name} joined · camera following briefly`);
+      }
+
+      function openBattleModule(targetHome,targetOwner) {
+        const available=getRaidArmyCounts();
+        if (!available.advocates && !available.analysts) {
+          showToast("Train an Advocate or Case Analyst before planning a raid.");
+          return;
+        }
+        const moduleUrl = new URL("battle/index.html", document.baseURI);
+        moduleUrl.searchParams.set("advocates", String(available.advocates));
+        moduleUrl.searchParams.set("analysts", String(available.analysts));
+        moduleUrl.searchParams.set("map", "river-approach-a");
+        moduleUrl.searchParams.set("fort", "northstar-legal");
+        const targetPublicId=targetHome?getEstatePublicId(targetOwner||{},targetHome):"";
+        pendingRaidHome=targetHome?{publicId:targetPublicId,name:targetHome.name,style:targetHome.style,strength:targetHome.strength}:null;
+        moduleUrl.searchParams.set("targetName",targetHome?`Estate #${targetPublicId}`:"Northstar Legal");
+        moduleUrl.searchParams.set("targetOwner",targetOwner?.nickname||"Northstar Legal");
+        if(targetHome){
+          moduleUrl.searchParams.set("targetEstateId",targetPublicId);
+          moduleUrl.searchParams.set("targetStyle",String(targetHome.style||0));
+          moduleUrl.searchParams.set("targetOfficeMap",estateMapFile(targetHome.style));
+        }
+        moduleUrl.searchParams.set("defenders", String(targetHome?Math.min(3,Math.max(1,Math.round(targetHome.strength/300))):3));
+        moduleUrl.searchParams.set("homeGuards", String(available.guards));
+        moduleUrl.searchParams.set("secured", [...securedOffices].join(","));
+        const trapEntries=[];let lane=1;
+        for(let i=0;i<Math.min(3,Number(targetHome?.mines)||0);i++)trapEntries.push(`mine:${lane++}`);
+        for(let i=0;i<Math.min(3-trapEntries.length,Number(targetHome?.nets)||0);i++)trapEntries.push(`net:${lane++}`);
+        moduleUrl.searchParams.set("rivalTraps",trapEntries.join(","));
+        if(new URLSearchParams(location.search).get('fps')==='1')moduleUrl.searchParams.set('fps','1');
+        setArmyOpen(false);
+        battleFrame.src = moduleUrl.href;
+        battleDialog.showModal();
+      }
+
+      function renderOfficeTraps() {
+        officeTrapNodes.forEach(node => node.remove());
+        officeTrapNodes.clear();
+        for (const key of ["mine", "net"]) {
+          if (!trapStock[key]) continue;
+          const trap = document.createElement("button");
+          trap.type = "button";
+          trap.className = `office-installed-trap${trapTriggering[key] ? " triggering" : ""}`;
+          trap.style.left = `${Math.max(7, Math.min(93, (ownOfficeAnchor.x + (key === "mine" ? .075 : .105)) * 100))}%`;
+          trap.style.top = `${Math.max(7, Math.min(93, (ownOfficeAnchor.y + (key === "mine" ? .055 : .095)) * 100))}%`;
+          trap.setAttribute("aria-label", `${trapCatalog[key].name} · activate`);
+          trap.title = "Tap to trigger this installed trap";
+          trap.innerHTML = `<i aria-hidden="true"></i><span>${key === "mine" ? "MINE" : "NET"}</span>`;
+          trap.querySelector("i").style.backgroundImage = `url("${trapCatalog[key].image}")`;
+          trap.addEventListener("click", event => { event.stopPropagation(); triggerTrap(key); });
+          world.append(trap);
+          officeTrapNodes.set(key, trap);
+        }
+      }
+
+      function buildTrap(key) {
+        const template = trapCatalog[key];
+        if (!template || trapTriggering[key]) return;
+        if (trapStock[key]) { showToast(`${template.name} is already installed. Trigger it before building another.`); return; }
+        const shortages = getResourceShortages(template.cost);
+        if (shortages.length) { showToast(`Can't build ${template.name}: missing ${shortages.join(", ")}.`); return; }
+        resources.gold -= template.cost.gold;
+        resources.files -= template.cost.files;
+        resources.influence -= template.cost.influence;
+        trapStock[key] = 1;
+        renderOfficeTraps();
+        updateHud();
+        showToast(`${template.name} installed · one strip ready.`);
+      }
+
+      function triggerTrap(key) {
+        const node = officeTrapNodes.get(key);
+        if (!trapStock[key] || trapTriggering[key] || !node) return;
+        trapTriggering[key] = true;
+        node.disabled = true;
+        node.classList.add("triggering");
+        const flash = document.createElement("span");
+        flash.className = "trap-flash";
+        flash.style.left = node.style.left;
+        flash.style.top = node.style.top;
+        world.append(flash);
+        window.setTimeout(() => {
+          flash.remove();
+          trapStock[key] = 0;
+          trapTriggering[key] = false;
+          renderOfficeTraps();
+          updateHud();
+          showToast(`${trapCatalog[key].name} used · the strip is ready to rebuild.`);
+        }, 950);
+      }
+
+      function dropSupply() {
+        if (document.hidden) return;
+        const supply = supplyCycle[nextSupplyIndex % supplyCycle.length];
+        nextSupplyIndex++;
+        const drop = document.createElement("button");
+        drop.type = "button";
+        drop.className = `supply-drop ${supply.className}`;
+        drop.style.setProperty("--x", `${12 + Math.random() * 76}%`);
+        drop.style.setProperty("--y", `${18 + Math.random() * 68}%`);
+        drop.setAttribute("aria-label", `Collect supply drop: ${supply.label}`);
+        drop.title = `Collect ${supply.label}`;
+        drop.innerHTML = `<span class="drop-canopy" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="drop-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="gift-crate" aria-hidden="true"><i></i></span><span class="drop-label">${supply.label}</span>`;
+        const expiryTimer=window.setTimeout(()=>{if(!drop.isConnected||drop.disabled)return;drop.disabled=true;drop.classList.add("expiring");window.setTimeout(()=>drop.remove(),1300);},16000);
+        drop.addEventListener("click", () => {
+          window.clearTimeout(expiryTimer);
+          if (supply.type === "credits") resources.gold += supply.amount;
+          else if (supply.type === "files") resources.files += supply.amount;
+          else resources.influence += supply.amount;
+          drop.classList.add("collecting");
+          drop.disabled = true;
+          window.setTimeout(() => drop.remove(), 260);
+          updateHud();
+          showToast(`Supply secured: ${supply.label}`);
+        }, { once: true });
+        dropLayer.append(drop);
+      }
+
+      function handleOrientation() {
+        const nextPortrait = forcedPortrait === null ? portraitQuery.matches : forcedPortrait;
+        if (nextPortrait !== isPortrait) {
+          isPortrait = nextPortrait;
+          renderScene();
+        }
+      }
+
+      function configureCardPortraits() {
+        const cardStories = {
+          defense: "units/storyboards/office-guard-30f.png",
+          attack: "units/storyboards/office-advocate-face-40f.png",
+          support: "units/storyboards/case-analyst-30f-v2.png"
+        };
+        document.querySelectorAll(".recruit-card[data-card]").forEach(card => {
+          const sprite = card.querySelector(".card-portrait .sprite");
+          const portrait = card.querySelector(".card-portrait");
+          sprite.style.backgroundImage = `url("${cardStories[card.dataset.card]}")`;
+          portrait.classList.remove("storyboard-16", "storyboard-30", "storyboard-40");
+          portrait.classList.add(card.dataset.card === "attack" ? "storyboard-40" : "storyboard-30");
+        });
+        document.querySelectorAll(".trap-card").forEach(card => {
+          const asset = trapCatalog[card.dataset.trap]?.image;
+          if (asset) card.querySelector(".card-portrait .sprite").style.backgroundImage = `url("${asset}")`;
+        });
+        const previewPeople = [walkers[0], walkers[5], walkers[2]];
+        document.querySelectorAll(".office-live-scene .mini-unit").forEach((sprite, index) => {
+          const person = previewPeople[index];
+          sprite.style.backgroundImage = `url("${person.atlas}")`;
+          sprite.style.backgroundPosition = `0% ${frameY(person.rows)[person.row]}%`;
+        });
+      }
+
+      document.getElementById("closeOffice").addEventListener("click", closeOffice);
+      document.getElementById("profileEntry").addEventListener("click",openIdentity);
+      document.getElementById("closeIdentity").addEventListener("click",()=>identityDialog.close());
+      document.querySelectorAll(".identity-tab").forEach(tab=>tab.addEventListener("click",()=>setIdentityPanel(tab.dataset.panel)));
+      document.getElementById("identityNameForm").addEventListener("submit",saveNickname);
+      document.getElementById("chooseIdentityLogo").addEventListener("click",()=>document.getElementById("identityLogoFile").click());
+      document.getElementById("identityLogoFile").addEventListener("change",event=>readIdentityLogo(event.target.files?.[0]));
+      document.getElementById("saveIdentityLogo").addEventListener("click",saveIdentityLogo);
+      document.getElementById("clearIdentityLogo").addEventListener("click",()=>{if(!identityState.hasCode&&getLeaguePoints()<1800)return;identityState.logoData="";identityState.logoFileName="";identityState.logoLabel="";saveIdentityState();updateIdentityCard();setIdentityMessage("identityLogoMessage","Personal logo removed.");});
+      document.getElementById("identityCodeForm").addEventListener("submit",applyIdentityCode);
+      document.getElementById("identityBoostButton").addEventListener("click",placeIdentityLogo);
+      document.getElementById("identityBoostRequest").addEventListener("submit",requestIdentityBoost);
+      document.getElementById("openLeagueFromIdentity").addEventListener("click",()=>{identityDialog.close();openLeaderboard();});
+      document.getElementById("openLeaderboard").addEventListener("click",openLeaderboard);
+      document.getElementById("closeLeaderboard").addEventListener("click",()=>leaderboardDialog.close());
+      document.getElementById("identityUnlockButton").addEventListener("click",()=>{
+        const subject=encodeURIComponent("Logotree permanent traveler identity unlock — $10");
+        const body=encodeURIComponent("Hello, I would like to unlock my personal logo and traveler avatar permanently for $10. Please send me a secure payment link and explain how to activate it.");
+        window.location.href=`mailto:mikhail.kyrychenko@gmail.com?subject=${subject}&body=${body}`;
+      });
+      window.addEventListener("storage",event=>{if(event.key===PROFILE_SCORE_KEY)updateIdentityCard();});
+      document.getElementById("openArmyButton").addEventListener("click", () => {
+        closeOffice();
+        setArmyOpen(true);
+      });
+      armyToggle.addEventListener("click", () => setArmyOpen(armyToggle.getAttribute("aria-expanded") !== "true"));
+      document.getElementById("closeArmy").addEventListener("click", () => setArmyOpen(false));
+      battleDialog.addEventListener("close", () => {
+        battleFrame.src = "about:blank";
+        if(embeddedRaid)window.parent.postMessage({type:"estate-raid-close"},location.origin);
+      });
+      if(embeddedRaid)battleFrame.addEventListener("load",()=>{
+        battleFrame.contentDocument?.querySelector(".tree-flight-link")?.addEventListener("click",event=>{
+          event.preventDefault();
+          battleDialog.close();
+        });
+      });
+      window.addEventListener("message", event => {
+        if (event.source !== battleFrame.contentWindow || !battleDialog.open) return;
+        const message = event.data;
+        if (message?.type === "battle-result") {
+          const removeCasualties = (role, count) => {
+            for (let i=0; i<count; i++) {
+              const index=unitSpecs.findIndex(spec=>(spec.role||spec.person.role||"support")===role);
+              if(index<0)break;
+              const [lost]=unitSpecs.splice(index,1);
+              const actorIndex=actors.findIndex(item=>item.spec===lost);
+              if(actorIndex>=0){
+                const [actor]=actors.splice(actorIndex,1);
+                actor.el.remove();
+                routeOccupancy[actor.routeIndex]=Math.max(0,(routeOccupancy[actor.routeIndex]||1)-1);
+              }
+            }
+          };
+          removeCasualties("attack", Number(message.losses?.attack)||0);
+          removeCasualties("support", Number(message.losses?.support)||0);
+          const reward=message.reward||{};
+          const capturedId=pendingRaidHome?.publicId||message.office;
+          if(message.result==="victory"&&!securedOffices.has(capturedId)){
+            securedOffices.add(capturedId);
+            if(pendingRaidHome)estateCaptures[capturedId]=pendingRaidHome;
+            resources.gold+=Number(reward.gold)||0;
+            resources.files+=Number(reward.files)||0;
+            resources.influence+=Number(reward.influence)||0;
+            try{localStorage.setItem(PROFILE_SCORE_KEY,String(getLeaguePoints()+120));}catch{}
+            showToast("Office secured · +160 Credits · +2 Case Files");
+          } else if(message.result==="defeat") showToast("Raid repelled · regroup and recruit replacements.");
+          updateIdentityCard();
+          updateHud();
+          if(embeddedRaid){
+            window.clearTimeout(gameStateSaveTimer);
+            void saveGameState();
+          }
+          return;
+        }
+        if (message?.type === "close-battle-module") battleDialog.close();
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && armyToggle.getAttribute("aria-expanded") === "true") {
+          setArmyOpen(false);
+          armyToggle.focus();
+        }
+      });
+      dialog.addEventListener("click", event => { if (event.target === dialog) closeOffice(); });
+      document.querySelectorAll(".recruit-card[data-card]").forEach(card => {
+        card.querySelector(".recruit-button").addEventListener("click", () => buildUnit(card.dataset.card));
+      });
+      const officeCardSlider = document.getElementById("officeCardSlider");
+      const cardSliderPosition = document.getElementById("cardSliderPosition");
+      const sliderStep = () => {
+        const first = officeCardSlider.firstElementChild;
+        return first ? first.getBoundingClientRect().width + parseFloat(getComputedStyle(officeCardSlider).gap || "0") : 0;
+      };
+      const visibleCards = () => Number(getComputedStyle(officeCardSlider).getPropertyValue("--visible-cards"));
+      const updateCardSlider = () => {
+        const visible = visibleCards();
+        const maxFirst = Math.max(0, officeCardSlider.children.length - visible);
+        const step = sliderStep();
+        const first = Math.max(0, Math.min(maxFirst, step ? Math.round(officeCardSlider.scrollLeft / step) : 0));
+        cardSliderPosition.parentElement.hidden = maxFirst === 0;
+        cardSliderPosition.textContent = `${first + 1}–${Math.min(first + visible, officeCardSlider.children.length)} / ${officeCardSlider.children.length}`;
+        document.getElementById("cardSliderPrevious").disabled = first === 0;
+        document.getElementById("cardSliderNext").disabled = first >= maxFirst;
+      };
+      document.getElementById("cardSliderPrevious").addEventListener("click", () => officeCardSlider.scrollBy({ left: -sliderStep() * visibleCards(), behavior: "smooth" }));
+      document.getElementById("cardSliderNext").addEventListener("click", () => officeCardSlider.scrollBy({ left: sliderStep() * visibleCards(), behavior: "smooth" }));
+      officeCardSlider.addEventListener("scroll", updateCardSlider, { passive: true });
+      new ResizeObserver(updateCardSlider).observe(officeCardSlider);
+      document.querySelectorAll(".trap-card").forEach(card => {
+        card.querySelector(".trap-action").addEventListener("click", () => {
+          const key = card.dataset.trap;
+          if (trapStock[key]) triggerTrap(key);
+          else buildTrap(key);
+        });
+      });
+      portraitQuery.addEventListener?.("change", handleOrientation);
+      window.addEventListener("resize", handleOrientation, { passive: true });
+      const embeddedProfile=document.documentElement.classList.contains("embedded-traveler");
+      if(embeddedProfile){
+        document.querySelector("#identityDialog .tree-flight-link")?.addEventListener("click",event=>{
+          event.preventDefault();
+          window.parent.postMessage({type:"traveler-overlay-close"},location.origin);
+        });
+        identityDialog.addEventListener("close",()=>{
+          if(!leaderboardDialog.open)window.parent.postMessage({type:"traveler-overlay-close"},location.origin);
+        });
+        leaderboardDialog.addEventListener("close",()=>{if(!identityDialog.open)openIdentity()});
+      }
+      await restoreGameState();
+      if(embeddedProfile){
+        openIdentity();
+        window.parent.postMessage({type:"traveler-overlay-ready"},location.origin);
+        return;
+      }
+      enterOwnedEstate();
+      if(embeddedRaid){
+        const target=new URLSearchParams(location.search).get("overlayRaid");
+        const army=getRaidArmyCounts();
+        if(army.advocates+army.analysts){
+          for(const owner of LEAGUE_DATA.agents){
+            const home=owner.homes.find(item=>getEstatePublicId(owner,item)===target);
+            if(!home)continue;
+            openBattleModule(home,owner);
+            window.parent.postMessage({type:"estate-raid-ready"},location.origin);
+            return;
+          }
+        }
+        window.parent.postMessage({type:"estate-raid-unavailable"},location.origin);
+        return;
+      }
+      if(new URLSearchParams(location.search).get("profile")==="1"){
+        const url=new URL(location.href);
+        url.searchParams.delete("returnTo");
+        url.searchParams.delete("profile");
+        history.replaceState(history.state,"",url);
+        openIdentity();
+      }
+
+      updateIdentityCard();
+      const attackEstate=new URLSearchParams(location.search).get("attackEstate");
+      if(attackEstate){
+        for(const owner of LEAGUE_DATA.agents){
+          const home=owner.homes.find(item=>getEstatePublicId(owner,item)===attackEstate);
+          if(!home)continue;
+          window.setTimeout(()=>openBattleModule(home,owner),80);
+          break;
+        }
+        const clean=new URL(location.href);
+        clean.searchParams.delete("attackEstate");
+        history.replaceState(history.state,"",clean);
+      }
+      if(new URLSearchParams(location.search).get("raid")==="choose")window.setTimeout(openLeaderboard,80);
+      if(new URLSearchParams(location.search).get("training")==="1")window.setTimeout(()=>setArmyOpen(true),80);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && !isPaused) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+          lastTime = 0;
+        } else if (!document.hidden && !isPaused && !rafId) {
+          rafId = window.requestAnimationFrame(animate);
+        }
+      });
+
+      configureCardPortraits();
+      setArmyOpen(false);
+      updateCardSlider();
+      renderScene();
+      window.setTimeout(dropSupply, 6500);
+      window.setInterval(dropSupply, 24000);
+      if (!reducedMotion) {
+        rafId = window.requestAnimationFrame(animate);
+      } else {
+        isPaused = true;
+        legend.classList.add("paused");
+      }
+    })();
+  </script>
+  <script>
+    (() => {
+      if (new URLSearchParams(location.search).get("fps") !== "1") return;
+      const badge = document.createElement("output");
+      badge.id = "testFpsMeter";
+      badge.setAttribute("aria-label", "Test frame rate");
+      Object.assign(badge.style, { position:"fixed", right:"8px", bottom:"8px", zIndex:"99999", padding:"6px 9px", border:"1px solid #ffffffbb", borderRadius:"99px", background:"#1f352ccc", color:"#f9f4e1", font:"800 10px/1.2 system-ui", pointerEvents:"none", boxShadow:"0 2px 10px #0003" });
+      document.body.append(badge);
+      let frames = 0, start = performance.now();
+      const tick = now => { frames++; if (now - start >= 500) { badge.textContent = `FPS ${Math.round(frames * 1000 / (now - start))}`; frames = 0; start = now; } requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

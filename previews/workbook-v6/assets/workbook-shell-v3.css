@@ -1,0 +1,96 @@
+.lo-workbook {
+  --wb-green: #126332;
+  --wb-ink: #173d2b;
+  --wb-line: #d3dfd5;
+  --wb-paper: #f8faf6;
+  background: #edf4ee;
+  isolation: isolate;
+}
+.lo-workbook::before {
+  content: ''; position: fixed; z-index: -1; inset: -5px; pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent 0 30px, #7c9d8238 31px 32px),
+    repeating-linear-gradient(90deg, transparent 0 107px, #7c9d8238 108px 109px),
+    linear-gradient(125deg, #e8f1e8, #f7faf4 60%, #e4eee7);
+  filter: blur(1.7px);
+}
+.lo-workbook.wb-grid-off::before { background: #edf4ee; }
+.wb-header { display:flex; align-items:stretch; min-height:58px; gap:19px; padding:0 23px; background:linear-gradient(115deg,#176b39,#125c33); color:#fff; }
+.wb-brand { display:flex; align-items:center; gap:10px; flex:none; padding-right:20px; position:relative; white-space:nowrap; font-size:21px; }
+.wb-brand::after { content:''; width:1px; background:#ffffff88; position:absolute; right:0; top:16px; bottom:16px; }
+.wb-brand svg { width:27px; height:27px; }
+.wb-tabs { display:flex; align-items:stretch; gap:3px; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+.wb-tabs button,.wb-command,.wb-pages button,.wb-side-toggle { font:inherit; cursor:pointer; }
+.wb-tabs button { flex:none; border:0; border-radius:10px 10px 0 0; margin-top:8px; padding:0 17px; color:inherit; background:transparent; font-weight:650; }
+.wb-tabs button:hover { background:#ffffff20; }
+.wb-tabs button[aria-expanded=true] { color:#17412c; background:#f8faf7; }
+.wb-header-search { align-self:center; margin-left:auto; display:flex; gap:7px; align-items:center; border:1px solid #a5c9a3; border-radius:9px; padding:3px 9px; width:clamp(150px,24vw,280px); }
+.wb-header-search svg { flex:none; width:18px; height:18px; }
+.wb-header-search input { width:100%; min-width:0; color:white; background:transparent; border:0; font:inherit; padding:4px 0; }
+.wb-header-search input::placeholder { color:#eff8ed; }
+.lo-workbook :is(.wb-header-search,.wb-ribbon,.wb-formula)[hidden] { display:none!important; }
+.wb-header { position:relative; z-index:39; }
+.wb-primary-search .search-wrap { min-width:0; width:100%; }
+.lo-workbook .wb-primary-search #searchInput { width:100%; max-width:none; min-height:28px; padding:3px 0; border:0; background:transparent; color:#fff; }
+.wb-primary-search .search-results { color:var(--wb-ink); }
+.wb-ribbon { display:flex; align-items:stretch; padding:8px 16px 6px; gap:5px; background:linear-gradient(#fbfcfa,#f1f4ef); border-bottom:1px solid #c7d6c9; overflow-x:auto; scrollbar-width:thin; }
+.wb-group { display:grid; align-content:start; gap:7px; min-width:max-content; padding:0 11px; border-right:1px solid #cbd7ce; }
+.wb-group:last-child { border-right:0; }
+.wb-command-row { display:flex; justify-content:center; gap:4px; }
+.wb-command { min-width:65px; min-height:59px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border:1px solid transparent; border-radius:7px; color:var(--wb-ink); background:transparent; padding:4px 8px; font-size:12px; font-weight:650; white-space:nowrap; list-style:none; }
+.wb-command::-webkit-details-marker { display:none; }
+.wb-command svg { width:29px; height:29px; }
+.wb-command:hover,.wb-command-menu[open]>.wb-command { border-color:#cbdfcd; background:#e9f3e8; }
+.wb-group-label { display:flex; align-items:center; gap:8px; color:#566d61; font-size:10px; }
+.wb-group-label::before,.wb-group-label::after { content:''; height:1px; background:#d4ded6; flex:1; }
+.wb-command-options { display:grid; padding:3px; gap:2px; }
+.wb-command-options button { border:1px solid #d3dfd4; background:#fff; border-radius:5px; color:var(--wb-ink); font:inherit; font-size:11px; cursor:pointer; }
+.wb-formula { display:flex; align-items:center; gap:11px; min-height:43px; padding:5px 22px; border-bottom:1px solid #cbd8cc; background:#f6faf5; position:relative; z-index:38; }
+.wb-namebox { padding:3px 9px; min-width:55px; background:white; border:1px solid #cddbcf; border-radius:5px; font-size:11px; color:#426654; }
+.wb-fx { color:#285c3b; font:italic 20px Georgia,serif; }
+.lo-workbook .wb-formula .search-wrap { flex:1; width:auto; min-width:0; }
+.lo-workbook .wb-formula #searchInput { width:100%; max-width:none; padding:6px 9px; min-height:29px; border:1px solid #ccdbce; border-radius:6px; background:white; font-size:12px; }
+.lo-workbook .workspace { position:relative; width:min(1760px,calc(100% - 38px)); margin:19px auto 13px; display:grid; grid-template-columns:minmax(212px,272px) minmax(0,1fr); gap:22px; align-items:start; }
+.lo-workbook .workspace.wb-sidebar-closed { grid-template-columns:minmax(0,1fr); padding-inline-start:19px; }
+.wb-sidebar-closed>.sidebar { display:none; }
+.wb-side-toggle { position:absolute; z-index:5; top:11px; left:calc(min(272px,100%) + 3px); width:18px; height:41px; border:1px solid #bdcfbe; border-radius:5px 8px 8px 5px; background:#e2eedf; color:#376347; font-size:17px; line-height:1; padding:0; }
+.wb-sidebar-closed .wb-side-toggle { left:0; }
+.lo-workbook .sidebar { display:grid; gap:8px; min-width:0; }
+.lo-workbook .wb-sidebar-closed .sidebar { display:none; }
+.wb-fold { min-width:0; background:#fffefbf2; border:1px solid #d1e1d2; border-radius:15px; box-shadow:0 4px 12px #2348350d; }
+.wb-fold>summary { display:flex; align-items:center; justify-content:space-between; gap:7px; cursor:pointer; padding:11px 13px; font-weight:750; color:#274c37; list-style:none; }
+.wb-fold>summary::-webkit-details-marker { display:none; }
+.wb-fold>summary::after { content:'+'; font-size:16px; line-height:1; color:#5c8266; }
+.wb-fold[open]>summary::after { content:'−'; }
+.wb-fold-body { padding:0 12px 11px; color:#4c6657; overflow-wrap:anywhere; }
+.wb-fold-body h2,.wb-fold-body p { margin:4px 0 8px; }
+.wb-fold-body > div > h2,.wb-fold-body .panel>.section-heading { display:none; }
+.lo-workbook .wb-fold-body .panel,.lo-workbook .wb-fold-body .economy-card { margin:0; border:0; padding:0; background:transparent; box-shadow:none; }
+.lo-workbook .wb-fold-body .diag-stats { white-space:normal; overflow-wrap:anywhere; padding:4px 0; }
+.lo-workbook .wb-fold-body .tree-help,.lo-workbook .wb-fold-body .tree-status { padding:4px 0; }
+.lo-workbook .tree-panel { min-width:0; }
+.wb-sheet-ruler { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); border-bottom:1px solid #cadacf; background:#edf3e9; border-radius:inherit; border-bottom-left-radius:0; border-bottom-right-radius:0; overflow:hidden; color:#517056; font-size:10px; font-weight:650; text-align:center; }
+.wb-sheet-ruler span { padding:4px 0; border-right:1px solid #d4e0d5; }
+.wb-sheet-ruler span:last-child { border:0; }
+.wb-grid-off .wb-sheet-ruler { display:none; }
+.lo-workbook .tree-toolbar[hidden] { display:none!important; }
+.wb-book { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:37px; padding:0 20px; background:#edf3ec; border-top:1px solid #cfddcf; }
+.wb-pages { min-width:0; display:flex; gap:3px; overflow-x:auto; scrollbar-width:thin; }
+.wb-pages button { flex:none; border:1px solid transparent; background:transparent; color:#536a5c; padding:6px 10px; border-radius:0 0 7px 7px; font-size:11px; white-space:nowrap; }
+.wb-pages button[aria-current] { background:white; border-color:#cddccd; box-shadow:inset 0 -2px #4b8a58; color:#25533b; font-weight:750; }
+.wb-book .top-status { flex:none; font-size:10px; }
+.lo-workbook #brandModal.open { z-index:1100; }
+.lo-workbook #productModal.open { z-index:1110; }
+.lo-workbook :is(button,summary,input):focus-visible { outline:2px solid #75a77d; outline-offset:2px; }
+@media(max-width:800px){
+  .wb-header{gap:7px;padding:0 8px;min-height:46px}
+  .wb-brand{font-size:15px;padding-right:8px}.wb-brand svg{width:18px;height:18px}
+  .wb-tabs button{padding:0 8px;font-size:12px}.wb-header-search{display:none}
+  .wb-ribbon{padding-inline:4px}.wb-group{padding-inline:5px}.wb-command{min-width:54px;font-size:11px;padding-inline:4px}
+  .wb-formula{padding-inline:9px}.wb-book{padding-inline:9px}.wb-book .top-status{display:none}
+  .lo-workbook .workspace{width:calc(100% - 20px);grid-template-columns:minmax(0,1fr);gap:10px}
+  .lo-workbook .workspace:not(.wb-sidebar-closed){padding-inline-start:20px}
+  .lo-workbook .workspace .sidebar{grid-row:1}.lo-workbook .workspace .tree-panel{grid-row:2}
+  .wb-side-toggle{left:0}
+  .wb-header:has(.wb-primary-search:not([hidden])){flex-wrap:wrap}
+  .wb-primary-search:not([hidden]){display:flex;flex:1 0 100%;margin:0 0 7px;width:100%}
+}

@@ -1,0 +1,7 @@
+/* Keep the walkable paths, camera and building slots from the portrait office layout. */
+.map-frame.portrait-layout[data-estate-theme="1"] .terrain-portrait { filter:hue-rotate(-13deg) saturate(.88) sepia(.2); }
+.map-frame.portrait-layout[data-estate-theme="2"] .terrain-portrait { filter:sepia(.53) saturate(.72) contrast(1.08); }
+.map-frame.portrait-layout[data-estate-theme="3"] .terrain-portrait { filter:saturate(.52) hue-rotate(9deg) contrast(1.1); }
+.map-frame.portrait-layout[data-estate-theme="4"] .terrain-portrait { filter:saturate(1.22) brightness(1.04); }
+.map-frame.portrait-layout[data-estate-theme="5"] .terrain-portrait { filter:hue-rotate(42deg) saturate(.38) brightness(1.19); }
+.map-frame.portrait-layout[data-estate-theme="6"] .terrain-portrait { filter:hue-rotate(58deg) saturate(.74) brightness(.86); }

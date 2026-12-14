@@ -1,0 +1,153 @@
+@import "./branch-estates-office.css";
+
+body { padding-block: 8px; }
+.page { width: 100%; }
+.page .map-frame {
+  width: min(100%, calc((100dvh - 16px) * 1.777));
+  margin-inline: auto;
+}
+.page .map-frame.portrait-layout { width: min(100%, calc((100dvh - 16px) * .6667)); margin-inline: auto; }
+.office-profile-stack {
+  position: absolute;
+  z-index: 103;
+  inset: clamp(7px, 1.2cqw, 18px) auto auto clamp(7px, 1.2cqw, 18px);
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+.office-profile-stack .profile-entry { position: static; }
+.office-profile-stack .leaderboard-open {
+  min-height: 29px;
+  background: #f8faecf5;
+  box-shadow: 0 3px 12px #24402a32;
+}
+.profile-avatar .branch-portrait { width: 100%; height: 100%; border: 0; }
+.profile-avatar .branch-portrait-balloon { font-size: clamp(8px, 1cqw, 13px); }
+.league-row .branch-portrait.league-avatar {
+  --league-portrait-size: clamp(44px, 8vw, 72px);
+  width: var(--league-portrait-size);
+  min-width: var(--league-portrait-size);
+  max-width: var(--league-portrait-size);
+  height: var(--league-portrait-size);
+  justify-self: center;
+  border-radius: 50%;
+}
+.league-avatar .branch-portrait-balloon { font-size: 13px; }
+.actor .identity { bottom: 95%; }
+body:has(:is(#leaderboardDialog, .branch-estates-dialog, #battleDialog)[open]) .world *,
+body:has(#battleDialog[open]) .branch-estates-dialog * { animation-play-state: paused !important; }
+
+.map-frame .army-toggle { position: absolute; bottom: 10px; }
+.map-frame .army-drawer {
+  position: absolute;
+  width: min(100%, 1120px);
+  max-height: 100%;
+  padding: 0 9px 8px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 5px;
+}
+.army-drawer > :is(.drawer-grip, .drawer-head, .legend) { grid-column: 1 / -1; }
+.army-drawer .drawer-grip { margin: 5px auto; height: 4px; }
+.army-drawer .drawer-head { margin: 0 0 4px; }
+.army-drawer .drawer-heading h2 { font-size: clamp(16px, 3cqw, 23px); }
+.army-drawer .legend { margin: 0 0 4px; padding: 3px 6px; gap: 3px 10px; flex-flow: row wrap; }
+.army-drawer .card-slider-controls { display: contents; }
+.army-drawer .card-slider-controls[hidden] > button { visibility: hidden; width: 0; min-width: 0; padding: 0; border: 0; }
+.army-drawer .card-slider-controls button { grid-row: 4; align-self: center; width: clamp(23px, 4cqw, 35px); height: 42px; }
+#cardSliderPrevious { grid-column: 1; }
+#cardSliderNext { grid-column: 3; }
+#cardSliderPosition { position: absolute; width: 1px; height: 1px; min-width: 0; clip-path: inset(50%); overflow: hidden; }
+.army-drawer .drawer-cards {
+  --visible-cards: 2;
+  --card-gap: 6px;
+  grid-area: 4 / 2;
+  gap: var(--card-gap);
+  padding: 0 0 4px;
+}
+@container (min-width: 460px) { .army-drawer .drawer-cards { --visible-cards: 3; } }
+@container (min-width: 660px) { .army-drawer .drawer-cards { --visible-cards: 4; } }
+@container (min-width: 850px) { .army-drawer .drawer-cards { --visible-cards: 5; } }
+.army-drawer .drawer-cards > :is(.recruit-card, .trap-card) {
+  flex-basis: calc((100% - (var(--visible-cards) - 1) * var(--card-gap)) / var(--visible-cards));
+  gap: 4px;
+  padding: 5px;
+}
+.army-drawer .drawer-cards .card-portrait { --training-portrait-size: min(84px, 12dvh); width: var(--training-portrait-size); height: var(--training-portrait-size); min-height: 0; max-width: 100%; max-height: var(--training-portrait-size); }
+.army-drawer .drawer-cards :is(.card-title, .card-cost) { min-height: 0; }
+.army-drawer .drawer-cards .card-title h4 { font-size: clamp(11px, 1.6cqw, 15px); }
+.army-drawer .drawer-cards .cost-chip { font-size: 9px; }
+
+.league-rows .league-row {
+  grid-template: auto / max-content auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px;
+}
+.league-row :is(.league-avatar, .league-place, .league-agent-copy, .league-homes) { grid-area: auto; }
+.league-row-info { min-width: 0; display: grid; gap: 4px; }
+.league-row .league-agent-copy b { font-size: 14px; }
+.league-row .league-agent-copy small { font-size: 10px; }
+.branch-estates-dialog[open] { max-height: calc(100dvh - 12px); }
+@container (max-width: 540px) {
+  .office-profile-stack .profile-entry { max-width: 42cqw; }
+  .office-profile-stack .profile-lock { display: none; }
+  .office-profile-stack .leaderboard-open { font-size: 8px; padding-inline: 4px; }
+  .map-frame .resources { max-width: 52cqw; }
+  .map-frame .resource { min-width: 0; gap: 2px; padding-inline: 3px; }
+  .map-frame .resource-label { display: none; }
+}
+@media (max-width: 820px) and (orientation: portrait) {
+  .map-frame .actor .identity { display: block; font-size: 7px; }
+}
+
+#leaderboardDialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: min(90dvh, 900px);
+  overflow: hidden;
+}
+#leaderboardDialog .league-season {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+}
+#leaderboardDialog .league-content {
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #7d9b80 #eff3e8;
+}
+
+.army-drawer .drawer-cards :is(.recruit-card, .trap-card) > .card-cost {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  justify-content: center;
+  justify-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 0;
+}
+.army-drawer .drawer-cards .card-cost .cost-chip {
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+}
+.army-drawer .drawer-cards .card-cost .cost-chip:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.map-frame .resources {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.map-frame .resources .resource {
+  border-color: #f9f4d8a6;
+  background: #214739ed;
+  box-shadow: 0 3px 9px #1935293d;
+}

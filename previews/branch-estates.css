@@ -36,3 +36,24 @@
 .branch-raid-loading { position:absolute;inset:0;display:flex;gap:12px;align-items:center;justify-content:center;background:#eef3e7;color:#365b44;font:650 14px system-ui; }
 .branch-raid-loading[hidden] { display:none; }
 @media(max-width: 600px) { .branch-estate-layout { grid-template-columns: 1fr; } .branch-estates-body { padding: 9px; } }
+
+.branch-owned-list { display: grid; gap: 8px; }
+.branch-owned-dialog .branch-owned-office .branch-estate-art {
+  --owned-thumb-size: min(106px, 25vw, 18dvh);
+  width: var(--owned-thumb-size);
+  flex: 0 0 var(--owned-thumb-size);
+}
+.branch-owned-pager { display: flex; align-items: center; justify-content: center; gap: 9px; padding-top: 3px; }
+.branch-owned-pager span { min-width: 52px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.branch-owned-dialog .branch-owned-pager button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: #edf3e5;
+  font-size: 21px;
+  line-height: 1;
+}
+.branch-owned-dialog .branch-owned-pager button:disabled { opacity: .4; cursor: default; }
