@@ -41,7 +41,6 @@ async function initialize() {
   }
   document.querySelector('#google').hidden = !config.google;
   if (!config.captcha) {
-    document.querySelector('#preview').hidden = config.google;
     message(config.google ? 'Continue with Google while email sign-in is being configured.' : 'Account sign-in is being configured.');
     return;
   }
@@ -84,7 +83,7 @@ form.onsubmit = async event => {
       const data = await response.json();
       throw new Error(data.error || 'Sign-in failed.');
     }
-    location.assign('/tree-flight.html');
+    location.assign('/game/');
   } catch (error) {
     message(error.message);
     window.grecaptcha.reset(widget);

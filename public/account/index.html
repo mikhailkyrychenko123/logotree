@@ -6,7 +6,7 @@
   <title>Logo Tree | Product Photo Mosaics and Tree Flight</title>
   <meta name="description" content="Explore a tree of logos built from product photos. Create a Logo Tree account to start your balloon flight.">
   <link rel="canonical" href="https://logotree.basturma.kiev.ua/">
-  <link rel="stylesheet" href="/account/account.css?v=20261214-5">
+  <link rel="stylesheet" href="/account/account.css?v=release-1">
   <script type="module" src="/account/account.js"></script>
 </head>
 <body>
@@ -17,12 +17,11 @@
   </a>
     <nav aria-label="Main navigation">
       <a class="active" href="/">Home</a>
-      <a href="/tree-flight.html">Tree</a>
-      <a href="/office-raid.html">Game</a>
-      <a href="/tree-catalog.html">Data</a>
-      <a href="#account">Settings</a>
+      <a href="/logotree.html">Tree</a>
+      <a href="/game/">Game</a>
+      <a href="/account/">Account</a>
     </nav>
-    <a class="search-link" href="/tree-catalog.html">⌕ <span>Search Logo Tree</span></a>
+    <a class="search-link" href="/logotree.html">⌕ <span>Search Logo Tree</span></a>
   </header>
   <main>
     <div class="hero-content">
@@ -33,9 +32,9 @@
         <h2 id="account-heading">Create account</h2>
       </div>
       <nav id="destinations" aria-label="Logo Tree" hidden>
-        <a class="google" href="/tree-flight.html">Tree Flight</a>
-        <a class="google" href="/tree-catalog.html">Tree Catalog</a>
-        <a class="google" href="/your-office.html">Your Office</a>
+        <a class="google" href="/game/">Logo Game</a>
+        <a class="google" href="/logotree.html">Logo Tree</a>
+        <a class="google" href="/game/office/">Your Office</a>
         <button type="button" id="logout" class="text-button">Log out</button>
       </nav>
       <a id="google" class="google" href="/auth/google" hidden>Continue with Google</a>
@@ -49,7 +48,11 @@
       </form>
       <button type="button" id="switch" class="text-button">Log in</button>
       <p id="status" role="status" hidden></p>
-      <a id="preview" class="text-button" href="/phaser2/tree-flight-workbook-v6.html?stress=1&amp;tree=svg&amp;labels=1&amp;layer3=products&amp;mosaics=server&amp;mode=game&amp;flight=1" hidden>Play the preview</a>
+      <nav class="public-destinations" aria-label="Explore without signing in">
+        <a class="text-button" href="/game/">Play as Guest</a>
+        <a class="text-button" href="/logotree.html">Explore the Tree</a>
+        <a class="text-button" href="/free-for-your-site/">Free for Your Site</a>
+      </nav>
     </section>
     </div>
   </main>

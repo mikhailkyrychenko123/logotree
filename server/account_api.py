@@ -12,18 +12,27 @@ import uuid
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 ORIGIN = os.getenv("ACCOUNT_ORIGIN", "https://logotree.basturma.kiev.ua")
 DB = os.getenv("ACCOUNT_DB", "/var/lib/logotree-account/accounts.sqlite3")
-GAME = "/phaser2/tree-flight-workbook-v6.html?stress=1&tree=svg&labels=1&layer3=products&productsFromZoom=1.7&mosaics=server&flight=1&mode=game"
-OFFICE = "/phaser2/flight-league-preview-20261213-homes/office-map-test/"
+GAME = "/game/"
+RELEASE_BUILD = Path(os.getenv("RELEASE_BUILD", "/var/www/logotree/release-assets"))
+OFFICE_BUILD = "flight-league-preview-20261213-homes/office-map-test/"
+PAGES = {
+    GAME: ("tree-flight-workbook-v6.html", "game"),
+    "/logotree.html": ("tree-flight-workbook-v6.html", "tree"),
+    "/free-for-your-site/": ("tree-flight-workbook-v6.html", "make"),
+    "/game/office/": (OFFICE_BUILD + "index.html", ""),
+    "/game/raid/": (OFFICE_BUILD + "battle/index.html", ""),
+}
 DESTINATIONS = {
     "/tree-flight.html": GAME,
-    "/tree-catalog.html": GAME.replace("flight=1&mode=game", "flight=0&mode=tree"),
-    "/your-office.html": OFFICE + "index.html",
-    "/office-raid.html": OFFICE + "battle/index.html",
+    "/tree-catalog.html": "/logotree.html",
+    "/your-office.html": "/game/office/",
+    "/office-raid.html": "/game/raid/",
 }
 SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "")
 CAPTCHA_SECRET = os.getenv("RECAPTCHA_SECRET_KEY", "")
@@ -31,6 +40,8 @@ GOOGLE_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 CALLBACK = ORIGIN + "/auth/google/callback"
 SESSION_AGE = 7 * 86400
+GUEST_AGE = 180 * 86400
+GUEST_COOKIE = "__Host-lt_guest"
 
 
 @contextmanager
@@ -58,6 +69,9 @@ def init():
             );
             CREATE TABLE IF NOT EXISTS limits (
                 bucket TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS game_progress (
+                player TEXT PRIMARY KEY, state_json TEXT NOT NULL DEFAULT '{}'
             );
         """)
 
@@ -133,6 +147,112 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone()
         return row[0] if row else ""
 
+    def game_player(self):
+        with database() as db:
+            row = db.execute("SELECT account_id FROM session WHERE token=? AND expires>?",
+                             (digest(self.read_cookie("__Host-lt_session")), time.time())).fetchone()
+        if row:
+            return "account:" + row[0], ()
+        token = self.read_cookie(GUEST_COOKIE)
+        if re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+            return "guest:" + digest(token), ()
+        token = secrets.token_urlsafe(32)
+        return "guest:" + digest(token), (self.cookie(GUEST_COOKIE, token, GUEST_AGE),)
+
+    def claim_guest(self, db, account_id):
+        token = self.read_cookie(GUEST_COOKIE)
+        if re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+            guest = "guest:" + digest(token)
+            db.execute("UPDATE game_progress SET player=? WHERE player=?", ("account:" + account_id, guest))
+
+    def game_progress(self):
+        player, cookies = self.game_player()
+        if self.command in ("GET", "HEAD"):
+            with database() as db:
+                row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
+            return self.reply(payload={"state": json.loads(row[0]) if row else {}}, cookies=cookies)
+        if self.headers.get("Origin") != ORIGIN:
+            return self.reply(403, {"error": "Request origin is invalid."})
+        if cookies:
+            return self.reply(409, {"error": "Initialize the guest session before saving."}, cookies=cookies)
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 10_000_000:
+                raise ValueError()
+            update = json.loads(self.rfile.read(size))
+            if not isinstance(update, dict) or update.get("profile") != digest(player):
+                return self.reply(409, {"error": "The active game profile changed. Reload the page."})
+            patch = update.get("patch")
+            if not isinstance(patch, dict) or not all(
+                re.fullmatch(r"logotree\.[A-Za-z0-9_.-]{1,120}", key)
+                and (value is None or isinstance(value, str)) for key, value in patch.items()
+            ):
+                raise ValueError()
+        except (ValueError, UnicodeError):
+            return self.reply(400, {"error": "Invalid progress update."})
+        with database() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
+            state = json.loads(row[0]) if row else {}
+            for key, value in patch.items():
+                if value is None:
+                    state.pop(key, None)
+                else:
+                    state[key] = value
+            encoded = json.dumps(state)
+            if len(encoded) > 10_000_000:
+                return self.reply(413, {"error": "Saved progress is too large."})
+            db.execute("INSERT INTO game_progress VALUES (?,?) ON CONFLICT(player) DO UPDATE SET state_json=excluded.state_json",
+                       (player, encoded))
+        return self.reply(payload={"saved": True})
+
+    def release_page(self, path):
+        filename, mode = PAGES[path]
+        try:
+            page = (RELEASE_BUILD / filename).read_text(encoding="utf-8")
+        except OSError:
+            return self.reply(503, {"error": "Game pages are temporarily unavailable."})
+        player, cookies = self.game_player()
+        with database() as db:
+            row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
+            leaderboard = self.league_entries(db, player) if mode or path == "/game/office/" else []
+        boot = json.dumps({"state": json.loads(row[0]) if row else {}, "league": leaderboard, "profile": digest(player),
+                           "signedIn": player.startswith("account:"), "mode": mode}).replace("<", "\\u003c")
+        body = page.replace("<!-- RELEASE_BOOT -->",
+                            f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=2"></script>',
+                            1).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("Content-Length", str(len(body)))
+        for cookie in cookies:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def league_entries(self, db, player):
+        rows = db.execute("""
+            SELECT substr(g.player, 9),
+                   json_extract(g.state_json, '$."logotree.identitySettings.homesPreview.v1"'),
+                   CAST(json_extract(g.state_json, '$."logotree.leaguePoints.v1"') AS INTEGER),
+                   CAST(json_extract(g.state_json, '$."logotree.travelerOfficeAvatar.v1"') AS INTEGER)
+            FROM game_progress g JOIN account a ON g.player = 'account:' || a.id
+            WHERE g.player <> ?
+            ORDER BY 3 DESC, 1
+            LIMIT 100
+        """, (player,))
+        entries = []
+        for account_id, raw_identity, points, avatar in rows:
+            try:
+                identity = json.loads(raw_identity or "{}")
+                name = str(identity.get("nickname") or "Traveler")[:20] if isinstance(identity, dict) else "Traveler"
+            except ValueError:
+                name = "Traveler"
+            entries.append({"id": account_id, "nickname": name, "points": max(0, points or 0),
+                            "avatar": (avatar or 0) % 30, "homes": []})
+        return entries
+
     def rate_limited(self, scope, limit):
         now = int(time.time())
         ip = self.headers.get("X-Real-IP", self.client_address[0])
@@ -147,11 +267,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == "/auth/progress":
+            return self.game_progress()
+        if url.path in PAGES:
+            return self.release_page(url.path)
+        if url.path == "/game/office/index.html":
+            return self.reply(303, location="/game/office/" + ("?" + url.query if url.query else ""))
         if url.path == "/play" or url.path in DESTINATIONS:
-            if not self.authenticated():
-                return self.reply(303, location="/")
             destination = DESTINATIONS.get(url.path, GAME)
-            if url.query and url.path in ("/your-office.html", "/office-raid.html"):
+            if url.query and url.path in DESTINATIONS:
                 destination += "?" + urlencode(parse_qs(url.query, keep_blank_values=True), doseq=True)
             return self.reply(303, location=destination)
         if url.path == "/auth/config":
@@ -205,12 +329,15 @@ class Handler(BaseHTTPRequestHandler):
                     account = (str(uuid.uuid4()),)
                     db.execute("INSERT INTO account (id,email,google_sub) VALUES (?,?,?)",
                                (account[0], profile["email"].strip().lower(), profile["sub"]))
+                    self.claim_guest(db, account[0])
             return self.reply(303, location="/play", cookies=(expiry, self.make_session(account[0])))
         except (ValueError, KeyError, OSError, sqlite3.IntegrityError):
             return self.reply(303, location="/?error=google", cookies=(expiry,))
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path == "/auth/progress":
+            return self.game_progress()
         if self.headers.get("Origin") != ORIGIN:
             return self.reply(403, {"error": "Request origin is invalid."})
         if path == "/auth/logout":
@@ -255,6 +382,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     db.execute("INSERT INTO account (id,email,password) VALUES (?,?,?)",
                                (account, email, salt + ":" + password_hash(password, salt)))
+                    self.claim_guest(db, account)
                 except sqlite3.IntegrityError:
                     return self.reply(409, {"error": "Could not create an account. If you already have one, log in."})
             else:

@@ -143,7 +143,7 @@ button:disabled { opacity: .58; cursor: default; }
 #captcha { display: flex; justify-content: center; }
 .text-button { display: block; margin: 5px auto 0; padding: 2px 8px; color: #0b573a; background: none; font-weight: 650; text-decoration: underline; }
 #status { margin: 7px 0 0; color: #425d4d; font-size: .88rem; text-align: center; overflow-wrap: anywhere; }
-#preview { margin-top: 5px; }
+.public-destinations { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; margin-top:8px; }
 :focus-visible { outline: 3px solid #488464; outline-offset: 2px; }
 [hidden] { display: none !important; }
 #captcha:empty { display: none; }

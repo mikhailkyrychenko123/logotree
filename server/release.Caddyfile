@@ -1,0 +1,26 @@
+# Import inside the Logo Tree HTTPS site block in place of the old account routes.
+@accountRoutes path /auth/* /play /tree-flight.html /tree-catalog.html /your-office.html /office-raid.html /game/ /game/office/ /game/office/index.html /game/raid/ /logotree.html /free-for-your-site/
+handle @accountRoutes {
+    reverse_proxy 127.0.0.1:8874 {
+        header_up X-Real-IP {http.request.remote.host}
+    }
+}
+
+@accountLanding path / /account/
+handle @accountLanding {
+    root * /var/www/logotree
+    rewrite * /account/index.html
+    file_server
+}
+
+@releaseHTML path_regexp releaseHTML ^/release-assets/.*[.]html$
+handle @releaseHTML {
+    respond 404
+}
+
+@releaseAsset path_regexp releaseAsset ^/release-assets/(.+)$
+handle @releaseAsset {
+    root * /var/www/logotree
+    try_files {path} /phaser2/{re.releaseAsset.1}
+    file_server
+}
