@@ -188,6 +188,7 @@
     .identity-label { display:block; margin:0 0 4px; color:#526d58; font-size:8px; font-weight:1000; letter-spacing:.06em; text-transform:uppercase; }
     .identity-form-row { display:flex; align-items:center; gap:6px; }
     .identity-input,.identity-textarea { width:100%; min-width:0; min-height:34px; padding:7px 9px; border:1px solid #d9e1d3; border-radius:8px; color:#2e513c; background:#fff; font:11px "Trebuchet MS","Segoe UI",sans-serif; }
+    .identity-input[readonly] { border-color:#d3dfcd; color:#536c59; background:linear-gradient(135deg,#f8faf4,#f1f5eb); cursor:text; }
     .identity-textarea { min-height:58px; resize:vertical; }
     .identity-small-button { min-height:32px; flex:0 0 auto; padding:0 10px; border:1px solid #c8d9bd; border-radius:8px; color:#315b42; background:#f5f8ef; font:900 8px "Trebuchet MS","Segoe UI",sans-serif; cursor:pointer; }
     .identity-small-button.primary { border-color:#719577; color:#fffaf0; background:#648b68; }
@@ -1369,6 +1370,7 @@
         <h3>Your name &amp; traveler</h3>
         <p>Choose a name that is not already used by another traveler in this season.</p>
         <form id="identityNameForm"><label class="identity-label" for="identityNameInput">Display name</label><div class="identity-form-row"><input id="identityNameInput" class="identity-input" type="text" maxlength="20" autocomplete="nickname" placeholder="3–20 characters"><button class="identity-small-button primary" type="submit">SAVE NAME</button></div><p id="identityNameMessage" class="identity-message" role="status"></p></form>
+        <div class="identity-email-field"><label class="identity-label" for="identityEmailInput">Registration email</label><div class="identity-form-row"><input id="identityEmailInput" class="identity-input" type="email" autocomplete="email" readonly aria-readonly="true" placeholder="Sign in to view your email"></div><p class="identity-message">This address is linked to your account and can’t be changed here.</p></div>
         <div class="identity-gate" id="avatarAccessNote">Avatar changes unlock at 300 LP, or instantly with your personal access code.</div>
         <form id="profileAvatarForm" class="profile-upload" hidden>
           <label class="profile-upload-circle" for="profileAvatarFile" aria-label="Choose a profile picture"><img id="profileAvatarPreview" alt="" hidden><span aria-hidden="true">+</span></label>
@@ -2010,6 +2012,15 @@
         document.getElementById("profileEntry").setAttribute("title",`${nickname} · ${rank.name} · ${points} LP`);
         if(leaderboardDialog.open)renderLeaderboard();
       }
+      async function loadRegistrationEmail(){
+        const input=document.getElementById("identityEmailInput");
+        try{
+          const response=await fetch("/auth/config",{cache:"no-store",credentials:"same-origin"});
+          if(!response.ok)return;
+          const account=await response.json();
+          if(account.signedIn&&typeof account.email==="string")input.value=account.email;
+        }catch{}
+      }
       function openIdentity(panelId){
         updateIdentityCard();
         if(typeof panelId==="string"&&["identityPanelName","identityPanelLogo","identityPanelTree"].includes(panelId))setIdentityPanel(panelId);
@@ -2591,6 +2602,7 @@
       }
 
       updateIdentityCard();
+      loadRegistrationEmail();
       const attackEstate=new URLSearchParams(location.search).get("attackEstate");
       if(attackEstate){
         for(const owner of LEAGUE_DATA.agents){
