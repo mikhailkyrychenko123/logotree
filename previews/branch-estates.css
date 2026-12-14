@@ -39,7 +39,7 @@
 
 .branch-owned-list { display: grid; gap: 8px; }
 .branch-owned-dialog .branch-owned-office .branch-estate-art {
-  --owned-thumb-size: min(106px, 25vw, 18dvh);
+  --owned-thumb-size: min(106px, 25vw, 20dvh);
   width: var(--owned-thumb-size);
   flex: 0 0 var(--owned-thumb-size);
 }
