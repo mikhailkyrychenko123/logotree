@@ -354,6 +354,18 @@ function requestServerMosaicAssets(ids:string[],band:number,requestProducts:bool
   syncServerProductDemand();
   if(serverLayerQueue.size&&!serverLayerWorker)void processServerLayerQueue();
 }
+function hasVisibleMosaic(image:HTMLImageElement):boolean{
+  const canvas=document.createElement('canvas');
+  canvas.width=64;canvas.height=40;
+  const context=canvas.getContext('2d');
+  if(!context)return true;
+  context.drawImage(image,0,0,canvas.width,canvas.height);
+  const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+  for(let i=0;i<pixels.length;i+=4){
+    if(pixels[i+3]>8&&Math.min(pixels[i],pixels[i+1],pixels[i+2])<250)return true;
+  }
+  return false;
+}
 async function loadQueuedServerLayer(id:string,layer:ServerMosaicLayer){
   const saved=getServerMosaicState(id);if(!saved.retained||saved.wantedLayer!==layer||saved.currentLayer===layer||saved.loadingLayer)return;
   saved.loadingLayer=layer;let image:HTMLImageElement|undefined;
@@ -362,6 +374,11 @@ async function loadQueuedServerLayer(id:string,layer:ServerMosaicLayer){
     image=await loadServerImage(item.layers[layer].url);
     if(!saved.retained||saved.wantedLayer!==layer){image.removeAttribute('src');return}
     const record=state.logos.find(logo=>logo.id===id);if(!record?.tree){image.removeAttribute('src');return}
+    if(!hasVisibleMosaic(image)){
+      saved.currentLayer=layer;
+      image.removeAttribute('src');
+      return;
+    }
     const pixelsPerCell=layer==='overview'?OVERVIEW_PIXELS_PER_CELL:layer==='intermediate'?INTERMEDIATE_PIXELS_PER_CELL:DETAIL_PIXELS_PER_CELL;
     saved.currentImage=image;saved.currentLayer=layer;
     record.tree.mosaicImage=image;record.tree.intermediateImage=image;record.tree.detailImage=image;
@@ -1052,7 +1069,14 @@ async function start(){
         ?(await createStressLogoCanvases()).map(logo=>({...logo,canvas:trimLogoCanvas(logo.canvas)}))
         :await demoLogos();
     for(const record of state.logos)record.tree=makePlaceholderTree(record);
-    state.scene?.setLogos(sceneLogos(),false);updateUI();state.scene?.resetView();focusLogoFromUrl();
+    state.scene?.setLogos(sceneLogos(),false);updateUI();state.scene?.resetView();
+    const startupParams=new URLSearchParams(location.search);
+    if(!startupParams.get('l')&&!startupParams.get('logo')
+      &&document.body.dataset.workbookMode==='tree'&&state.logos.some(logo=>logo.id==='demo-stress-sheet-0')){
+      const scene=state.scene;
+      const point=scene?.getFlightPathPosition(.025);
+      if(point)scene?.setFlightCamera(point.x,point.y,.58);
+    }else focusLogoFromUrl();
     showProcessing('Connecting to the catalog…','The tree is ready. Product mosaics will appear as photos load.',true);
     if(directServerStressStartup&&!exportStressMosaics&&!mapMissingProductMappings)await loadCatalogHealthOnly();
     else await loadCatalog();
