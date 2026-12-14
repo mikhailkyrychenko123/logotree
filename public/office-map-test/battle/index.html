@@ -15,6 +15,10 @@
     h1 { margin:0; font:700 clamp(20px,3.1vw,30px)/1.05 Georgia,serif; }
     .battle-header p { margin:4px 0 0; color:var(--muted); font-size:11px; }
     .close-button { display:grid; width:38px; height:38px; flex:0 0 38px; place-items:center; border:1px solid #cad9c2; border-radius:12px; color:#42694f; background:#fffef7; font-size:22px; cursor:pointer; }
+    .battle-header-actions { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+    .tree-flight-link { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 10px; border:1px solid #d8ca93; border-radius:999px; color:#604e26; background:linear-gradient(180deg,#fff6d7,#f0dc9c); box-shadow:0 3px 9px #51421d1c; font:1000 9px "Trebuchet MS","Segoe UI",sans-serif; letter-spacing:.05em; text-decoration:none; white-space:nowrap; }
+    .tree-flight-link:hover { background:linear-gradient(180deg,#fff9e8,#f5e6b3); }
+    .tree-flight-link:focus-visible { outline:3px solid #91b17e; outline-offset:2px; }
     .target-status { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
     .status-card { padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:rgba(255,253,245,.9); }
     .status-label { display:flex; justify-content:space-between; gap:8px; margin-bottom:5px; color:#5e7562; font-size:9px; font-weight:1000; letter-spacing:.08em; text-transform:uppercase; }
@@ -447,7 +451,7 @@
   <main class="battle-app">
     <header class="battle-header">
       <div><p class="kicker">PAPER THEATRE · ~30 SEC BALANCE TARGET</p><h1>Northstar Legal · Office Raid</h1><p>Choose a unit, place it on the lawn, then watch the prepared battle play out.</p></div>
-      <button id="closeButton" class="close-button" type="button" aria-label="Return to office">×</button>
+      <div class="battle-header-actions"><a class="tree-flight-link" href="../../tree-renderer-options-test.html?flight=1"><span aria-hidden="true">🎈</span> TO THE TREE</a><button id="closeButton" class="close-button" type="button" aria-label="Return to office">×</button></div>
     </header>
     <section class="field-shell" aria-label="Battlefield">
       <div id="battleField" class="field" role="application" aria-label="Tap the clear lawn to place the selected unit">
@@ -534,6 +538,7 @@
     (() => {
       "use strict";
       const params = new URLSearchParams(location.search);
+      const targetName=params.get("targetName")||"Northstar Legal";
       const available = {
         advocate: Math.max(0, Number.parseInt(params.get("advocates") || "4", 10) || 0),
         analyst: Math.max(0, Number.parseInt(params.get("analysts") || "5", 10) || 0)
@@ -626,7 +631,8 @@
 
       field.dataset.map = activeMap;
       field.classList.add("fort-preparation");
-      document.querySelector(".battle-header h1").textContent = `${activeOffice === "northstar-legal" ? "Northstar Legal" : "Rival Office"} · Office Raid`;
+      document.querySelector(".battle-header h1").textContent = `${targetName} · Office Raid`;
+      document.querySelector(".fort-label").textContent = `${targetName.toUpperCase()} · FORTIFIED`;
       const portraitSprites = {
         advocate: ["../units/storyboards/trial-advocate-30f.png", 0],
         analyst: ["../units/storyboards/case-analyst-30f-v2.png", 0]
@@ -1170,7 +1176,7 @@
         finalSnapshot.units.forEach(unit=>{if(!unit.down)survivors[unit.type==="advocate"?"attack":"support"]++;});
         const losses={attack:deployed.attack-survivors.attack,support:deployed.support-survivors.support};
         const secured=new Set((params.get("secured")||"").split(",").filter(Boolean));
-        const firstCapture=victory&&!secured.has(activeOffice);
+        const firstCapture=victory&&!secured.has(params.get("targetEstateId")||activeOffice);
         const reward=firstCapture?{gold:160,files:2,influence:0}:{gold:0,files:0,influence:0};
         if(window.parent!==window)window.parent.postMessage({type:"battle-result",result:victory?"victory":"defeat",office:activeOffice,deployed,survivors,losses,reward},"*");
         resultCard.classList.toggle("is-victory",victory);resultCard.classList.toggle("is-defeat",!victory);
@@ -1181,8 +1187,8 @@
         leagueProgress.hidden=true;
         if(victory)showLeagueProgress(firstCapture?100:0);
         document.getElementById("resultText").textContent=victory
-          ? `Northstar Legal has been taken. ${firstCapture?"Reward: +160 Credits and +2 Case Files. ":"This office was already secured. "}${losses.attack+losses.support?`Crew losses: ${losses.attack+losses.support}.`:"Your crew returned intact."}`
-          : `Northstar Legal held the line. ${losses.attack+losses.support?`Crew losses: ${losses.attack+losses.support}. Recruit replacements and try again.`:"Your crew returned intact."}`;
+          ? `${targetName} has been taken from ${params.get("targetOwner")||"its owner"}. ${firstCapture?"Reward: +160 Credits and +2 Case Files. ":"This office was already secured. "}${losses.attack+losses.support?`Crew losses: ${losses.attack+losses.support}.`:"Your crew returned intact."}`
+          : `${targetName} held the line. ${losses.attack+losses.support?`Crew losses: ${losses.attack+losses.support}. Recruit replacements and try again.`:"Your crew returned intact."}`;
         document.getElementById("resultSeal").textContent=victory?"✓":"!";
         resultOverlay.hidden=false;
         if(resultAnimationRaf)window.cancelAnimationFrame(resultAnimationRaf);
@@ -1214,6 +1220,19 @@
       document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!battle){if(unitDrawer.classList.contains("is-open")){setDrawerOpen(false);drawerToggle.focus();return;}closeModule();}});
       if(!available.advocate&&!available.analyst){statusText.textContent="No attackers are available.";detailText.textContent="Return to the office and train an Advocate or Analyst.";startButton.disabled=true;}
       if(rivalTraps.size)playTrapShuffle();
+    })();
+  </script>
+  <script>
+    (() => {
+      if (new URLSearchParams(location.search).get("fps") !== "1") return;
+      const badge = document.createElement("output");
+      badge.id = "testFpsMeter";
+      badge.setAttribute("aria-label", "Test frame rate");
+      Object.assign(badge.style, { position:"fixed", right:"8px", bottom:"8px", zIndex:"99999", padding:"6px 9px", border:"1px solid #ffffffbb", borderRadius:"99px", background:"#1f352ccc", color:"#f9f4e1", font:"800 10px/1.2 system-ui", pointerEvents:"none", boxShadow:"0 2px 10px #0003" });
+      document.body.append(badge);
+      let frames = 0, start = performance.now();
+      const tick = now => { frames++; if (now - start >= 500) { badge.textContent = `FPS ${Math.round(frames * 1000 / (now - start))}`; frames = 0; start = now; } requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
     })();
   </script>
 </body>

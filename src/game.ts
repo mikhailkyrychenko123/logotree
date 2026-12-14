@@ -89,7 +89,7 @@ let fixedStressTreeSvgPromise: Promise<Blob> | undefined;
 
 function loadFixedStressTreeSvg(): Promise<Blob> {
   if (!fixedStressTreeSvgPromise) {
-    fixedStressTreeSvgPromise = fetch('/phaser2/tree-130.svg?v=tree130-svg-v3', { cache: 'force-cache' }).then(response => {
+    fixedStressTreeSvgPromise = fetch(new URL('tree-130.svg?v=tree130-svg-v3', document.baseURI), { cache: 'force-cache' }).then(response => {
       if (!response.ok) throw new Error(`Could not load the 130-logo tree SVG (${response.status})`);
       return response.blob();
     }).catch(error => {
@@ -265,6 +265,8 @@ export class TreeScene extends Phaser.Scene {
   private fitZoom = 0.7;
   private worldHeight = 1400;
   private worldWidth = 1200;
+  private flightPathSegments: Array<{start:{x:number;y:number};c1:{x:number;y:number};c2:{x:number;y:number};end:{x:number;y:number}}> = [];
+  private flightBranchAnchors:Array<{x:number;y:number;side:number}> = [];
   private focusedLogoId: string | null = null;
   private pendingFocusId: string | null = null;
   private focusGeneration = 0;
@@ -351,6 +353,13 @@ export class TreeScene extends Phaser.Scene {
         image.style.display = 'none';
         if (canvas) host.insertBefore(image, canvas); else host.prepend(image);
         this.treeSvgImage = image;
+        // Match the SVG transform to the camera matrix used to draw the logos.
+        const syncTree = () => this.updateTreeSvgViewport();
+        this.game.events.on(Phaser.Core.Events.POST_RENDER, syncTree);
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+          this.game.events.off(Phaser.Core.Events.POST_RENDER, syncTree);
+          image.remove();
+        });
       }
     }
     this.input.mouse?.disableContextMenu();
@@ -459,7 +468,6 @@ export class TreeScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (!this.logos.length || this.diagnosticMode === 'empty') return;
-    if (this.treeRenderMode === 'svg') this.updateTreeSvgViewport();
     this.cullingElapsed += delta;
     const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height);
     const top=topLeft.y,bottom=bottomRight.y,span=Math.max(1,bottom-top),spanX=Math.max(1,bottomRight.x-topLeft.x);
@@ -829,10 +837,14 @@ export class TreeScene extends Phaser.Scene {
   }
 
   private positionsInYRange(top:number,bottom:number):Array<{id:string;y:number;top:number;bottom:number}>{
-    let low=0,high=this.positionsByY.length;
-    while(low<high){const mid=(low+high)>>1;if(this.positionsByY[mid].bottom<top)low=mid+1;else high=mid}
     const out:Array<{id:string;y:number;top:number;bottom:number}>=[];
-    for(let i=low;i<this.positionsByY.length&&this.positionsByY[i].top<=bottom;i++)out.push(this.positionsByY[i]);
+    // Positions are sorted by their top edge, but bottom edges vary with each
+    // logo's aspect ratio. A binary search by bottom therefore drops visible
+    // logos whenever those intervals overlap out of order.
+    for(const position of this.positionsByY){
+      if(position.top>bottom)break;
+      if(position.bottom>=top)out.push(position);
+    }
     return out;
   }
 
@@ -1010,6 +1022,46 @@ export class TreeScene extends Phaser.Scene {
   getZoom(): number {
     return this.cameras.main.zoom;
   }
+
+  getFlightPathPosition(progress:number):{x:number;y:number}|undefined{
+    if(!this.flightPathSegments.length)return;
+    const totalDepth=this.flightPathSegments.length*TIER_PITCH;
+    const depth=Phaser.Math.Clamp(progress,0,1)*totalDepth;
+    const index=Math.min(this.flightPathSegments.length-1,Math.floor(depth/TIER_PITCH));
+    const t=Phaser.Math.Clamp((depth-index*TIER_PITCH)/TIER_PITCH,0,1),u=1-t;
+    const segment=this.flightPathSegments[index];
+    return{x:u*u*u*segment.start.x+3*u*u*t*segment.c1.x+3*u*t*t*segment.c2.x+t*t*t*segment.end.x,y:u*u*u*segment.start.y+3*u*u*t*segment.c1.y+3*u*t*t*segment.c2.y+t*t*t*segment.end.y};
+  }
+
+  getVisibleFlightBranchAnchor():{x:number;y:number;side:number}|undefined{
+    if(!this.cameras?.main||!this.flightBranchAnchors.length)return;
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height),target=camera.getWorldPoint(this.scale.width*.5,this.scale.height*.68);
+    const visible=this.flightBranchAnchors.filter(point=>point.x>=topLeft.x+18&&point.x<=bottomRight.x-18&&point.y>=topLeft.y+24&&point.y<=bottomRight.y-24);
+    return(visible.length?visible:this.flightBranchAnchors).reduce((best,point)=>!best||(point.x-target.x)**2+(point.y-target.y)**2<(best.x-target.x)**2+(best.y-target.y)**2?point:best,undefined as {x:number;y:number;side:number}|undefined);
+  }
+
+  getNearbyFlightBranchAnchors(limit=5):Array<{x:number;y:number;side:number}>{
+    if(!this.cameras?.main||!this.flightBranchAnchors.length)return[];
+    const camera=this.cameras.main,topLeft=camera.getWorldPoint(0,0),bottomRight=camera.getWorldPoint(this.scale.width,this.scale.height),target=camera.getWorldPoint(this.scale.width*.5,this.scale.height*.68);
+    return this.flightBranchAnchors.filter(point=>point.x>=topLeft.x+24&&point.x<=bottomRight.x-24&&point.y>=topLeft.y+28&&point.y<=bottomRight.y-28)
+      .sort((a,b)=>(a.x-target.x)**2+(a.y-target.y)**2-(b.x-target.x)**2-(b.y-target.y)**2).slice(0,Math.max(0,limit));
+  }
+
+  getFlightViewportSize():{width:number;height:number}{return{width:this.scale.width,height:this.scale.height}}
+
+  setFlightCamera(trunkX:number,playerY:number,screenYRatio=.7):void{
+    if(!this.cameras?.main)return;
+    const camera=this.cameras.main,zoom=Math.max(this.fitZoom,.58);
+    if(Math.abs(camera.zoom-zoom)>.001)camera.setZoom(zoom);
+    camera.centerOn(trunkX,playerY+(this.scale.height*(.5-screenYRatio))/zoom);
+  }
+
+  flightWorldToScreen(x:number,y:number):{x:number;y:number}{
+    const camera=this.cameras.main;
+    return{x:camera.x+(x-camera.scrollX)*camera.zoom,y:camera.y+(y-camera.scrollY)*camera.zoom};
+  }
+
+  resetFlightCamera():void{if(this.cameras?.main)this.resetView()}
 
   getDiagnosticStats(){
     const raster=[...this.treeRasterCache.values()];
@@ -1213,7 +1265,8 @@ export class TreeScene extends Phaser.Scene {
     const image = this.treeSvgImage;
     if (!image || !this.cameras?.main || !this.treeSvgDisplayWidth || !this.treeSvgDisplayHeight) return;
     const camera = this.cameras.main, topLeft = camera.getWorldPoint(0, 0), zoom = camera.zoom;
-    image.style.transform = `translate3d(${(this.treeSvgWorldX-topLeft.x)*zoom}px,${(this.treeSvgWorldY-topLeft.y)*zoom}px,0) scale(${zoom})`;
+    const transform = `translate3d(${(this.treeSvgWorldX-topLeft.x)*zoom}px,${(this.treeSvgWorldY-topLeft.y)*zoom}px,0) scale(${zoom})`;
+    if (image.style.transform !== transform) image.style.transform = transform;
   }
 
   private ensureTreeSvg(logoLayouts: Array<{logo:TreeLogo;index:number;side:number;attach:{x:number;y:number};width:number;height:number;x:number;y:number}>, tierCount:number, treeWidth:number): void {
@@ -1374,12 +1427,14 @@ export class TreeScene extends Phaser.Scene {
       const c2={x:end.x-(after.x-start.x)*.17,y:end.y-(after.y-start.y)*.17};
       return {start,c1,c2,end};
     });
+    this.flightPathSegments=trunkSegments;
     const trunkAtDepth=(depth:number):Point=>{
       const scaled=Phaser.Math.Clamp(depth/TIER_PITCH,0,Math.max(0,trunkSegments.length-.000001)),index=Math.floor(scaled),local=scaled-index;
       const segment=trunkSegments[index];return cubicPoint(segment.start,segment.c1,segment.c2,segment.end,local);
     };
     this.positions.clear();
     this.positionsByY.length = 0;
+    this.flightBranchAnchors.length=0;
     this.worldHeight = Math.max(contentHeight, this.scale.height / this.fitZoom);
     camera.setBounds(0,0,this.worldWidth,this.worldHeight);
     if(resetCamera){
@@ -1476,6 +1531,7 @@ export class TreeScene extends Phaser.Scene {
       const reachScale=reachScales[slot]*(.9+.1*(.5+.5*Math.sin(tier*1.37+slot)));
       const x=attach.x+side*treeWidth*reachScale;
       const y=attach.y-44+Math.sin(index*1.29)*13;
+      this.flightBranchAnchors.push({x:attach.x+(x-attach.x)*.33,y:attach.y+(y-attach.y)*.33-18,side});
       const focusWidth=Math.abs(x-attach.x)+width+190,focusHeight=Math.abs(attach.y-y)+height+170;
       this.positions.set(logo.id,{x,y,width,height,focusX:(x+attach.x)/2,focusY:(y+attach.y)/2,focusWidth,focusHeight});
       this.positionsByY.push({id:logo.id,y,top:y-height/2-170,bottom:y+height/2+170});
@@ -1484,6 +1540,7 @@ export class TreeScene extends Phaser.Scene {
     this.positionsByY.sort((a,b)=>a.top-b.top);
     this.ensureTreeSvg(logoLayouts,tierCount,treeWidth);
     const visibleIds=new Set(this.treeRenderMode==='svg'?this.displayedLogoIds():this.visibleLogoIds());
+    if(this.treeRenderMode==='svg'&&this.treeDrawCount<=8){const top=this.cameras.main.getWorldPoint(0,0),bottom=this.cameras.main.getWorldPoint(this.scale.width,this.scale.height);console.info('[svg logo visibility]',this.treeDrawCount,visibleIds.size,this.positionsByY.length,this.cameras.main.zoom,top.y,bottom.y,Array.from(visibleIds).map(id=>`${this.logoById.get(id)?.name||id}@${Math.round(this.positions.get(id)?.y||0)}`).join(','))}
     const usedLogoTextureSources=new Set<string>();
     const tree=bakeOnly?this.make.graphics({x:0,y:0},false):this.add.graphics().setDepth(1);
 

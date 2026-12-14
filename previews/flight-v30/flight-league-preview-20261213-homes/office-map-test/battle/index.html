@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rival Office Raid · Paper Theatre RTS</title>
+  <style>
+    :root { color-scheme: light; --ink:#234b3a; --muted:#728274; --line:#d4dfca; --paper:#fffdf5; --green:#648b68; --red:#c95f4d; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; padding:clamp(10px,2vw,22px); color:var(--ink); background:linear-gradient(145deg,#edf3e7,#f8f6e9 60%,#e6efde); font:14px/1.35 "Trebuchet MS",Arial,sans-serif; }
+    button { font:inherit; }
+    .battle-app { width:min(1240px,100%); margin:0 auto; }
+    .battle-header { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:10px; padding:12px 16px; border:1px solid var(--line); border-radius:17px; background:rgba(255,253,245,.94); box-shadow:0 6px 24px rgba(38,69,43,.08); }
+    .kicker { margin:0 0 2px; color:#789275; font-size:9px; font-weight:1000; letter-spacing:.17em; text-transform:uppercase; }
+    h1 { margin:0; font:700 clamp(20px,3.1vw,30px)/1.05 Georgia,serif; }
+    .battle-header p { margin:4px 0 0; color:var(--muted); font-size:11px; }
+    .close-button { display:grid; width:38px; height:38px; flex:0 0 38px; place-items:center; border:1px solid #cad9c2; border-radius:12px; color:#42694f; background:#fffef7; font-size:22px; cursor:pointer; }
+    .battle-header-actions { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+    .tree-flight-link { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 10px; border:1px solid #d8ca93; border-radius:999px; color:#604e26; background:linear-gradient(180deg,#fff6d7,#f0dc9c); box-shadow:0 3px 9px #51421d1c; font:1000 9px "Trebuchet MS","Segoe UI",sans-serif; letter-spacing:.05em; text-decoration:none; white-space:nowrap; }
+    .tree-flight-link:hover { background:linear-gradient(180deg,#fff9e8,#f5e6b3); }
+    .tree-flight-link:focus-visible { outline:3px solid #91b17e; outline-offset:2px; }
+    .target-status { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+    .status-card { padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:rgba(255,253,245,.9); }
+    .status-label { display:flex; justify-content:space-between; gap:8px; margin-bottom:5px; color:#5e7562; font-size:9px; font-weight:1000; letter-spacing:.08em; text-transform:uppercase; }
+    .status-label b { color:var(--ink); letter-spacing:0; }
+    .health-track { height:7px; overflow:hidden; border-radius:8px; background:#e9e5d7; box-shadow:inset 0 1px 2px #aab59f55; }
+    .health-fill { display:block; width:100%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#74a56c,#a5bd66); transition:width .16s linear; }
+    .health-fill.critical { background:linear-gradient(90deg,#d27e53,#bb4f4c); }
+    .field-shell { position:relative; overflow:hidden; border:1px solid #cbd9c1; border-radius:18px; background:#93ba72; box-shadow:0 10px 30px rgba(35,73,48,.14); }
+    .field {
+      position:relative; width:100%; aspect-ratio:2.12/1; min-height:250px; max-height:430px; overflow:hidden; isolation:isolate;
+      background-color:#a4c879; cursor:crosshair; touch-action:manipulation;
+    }
+    .field::after { position:absolute; z-index:0; inset:0; pointer-events:none; background:linear-gradient(90deg,rgba(239,246,221,.06),transparent 48%,rgba(39,49,34,.04)); content:""; }
+    .field-world { position:absolute; z-index:1; inset:0; overflow:hidden; background-color:#a4c879; background-image:url("battle-maps-concept.png"); background-repeat:no-repeat; background-size:auto 300%; background-position:75% 0%; transform:none; transform-origin:0 0; transition:transform .552s cubic-bezier(.2,.8,.2,1); will-change:transform; }
+    .field-world.is-trap-focused { transform:translate(var(--camera-pan-x,0px),var(--camera-pan-y,0px)) scale(1.4); }
+    .field.trap-replaying .field-world * { animation-play-state:paused!important; }
+    .field.trap-replaying .field-world .battle-unit.down .unit-sprite,.field.trap-replaying .field-world .unit-rip-sign:not(.is-pending) { animation-play-state:running!important; }
+    /* Map props stay below units; hit effects and replay toasts live in the higher battle-fx layer. */
+    #unitLayer { position:absolute; z-index:8; inset:0; pointer-events:none; }
+    .field-note,.battle-clock { position:absolute; z-index:30; top:10px; padding:6px 9px; border:1px solid rgba(204,221,187,.9); border-radius:999px; color:#365a40; background:rgba(255,253,241,.92); box-shadow:0 3px 10px #385c3326; font-size:9px; font-weight:1000; letter-spacing:.06em; }
+    .field-note { left:10px; }
+    .battle-clock { right:10px; min-width:106px; text-align:center; }
+    .deployment-zone { position:absolute; z-index:1; inset:17% 65% 9% 1%; pointer-events:none; }
+    .deployment-lane { position:absolute; left:0; right:0; height:calc(33.333% - 6px); border:3px dashed rgba(255,255,255,.9); border-radius:15px; box-shadow:inset 0 0 18px rgba(255,255,255,.12),0 1px 4px rgba(35,53,34,.2); }
+    .deployment-lane[data-lane="1"] { top:0; background:rgba(99,190,213,.2); }
+    .deployment-lane[data-lane="2"] { top:calc(33.333% + 3px); background:rgba(174,143,220,.2); }
+    .deployment-lane[data-lane="3"] { top:calc(66.666% + 6px); background:rgba(235,193,101,.2); }
+    .deployment-lane.is-trapped { border-color:rgba(255,225,161,.98); background-color:rgba(241,169,87,.25)!important; box-shadow:inset 0 0 22px rgba(255,213,127,.32),0 0 8px rgba(147,94,42,.5); }
+    .deployment-lane.is-triggered { background-color:rgba(198,91,62,.34)!important; border-color:#ffe4a9; box-shadow:inset 0 0 24px rgba(255,213,127,.5),0 0 10px rgba(147,56,42,.72); }
+    .zone-label { position:absolute; z-index:3; left:3%; bottom:11%; padding:4px 7px; border:1px solid #d9e5be; border-radius:999px; color:#42613b; background:rgba(255,253,239,.88); font-size:8px; font-weight:1000; letter-spacing:.08em; pointer-events:none; }
+    .fort-label { position:absolute; z-index:3; right:3%; bottom:8%; padding:4px 7px; border:1px solid #e5ceb0; border-radius:999px; color:#604c37; background:rgba(255,249,228,.9); font-size:8px; font-weight:1000; letter-spacing:.08em; pointer-events:none; }
+    .battle-unit { position:absolute; z-index:8; width:clamp(34px,5.3vw,58px); aspect-ratio:1; transform:translate(-50%,-67%); filter:drop-shadow(0 2px 2px #25332066); pointer-events:none; transition:filter .15s; }
+    .battle-unit .unit-sprite { position:absolute; inset:0; background-repeat:no-repeat; background-size:400% 400%; background-position:0% 0%; }
+    .battle-unit.rival-guard { z-index:7; width:clamp(31px,4.4vw,49px); }
+    .battle-unit.rival-guard .unit-sprite { background-position:0% 66.666%; transform-origin:50% 88%; animation:guard-breathe 1.9s ease-in-out infinite; }
+    .battle-unit.rival-guard.attacking .unit-sprite { animation:guard-breathe 1.9s ease-in-out infinite,guard-strike .78s steps(1,end) infinite; }
+    .battle-unit.rival-guard.attacking::after { position:absolute; z-index:2; top:27%; right:2%; width:10px; height:10px; border:2px solid #fff4b7; border-radius:50%; background:#ffd66c; box-shadow:0 0 5px 3px #ffd66caa; animation:guard-flash .34s ease-out infinite; content:""; }
+    .home-garrison-note { margin:0 0 8px; padding:7px 10px; border:1px solid #d8e2cc; border-radius:10px; color:#46654b; background:rgba(247,250,238,.92); font-size:10px; font-weight:800; }
+    .trap-count-status { display:inline-flex; align-items:center; margin-left:9px; padding:3px 8px; border:1px solid #e1c989; border-radius:999px; color:#74501f; background:#fff1c9; font-size:9px; font-weight:1000; letter-spacing:.04em; }
+    .trap-count-status.is-shuffling { color:#70441e; background:#ffe4a4; box-shadow:0 0 0 2px rgba(247,212,138,.45); animation:trap-count-pulse .4s steps(2,end) infinite; }
+    .trap-count-status.is-shuffled { color:#385a3d; border-color:#cfddc5; background:#edf4e5; animation:none; }
+    @keyframes trap-count-pulse { 50%{filter:brightness(1.14);transform:scale(1.035)} }
+    .battle-unit.walking .unit-sprite { animation:walk-frames .713s steps(1,end) infinite; }
+    .battle-unit.attacking .unit-sprite { animation:attack-frames .48s steps(1,end) infinite; }
+    .battle-unit.holding .unit-sprite { background-position:0% 0%; }
+    .battle-unit.down { filter:grayscale(1); opacity:.5; }
+    .battle-unit.down::after { position:absolute; inset:45% -7% auto; height:4px; border-radius:5px; transform:rotate(-22deg); background:#b4473a; box-shadow:0 0 0 1px #fff8; content:""; }
+    @keyframes walk-frames { 0%{background-position:0% 0%}25%{background-position:33.33% 0%}50%{background-position:66.66% 0%}75%,100%{background-position:100% 0%} }
+    @keyframes attack-frames { 0%,100%{background-position:0% var(--attack-y,33.33%)}35%{background-position:33.33% var(--attack-y,33.33%)}70%{background-position:66.66% var(--attack-y,33.33%)} }
+    @keyframes guard-breathe { 0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1.5px) scale(1.025)} }
+    @keyframes guard-strike { 0%,100%{background-position:0% 66.666%}18%{background-position:0% 33.333%}48%{background-position:33.333% 33.333%}74%{background-position:66.666% 33.333%} }
+    @keyframes guard-flash { 0%,100%{opacity:0;transform:scale(.35)}30%,68%{opacity:1;transform:scale(1.25)} }
+    .unit-hp { position:absolute; left:50%; bottom:3px; width:88%; height:4px; overflow:hidden; transform:translateX(-50%); border:1px solid #fff; border-radius:5px; background:#794d43; box-shadow:0 1px 2px #25332088; }
+    .unit-hp i { display:block; width:100%; height:100%; background:#82bf70; }
+    .unit-mark { position:absolute; z-index:14; top:-16px; right:-5px; display:grid; width:15px; height:15px; place-items:center; border:1px solid #fff; border-radius:50%; color:#fff; background:#4f7c58; box-shadow:0 1px 3px #25332088; font-size:8px; font-weight:1000; }
+    .structure { position:absolute; z-index:4; width:17%; min-width:62px; max-width:150px; transform:translate(-50%,-50%); pointer-events:none; }
+    .structure-hp { height:5px; overflow:hidden; border:1px solid #fff; border-radius:5px; background:#914e40; box-shadow:0 1px 3px #20382188; }
+    .structure-hp i { display:block; width:100%; height:100%; background:#9fc96d; }
+    .structure-name { display:block; margin-top:2px; color:#fffdf1; font-size:8px; font-weight:1000; text-align:center; text-shadow:0 1px 3px #25321c,0 0 3px #25321c; }
+    .structure[data-target="tower-west"] { left:60%; top:24%; width:11%; }
+    .structure[data-target="tower-east"] { left:90%; top:38%; width:11%; }
+    .structure[data-target="catapult"] { left:70%; top:52%; width:12%; }
+    .structure[data-target="gate"] { left:57%; top:53%; width:13%; }
+    .structure[data-target="office"] { left:84%; top:15%; width:16%; }
+    .fort-animation { position:absolute; z-index:4; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+    .fort-animation path,.fort-animation circle { vector-effect:non-scaling-stroke; }
+    .fort-animation .trajectory { fill:none; stroke:#fff8d3; stroke-width:2.2; stroke-linecap:round; stroke-dasharray:3 10; filter:drop-shadow(0 1px 2px #70502d); }
+    #prepTrajectory { opacity:.22; }
+    #liveTrajectory,#catapultProjectile,#towerFlashWest,#towerFlashEast,#incomingSmoke,#fortCracks { opacity:0; }
+    #catapultLoad { transform-box:fill-box; transform-origin:50% 80%; animation:catapult-ready 2.8s ease-in-out infinite; }
+    @keyframes catapult-ready { 0%,100%{transform:rotate(-2deg) translateY(0)}50%{transform:rotate(2deg) translateY(-2px)} }
+    .fort-defending #prepTrajectory { opacity:0; }
+    .fort-defending #liveTrajectory { opacity:.95; animation:arc-pass 6.2s linear infinite; }
+    .fort-defending #catapultProjectile { opacity:1; }
+    .fort-defending #towerFlashWest { opacity:1; animation:guard-shot 2.2s ease-out infinite; }
+    .fort-defending #towerFlashEast { opacity:1; animation:guard-shot 2.2s 1.1s ease-out infinite; }
+    .fort-defending #incomingSmoke { opacity:1; animation:incoming-hits 30s steps(1,end) forwards; }
+    .fort-defending #fortCracks { animation:crack-growth 30s steps(1,end) forwards; }
+    .fort-defending #catapultLoad { animation-duration:1.7s; }
+    .fort-complete #incomingSmoke { animation-play-state:paused; }
+    .fort-complete #catapultProjectile,.fort-complete #liveTrajectory,.fort-complete #towerFlashWest,.fort-complete #towerFlashEast { opacity:0; animation:none; }
+    @keyframes arc-pass { 0%,9%{opacity:0;stroke-dashoffset:0}14%,46%{opacity:.95}51%,100%{opacity:0;stroke-dashoffset:-58} }
+    @keyframes guard-shot { 0%,10%,100%{opacity:0;transform:scale(.4)}14%,22%{opacity:1;transform:scale(1.35)}28%{opacity:0;transform:scale(.7)} }
+    @keyframes incoming-hits { 0%,12%{opacity:0}14%,19%{opacity:.9}21%,37%{opacity:0}40%,45%{opacity:.85}47%,63%{opacity:0}67%,72%{opacity:.8}74%,91%{opacity:0}94%,98%{opacity:.65}100%{opacity:0} }
+    @keyframes crack-growth { 0%,32%{opacity:0}35%,52%{opacity:.34}56%,73%{opacity:.62}77%,100%{opacity:.85} }
+    .battle-unit.rival-guard.yard-guard { translate:0 0; animation:none; }
+    .battle-unit.rival-guard.yard-guard .unit-sprite { background-position:0% 0%; animation:walk-frames .943s steps(1,end) infinite; }
+    @media (prefers-reduced-motion:reduce) { .fort-animation *, .battle-unit.rival-guard.yard-guard, .battle-unit.rival-guard.yard-guard .unit-sprite { animation:none!important; } }
+    .battle-fx { position:absolute; z-index:20; inset:0; overflow:hidden; pointer-events:none; }
+    .shot-line { position:absolute; height:0; transform-origin:left center; border-top:2px dashed rgba(255,246,191,.95); filter:drop-shadow(0 1px 1px #493627); }
+    .shot-line.guard { border-top:3px solid rgba(255,232,139,.98); filter:drop-shadow(0 0 3px #e89a37); }
+    .shot-line::after { position:absolute; top:-4px; left:0; width:7px; height:7px; border-radius:50%; background:#fff1a5; box-shadow:0 0 8px #ffe58a; content:""; animation:shot-fly .48s linear forwards; }
+    .shot-line.paper { border-top-color:#ffdf9b; }
+    .shot-line.paper::after { background:#edc47a; box-shadow:0 0 6px #ffd79a; }
+    .shot-line.guard::after { top:-5px; width:9px; height:9px; background:#fff1a3; box-shadow:0 0 9px 3px #ffc956; }
+    @keyframes shot-fly { to { left:calc(100% - 7px); } }
+    .impact { position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border:2px solid #fff5ba; border-radius:50%; background:radial-gradient(circle,#fffbdc 0 18%,#efb854 22% 45%,#e57c4c66 50%); box-shadow:0 0 10px #ffd479; animation:impact .42s ease-out forwards; }
+    .impact.guard { border-color:#fff3a5; background:radial-gradient(circle,#fffbe1 0 17%,#ffd362 20% 43%,#e88b4266 52%); box-shadow:0 0 13px #ffc653; }
+    @keyframes impact { to { transform:scale(1.8); opacity:0; } }
+    .placement-ping { position:absolute; z-index:10; width:32px; height:32px; margin:-16px 0 0 -16px; border:2px solid #f8e39b; border-radius:50%; box-shadow:0 0 0 5px #fff7,0 0 18px #e8bf4c; animation:ping-in .55s ease-out both; pointer-events:none; }
+    @keyframes ping-in { from{transform:scale(.25);opacity:.2}to{transform:scale(1.5);opacity:0} }
+    .result-overlay { position:fixed; z-index:1000; inset:0; display:grid; place-items:center; padding:16px; background:rgba(24,42,34,.38); backdrop-filter:blur(3px); }
+    .result-overlay[hidden] { display:none; }
+    .result-card { width:min(360px,92%); padding:20px 22px; border:1px solid #d6dfc7; border-radius:20px; color:var(--ink); background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.98),transparent 55%),rgba(255,253,244,.98); box-shadow:0 18px 50px #17271d66; text-align:center; animation:result-in .4s cubic-bezier(.2,.8,.2,1) both; }
+    .result-card.is-victory { border-color:#c7d7a7; }
+    .result-card.is-defeat { border-color:#e3c39e; }
+    .result-card .seal { display:grid; width:42px; height:42px; margin:0 auto 7px; place-items:center; border:2px solid #d5c891; border-radius:50%; color:#976e36; background:#fbf1ce; font-size:23px; }
+    .result-card.is-victory .seal { border-color:#a9c88d; color:#376748; background:#e7f2d9; }
+    .result-card.is-defeat .seal { border-color:#dfb28e; color:#a94839; background:#fff0dc; }
+    .result-card .result-kicker { display:inline-flex; margin-bottom:5px; padding:4px 9px; border:1px solid #d8dfc9; border-radius:999px; color:#587358; background:#f1f5e9; font-size:8px; font-weight:1000; letter-spacing:.12em; }
+    .result-card.is-victory .result-kicker { border-color:#c7d7a7; color:#356847; background:#e9f3df; }
+    .result-card.is-defeat .result-kicker { border-color:#e4c5a3; color:#8f583d; background:#fbefdc; }
+    .result-card h2 { margin:0; font:800 clamp(19px,5vw,24px)/1.05 Georgia,serif; letter-spacing:.035em; }
+    .result-card.is-victory h2 { color:#315d3e; }
+    .result-card.is-defeat h2 { color:#b34d3e; }
+    .result-card .result-animation { display:block; width:clamp(136px,42vw,166px); aspect-ratio:1; margin:2px auto 3px; background-repeat:no-repeat; background-position:0% 0%; background-size:1000% 600%; filter:drop-shadow(0 5px 8px rgba(50,59,38,.22)); }
+    .league-progress { margin:2px 0 9px; padding:8px 10px; border:1px solid #d4dfc4; border-radius:12px; background:linear-gradient(135deg,#f4f7e9,#fffdf5); text-align:left; }
+    .league-progress[hidden] { display:none; }
+    .league-progress-head { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#345d43; font-size:9px; font-weight:1000; letter-spacing:.06em; }
+    .league-progress-head strong { color:#a56b22; white-space:nowrap; }
+    .league-progress-copy { margin-top:3px; color:#66776a; font-size:9px; line-height:1.3; }
+    .league-position-move { margin-top:6px; padding:5px 7px; border-radius:8px; color:#356347; background:#e9f2df; font-size:8px; font-weight:1000; letter-spacing:.055em; text-align:center; }
+    .league-progress-track { height:6px; margin-top:6px; overflow:hidden; border-radius:999px; background:#dfe7d5; }
+    .league-progress-track i { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg,#86a96f,#e0b75d); transition:width .45s ease-out; }
+    .league-local-note { display:block; margin-top:4px; color:#839083; font-size:7px; line-height:1.2; }
+    .result-card p { margin:4px 0 12px; color:var(--muted); font-size:11px; line-height:1.4; }
+    @media(max-height:560px) { .result-card { padding:12px 18px; }.result-card .seal { width:34px; height:34px; margin-bottom:4px; font-size:19px; }.result-card .result-animation { width:112px; margin:0 auto; }.result-card p { margin:3px 0 8px; } }
+    @keyframes result-in { from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)} }
+    .battle-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:15px; background:rgba(255,253,245,.94); }
+    .deploy-instructions { display:flex; align-items:center; gap:9px; min-width:0; }
+    .deploy-instructions strong { display:block; font-size:12px; }
+    .deploy-instructions span { display:block; margin-top:2px; color:var(--muted); font-size:10px; }
+    .deploy-buttons { display:flex; gap:8px; }
+    .action-button { min-height:40px; padding:0 15px; border:1px solid #c8d9bd; border-radius:11px; color:#31563e; background:#f7faef; font-size:11px; font-weight:1000; cursor:pointer; }
+    .action-button.primary { border-color:#648b68; color:#fffdf5; background:#648b68; }
+    .action-button:disabled { opacity:.45; cursor:not-allowed; }
+    .roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }
+    .role-card { display:grid; grid-template-columns:56px minmax(0,1fr) auto; align-items:center; gap:10px; min-height:78px; padding:9px 12px; border:1px solid var(--line); border-radius:14px; color:var(--ink); background:rgba(255,253,245,.92); text-align:left; cursor:pointer; transition:border-color .15s,background .15s,transform .15s; }
+    .role-card:hover { transform:translateY(-1px); }
+    .role-card.selected { border-color:#6e9b70; background:#eef5e6; box-shadow:0 0 0 2px #6e9b7033; }
+    .role-card:disabled { opacity:.52; cursor:not-allowed; }
+    .role-portrait { position:relative; width:54px; height:54px; overflow:hidden; border:1px solid #d2ddc8; border-radius:13px; background:#eef0df; box-shadow:0 3px 8px #38522a1a; }
+    .role-portrait i { position:absolute; inset:0; background-repeat:no-repeat; background-size:400% 400%; }
+    .role-copy b { display:block; font:700 15px Georgia,serif; }
+    .role-copy small { display:block; margin-top:3px; color:var(--muted); font-size:10px; }
+    .available-count { min-width:51px; padding:6px 8px; border:1px solid #d4dfca; border-radius:10px; color:#436a4a; background:#f2f6e9; font-size:10px; font-weight:1000; text-align:center; }
+    .available-count strong { display:block; font-size:18px; line-height:1; }
+    .role-card[data-role="analyst"] .available-count { color:#586697; }
+    .role-card.disabled { filter:grayscale(.25); }
+    @media (max-width:680px) {
+      body { min-height:100dvh; padding:7px; }
+      .battle-header { margin-bottom:7px; padding:9px 10px; border-radius:13px; }
+      .battle-header p { max-width:34ch; font-size:10px; }
+      .close-button { width:34px; height:34px; flex-basis:34px; }
+      .target-status { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-bottom:7px; }
+      .home-garrison-note { margin-bottom:6px; padding:6px 8px; font-size:9px; }
+      .status-card { padding:6px; border-radius:9px; }
+      .status-label { gap:3px; margin-bottom:4px; font-size:7px; letter-spacing:0; }
+      .health-track { height:6px; }
+      .field-shell { border-radius:13px; }
+      .field { aspect-ratio:1.48/1; min-height:240px; max-height:42dvh; }
+      .field-world { background-position:70% 0%; }
+      .field-note,.battle-clock { top:6px; padding:5px 7px; font-size:8px; }
+      .deployment-zone { inset:18% 61% 9% 1%; }
+      .structure { min-width:45px; }
+      .structure-name { font-size:7px; }
+      .battle-unit { width:clamp(31px,9vw,42px); }
+      .battle-controls { grid-template-columns:1fr; gap:8px; margin-top:7px; padding:8px; }
+      .deploy-buttons { display:grid; grid-template-columns:1fr 1fr; }
+      .action-button { min-height:38px; padding:0 8px; font-size:10px; }
+      .roster { gap:6px; margin-top:7px; }
+      .role-card { grid-template-columns:42px minmax(0,1fr) auto; gap:6px; min-height:67px; padding:6px; border-radius:11px; }
+      .role-portrait { width:40px; height:46px; border-radius:9px; }
+      .role-copy b { font-size:12px; }
+      .role-copy small { font-size:8px; }
+      .available-count { min-width:38px; padding:5px 4px; font-size:8px; }
+      .available-count strong { font-size:15px; }
+    }
+    @media (max-width:380px) {
+      .battle-header p { display:none; }
+      .field { min-height:218px; }
+      .role-card { grid-template-columns:36px minmax(0,1fr) auto; gap:4px; padding:5px; }
+      .role-portrait { width:35px; height:42px; }
+      .role-copy b { font-size:10px; }
+      .role-copy small { font-size:7px; }
+    }
+    @media (max-height:540px) and (orientation:landscape) {
+      body { padding:6px 10px; }
+      .battle-header { margin-bottom:6px; padding:7px 12px; }
+      .battle-header p { display:none; }
+      .target-status { margin-bottom:6px; }
+      .field { aspect-ratio:3.8/1; min-height:0; max-height:49dvh; }
+      .battle-controls { margin-top:6px; padding:7px 10px; }
+      .roster { margin-top:6px; }
+      .role-card { min-height:58px; padding:5px 9px; }
+      .role-portrait { width:42px; height:42px; }
+    }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; } }
+
+    /* Compact overlays stay attached to the battlefield. */
+    .field { padding-top:0; }
+    .target-status { position:absolute; z-index:24; inset:7px 8px auto; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; pointer-events:none; }
+    .status-card { min-width:0; padding:5px 8px 4px; border:1px solid rgba(235,241,219,.64); border-radius:9px; background:rgba(255,253,245,.68); box-shadow:0 2px 6px #203b2417; }
+    .status-label { display:flex; justify-content:space-between; gap:4px; margin-bottom:3px; color:#526c57; font-size:8px; font-weight:1000; letter-spacing:.035em; text-transform:uppercase; white-space:nowrap; }
+    .status-label b { color:var(--ink); letter-spacing:0; }
+    .field-note,.battle-clock { top:48px; }
+    .battle-unit.rival-guard .unit-sprite { background-position:0% 0%; animation:none; }
+    .battle-unit.rival-guard.walking .unit-sprite { animation:walk-frames .943s steps(1,end) infinite; }
+      .battle-unit.rival-guard.facing-left .unit-sprite { scale:-1 1; }
+    .battle-unit.rival-guard.attacking .unit-sprite { animation:guard-strike .78s steps(1,end) infinite; }
+    .battle-unit.rival-guard.yard-guard { translate:0 0; animation:none; }
+    .battle-unit.rival-guard.yard-guard.down { animation:unit-fall .62s ease-in forwards; }
+    .battle-unit.down { z-index:6; animation:unit-fall .62s ease-in forwards; transform-origin:50% 84%; filter:grayscale(.88); }
+    .battle-unit.down .unit-sprite { animation:none!important; }
+    @keyframes unit-fall { 0%{transform:translate(-50%,-67%) rotate(0) scale(1);opacity:1}45%{transform:translate(-50%,-57%) rotate(24deg) scale(.96);opacity:.92}100%{transform:translate(-50%,-42%) rotate(78deg) scale(.72);opacity:.38} }
+    .battle-unit.wall-hitting .unit-sprite { animation:wall-strike .9s steps(1,end) infinite; }
+    @keyframes wall-strike { 0%,100%{background-position:0% var(--attack-y,33.33%)}26%{background-position:33.33% var(--attack-y,33.33%)}52%{background-position:66.66% var(--attack-y,33.33%)}78%{background-position:100% var(--attack-y,33.33%)} }
+    .impact.wall { width:18px; height:12px; margin:-6px 0 0 -9px; border:2px solid #e9d5a0; border-radius:4px; background:radial-gradient(ellipse,#fff5d0 0 20%,#d9a65e 45%,#bc724566 70%); box-shadow:0 0 8px #f4d88b; }
+    .unit-drawer { position:fixed; z-index:250; left:50%; bottom:0; width:min(1240px,calc(100vw - 24px)); max-height:min(70vh,680px); overflow:auto; padding:0 18px max(15px,env(safe-area-inset-bottom)); border:1px solid #c4d6b9; border-bottom:0; border-radius:22px 22px 0 0; color:var(--ink); background:rgba(255,253,245,.94); box-shadow:0 -16px 55px rgba(31,59,42,.27); transform:translate(-50%,calc(100% + 24px)); transition:transform .34s cubic-bezier(.2,.8,.25,1); overscroll-behavior:contain; }
+    .unit-drawer.is-open { transform:translate(-50%,0); }
+    .army-toggle { position:fixed; z-index:249; left:50%; bottom:max(12px,env(safe-area-inset-bottom)); display:flex; align-items:center; gap:10px; min-height:48px; padding:0 18px; transform:translateX(-50%); border:1px solid #4d7455; border-radius:999px; color:#fffdf2; background:linear-gradient(180deg,#668d68,#416c50); box-shadow:0 8px 26px rgba(35,67,48,.32),inset 0 1px 0 rgba(255,255,255,.28); font-size:12px; font-weight:1000; letter-spacing:.035em; cursor:pointer; transition:opacity .2s ease,transform .24s ease; white-space:nowrap; }
+    .army-toggle .toggle-plus { display:grid; width:24px; height:24px; place-items:center; border-radius:50%; color:#4a6641; background:#fff2c7; font-size:20px; line-height:1; }
+    .army-toggle .toggle-count { padding:4px 7px; border-radius:999px; color:#395443; background:#e4edcf; font-size:10px; }
+    .army-toggle[aria-expanded="true"] { transform:translate(-50%,130%); opacity:0; pointer-events:none; }
+    .unit-drawer-body { max-height:min(calc(70dvh - 54px),626px); overflow:auto; overscroll-behavior:contain; }
+    .drawer-grip { width:48px; height:5px; margin:9px auto 12px; border-radius:5px; background:#c7d4bc; }
+    .drawer-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    .drawer-heading h2 { margin:0; font:700 21px Georgia,serif; }
+    .drawer-head-actions { display:flex; align-items:center; gap:8px; }
+    .army-total { padding:6px 9px; border:1px solid #d1dfc5; border-radius:999px; color:#496b4f; background:#eff5e7; font-size:10px; font-weight:900; white-space:nowrap; }
+    .drawer-close { display:grid; width:36px; height:36px; place-items:center; border:1px solid #d1deca; border-radius:11px; color:#48694e; background:#fffef8; font-size:19px; cursor:pointer; }
+    .unit-drawer .roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding-top:8px; }
+    .unit-drawer .role-card { min-height:76px; }
+    .unit-drawer .deploy-instructions { min-height:42px; margin-top:8px; padding:7px 9px; border:1px solid #dce5d2; border-radius:10px; background:rgba(247,250,238,.82); }
+    .unit-drawer .deploy-instructions > span { display:grid; width:24px; height:24px; flex:0 0 24px; margin:0; place-items:center; border-radius:50%; color:#668a65; background:#eaf1df; font-size:14px; }
+    .unit-drawer .deploy-instructions strong { font-size:11px; }
+    .unit-drawer .deploy-instructions div > span { margin-top:1px; font-size:9px; }
+    .unit-drawer .drawer-buttons { display:grid; grid-template-columns:1fr 1fr; margin-top:8px; }
+    .unit-drawer .drawer-buttons .action-button { min-width:0; padding-inline:8px; }
+    .battle-app { padding-bottom:58px; }
+    @media (max-width:680px) {
+      .target-status { inset:5px 5px auto; gap:3px; }
+      .status-card { padding:4px 5px 3px; border-radius:7px; background:rgba(255,253,245,.64); }
+      .status-label { gap:2px; margin-bottom:3px; font-size:6.5px; letter-spacing:0; }
+      .status-label b { font-size:7px; }
+      .health-track { height:5px; }
+      .field-note,.battle-clock { top:43px; padding:4px 6px; font-size:7px; }
+      .unit-drawer { width:calc(100vw - 12px); max-height:76dvh; padding:0 10px max(11px,env(safe-area-inset-bottom)); border-radius:18px 18px 0 0; }
+      .unit-drawer-body { max-height:calc(76dvh - 60px); }
+      .drawer-grip { margin:7px auto 9px; }
+      .drawer-head { align-items:center; margin-bottom:9px; }
+      .drawer-heading h2 { font-size:18px; }
+      .army-total { padding:5px 7px; font-size:9px; }
+      .unit-drawer .roster { gap:5px; }
+      .unit-drawer .role-card { grid-template-columns:42px minmax(0,1fr) auto; gap:6px; min-height:67px; padding:6px; border-radius:11px; }
+      .unit-drawer .role-portrait { width:40px; height:46px; }
+      .unit-drawer .role-copy b { font-size:12px; }
+      .unit-drawer .role-copy small { font-size:8px; }
+      .unit-drawer .available-count { min-width:38px; padding:5px 4px; font-size:8px; }
+      .unit-drawer .available-count strong { font-size:15px; }
+    }
+    @media (max-width:380px) {
+      .unit-drawer .role-card { grid-template-columns:34px minmax(0,1fr) auto; gap:4px; padding:5px; }
+      .unit-drawer .role-portrait { width:35px; height:42px; }
+      .unit-drawer .role-copy b { font-size:10px; }
+      .unit-drawer .role-copy small { font-size:7px; }
+    }
+    @media (max-height:540px) and (orientation:landscape) {
+      .target-status { inset:4px 6px auto; gap:4px; }
+      .field-note,.battle-clock { top:44px; }
+      .unit-drawer { width:min(760px,calc(100vw - 18px)); }
+      .unit-drawer .roster { padding-top:6px; }
+      .unit-drawer .role-card { min-height:58px; padding:5px 9px; }
+      .unit-drawer .role-portrait { width:42px; height:42px; }
+    }
+    /* Legacy lane previews use 6 × 5 cells; trap replays use square 8 × 6 storyboards. */
+    .deployment-zone { overflow:visible; background:transparent; }
+    .lane-name { position:absolute; z-index:5; left:7px; padding:2px 5px; border-radius:999px; color:#385a3d; background:rgba(255,253,239,.76); font-size:7px; font-weight:1000; letter-spacing:.08em; pointer-events:none; }
+    .lane-name[data-lane="1"] { top:20%; }.lane-name[data-lane="2"] { top:48%; }.lane-name[data-lane="3"] { top:76%; }
+    .lane-name.is-unknown { color:#385a3d; background:rgba(255,253,239,.72); }
+    .lane-name.is-trapped { color:#70441e; background:rgba(255,219,145,.98); box-shadow:0 0 0 2px rgba(255,247,217,.88),0 2px 7px rgba(72,47,22,.46); }
+    .lane-name.is-clear { color:#3e694a; background:rgba(234,246,223,.88); }
+    .lane-route-layer { position:absolute; z-index:2; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+    .lane-route { fill:none; stroke:rgba(255,255,231,.78); stroke-width:2.4; stroke-dasharray:5 9; stroke-linecap:round; filter:drop-shadow(0 1px 2px #425d3155); }
+    .lane-trap { position:absolute; z-index:7; left:42%; width:clamp(42px,7vw,72px); height:clamp(24px,4vw,40px); transform:translate(-50%,-50%); background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 2px 3px #21321c80); pointer-events:none; }
+    .field:not(.battle-started) .lane-trap { visibility:hidden; opacity:0; animation:none!important; }
+    .field.trap-shuffling .lane-trap { visibility:visible; opacity:1; outline:2px solid rgba(255,237,183,.88); outline-offset:2px; border-radius:6px; box-shadow:0 0 0 4px rgba(232,170,76,.28); }
+    .lane-trap[data-lane="1"] { top:29%; }.lane-trap[data-lane="2"] { top:54%; }.lane-trap[data-lane="3"] { top:79%; }
+    .lane-trap[data-trap="mine"] { background-image:url("../units/storyboards/laser-mine-strip-30f.png"); }
+    .lane-trap[data-trap="net"] { background-image:url("../units/storyboards/capture-net-strip-30f.png"); }
+    .lane-trap:not(.is-triggered) { animation:portrait-storyboard-30 4.2s steps(1,end) infinite!important; }
+    .lane-trap::after { position:absolute; left:50%; bottom:-15px; padding:2px 5px; transform:translateX(-50%); border-radius:999px; color:#fffdf5; background:rgba(43,65,45,.94); box-shadow:0 1px 3px #1f2f22aa; content:attr(data-label); font-size:clamp(7px,.65vw,9px); font-weight:1000; white-space:nowrap; }
+    .lane-trap.is-triggered { z-index:7; width:clamp(52px,8vw,78px); height:clamp(30px,4.6vw,46px); opacity:1!important; scale:1!important; outline:2px solid rgba(255,236,176,.94); outline-offset:2px; border-radius:7px; box-shadow:0 0 0 5px rgba(197,91,62,.27); animation:portrait-storyboard-30 4.2s steps(1,end) infinite!important; }
+    .trap-impact-sheet { position:absolute; z-index:22; width:clamp(58px,8vw,92px); aspect-ratio:2/1; transform:translate(-50%,-50%); background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 3px 6px #1f2d2480); animation:storyboard-row 1.05s steps(1,end) 1 forwards; pointer-events:none; }
+    .trap-impact-sheet.mine { --anim-row:75%; }
+    .trap-impact-sheet.net { --anim-row:50%; }
+    .trap-event-toast { position:absolute; z-index:23; left:42%; max-width:43%; padding:3px 7px; transform:translate(-50%,-50%); border:1px solid rgba(255,247,220,.8); border-radius:999px; color:#fffdf3; background:rgba(47,62,45,.87); box-shadow:0 2px 6px #1e2b2280; font-size:7px; font-weight:1000; letter-spacing:.04em; text-align:center; white-space:nowrap; animation:trap-toast 2.4s ease-out forwards; pointer-events:none; }
+    @keyframes trap-toast { 0%,72%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-85%) scale(.96)} }
+    @keyframes trap-trigger { 0%{filter:brightness(1);opacity:1;scale:1}25%{filter:brightness(2.1);opacity:1;scale:1.22}100%{filter:brightness(.65);opacity:.2;scale:.8} }
+    @keyframes trap-idle { 0%,16.66%{background-position:0% 0%}16.67%,33.32%{background-position:20% 0%}33.33%,49.99%{background-position:40% 0%}50%,66.65%{background-position:60% 0%}66.66%,83.32%{background-position:80% 0%}83.33%,100%{background-position:100% 0%} }
+    .battle-unit.storyboard-unit .unit-sprite,.role-portrait.storyboard-portrait i { background-size:600% 500%; }
+    .battle-unit.storyboard-unit.walking .unit-sprite,.battle-unit.storyboard-unit.attacking .unit-sprite,.battle-unit.storyboard-unit.wall-hitting .unit-sprite,.battle-unit.storyboard-unit.down .unit-sprite { animation-name:storyboard-row; animation-timing-function:steps(1,end); animation-iteration-count:infinite; animation-duration:var(--frame-duration,.9s); }
+    .battle-unit.storyboard-unit.walking .unit-sprite { --anim-row:25%; --frame-duration:1.221s; }
+    .battle-unit.storyboard-unit.attacking .unit-sprite { --anim-row:50%; --frame-duration:.72s; }
+    .battle-unit.storyboard-unit.wall-hitting .unit-sprite { --anim-row:75%; --frame-duration:.85s; }
+    .battle-unit.storyboard-unit.holding .unit-sprite { --anim-row:0%; --frame-duration:1.35s; background-position:0% 0%; animation:portrait-idle 1.35s steps(1,end) infinite!important; }
+    .battle-unit.storyboard-unit.down .unit-sprite { --anim-row:100%; --frame-duration:1.1s; animation-fill-mode:forwards; }
+    .battle-unit.storyboard-unit.down { animation:unit-fall .62s ease-in forwards; }
+    .battle-unit.storyboard-unit.down .unit-sprite { animation:storyboard-row 1.1s steps(1,end) 1 forwards!important; }
+    .role-portrait.storyboard-portrait i { animation:portrait-idle 1.35s steps(1,end) infinite; }
+    .battle-unit.rival-guard.storyboard-unit.walking .unit-sprite { --anim-row:25%; --frame-duration:.99s; }
+    .battle-unit.rival-guard.storyboard-unit.attacking .unit-sprite { --anim-row:75%; }
+    @keyframes storyboard-row {
+      0%,16.66% { background-position:0% var(--anim-row,0%); }
+      16.67%,33.32% { background-position:20% var(--anim-row,0%); }
+      33.33%,49.99% { background-position:40% var(--anim-row,0%); }
+      50%,66.65% { background-position:60% var(--anim-row,0%); }
+      66.66%,83.32% { background-position:80% var(--anim-row,0%); }
+      83.33%,100% { background-position:100% var(--anim-row,0%); }
+    }
+    @keyframes portrait-idle {
+      0%,16.66% { background-position:0% 0%; }
+      16.67%,33.32% { background-position:20% 0%; }
+      33.33%,49.99% { background-position:40% 0%; }
+      50%,66.65% { background-position:60% 0%; }
+      66.66%,83.32% { background-position:80% 0%; }
+      83.33%,100% { background-position:100% 0%; }
+    }
+    .battle-unit.down .unit-sprite { animation:none!important; }
+    .battle-unit.storyboard-unit.down .unit-sprite { animation:storyboard-row 1.1s steps(1,end) 1 forwards!important; }
+    @media (max-width:680px) { .lane-trap { left:39%; width:38px; height:22px; }.lane-name { left:4px; font-size:6px; }.trap-event-toast { left:40%; max-width:50%; font-size:6px; } }
+
+    .lane-route.is-trapped { stroke:#ffc765; stroke-width:5; stroke-dasharray:12 6; filter:drop-shadow(0 0 3px #6e3d1c) drop-shadow(0 0 5px #ffe09a); }
+    .lane-route.is-triggered { stroke:#ff684e; stroke-width:5.5; stroke-dasharray:10 5; filter:drop-shadow(0 0 4px #78392a) drop-shadow(0 0 7px #ffbd6e); }
+    .lane-name.is-triggered { color:#fffdf5; background:rgba(151,68,49,.94); box-shadow:0 0 0 2px rgba(255,237,205,.5); }
+    .battle-unit.down.storyboard-unit { animation:unit-fall .44s ease-out forwards; }
+    @keyframes unit-fall { 0%{transform:translate(-50%,-67%) rotate(0) scale(1);opacity:1}55%{transform:translate(-50%,-54%) rotate(10deg) scale(.98);opacity:1}100%{transform:translate(-50%,-47%) rotate(22deg) scale(.9);opacity:.82} }
+    .unit-cause { display:none; position:absolute; z-index:12; left:50%; bottom:calc(100% + 12px); padding:2px 5px; transform:translateX(-50%); border:1px solid #fff4d3; border-radius:999px; color:#fffdf5; background:#9b5142; box-shadow:0 2px 5px #23351f55; font-size:6px; font-weight:1000; letter-spacing:.04em; line-height:1.2; white-space:nowrap; pointer-events:none; }
+    .battle-unit.down .unit-cause { display:block; }
+    .battle-unit.trap-casualty .unit-cause { color:#49361c; background:#f5d990; border-color:#fff2c6; }
+    .battle-unit.trap-casualty .unit-hp { opacity:.5; }
+    .unit-rip-sign { position:absolute; z-index:12; display:block; width:clamp(31px,3.4vw,43px); height:clamp(36px,3.876vw,48px); transform:translate(-50%,-72%) rotate(-9deg); filter:drop-shadow(0 3px 3px rgba(38,35,22,.55)); animation:rip-sign-arrive .38s cubic-bezier(.2,.8,.2,1) both; pointer-events:none; }
+    .unit-rip-sign.is-pending { visibility:hidden; animation:none!important; }
+    .unit-rip-sign svg { display:block; width:100%; height:100%; overflow:visible; }
+    @keyframes rip-sign-arrive { from{opacity:0;transform:translate(-50%,-58%) rotate(-16deg) scale(.72)}to{opacity:1;transform:translate(-50%,-72%) rotate(-9deg) scale(1)} }
+    .trap-replay-overlay { position:fixed; z-index:900; inset:0; display:grid; place-items:center; padding:clamp(14px,4vw,30px); background:radial-gradient(ellipse at center,rgba(27,44,34,.42),rgba(18,35,27,.68)); backdrop-filter:blur(4px) saturate(.82); }
+    .trap-replay-overlay[hidden] { display:none; }
+    .trap-replay-card { position:relative; isolation:isolate; overflow:hidden; width:min(600px,94vw); padding:clamp(20px,4vw,32px); border:1px solid #d8bf82; border-radius:28px; color:#31513d; background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.96),transparent 55%),linear-gradient(145deg,#fffef5,#edf3df); box-shadow:0 26px 80px rgba(8,22,15,.58),inset 0 1px 0 #fff; text-align:center; animation:result-in .38s cubic-bezier(.2,.8,.2,1) both; }
+    .trap-replay-card::before { position:absolute; z-index:-1; inset:8px; border:1px solid rgba(178,145,78,.28); border-radius:21px; content:""; pointer-events:none; }
+    .trap-replay-card::after { position:absolute; z-index:-1; top:0; left:0; right:0; height:6px; background:linear-gradient(90deg,#d0a950,#f0d99a 48%,#c2864c); content:""; }
+    .trap-replay-kicker { display:inline-flex; gap:7px; align-items:center; padding:5px 11px; border:1px solid #dec99b; border-radius:999px; color:#825d31; background:linear-gradient(180deg,#fff8dc,#f8e8bc); box-shadow:0 2px 5px rgba(107,80,39,.12); font-size:9px; font-weight:1000; letter-spacing:.13em; }
+    .trap-replay-card h2 { margin:11px 0 4px; color:#b44939; font:800 clamp(23px,5.3vw,34px)/1.02 Georgia,serif; letter-spacing:.045em; text-shadow:0 1px 0 #fff,0 3px 0 rgba(157,84,56,.1); }
+    .trap-replay-subtitle { margin:0; color:#536a5b; font-size:11px; font-weight:900; letter-spacing:.06em; }
+    .trap-replay-scene { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:10px; margin:19px 0 15px; padding:14px; border:1px solid #d8c78f; border-radius:21px; background:radial-gradient(ellipse at 50% 63%,rgba(255,222,139,.92),transparent 52%),linear-gradient(135deg,#e3edd9,#fbf4dc); box-shadow:inset 0 1px 7px rgba(112,99,55,.1),0 5px 14px rgba(83,95,65,.12); }
+    .trap-replay-victim { display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; width:max-content; max-width:100%; margin:0 auto; padding:4px 12px 4px 6px; border:1px solid rgba(206,215,192,.9); border-radius:999px; background:rgba(255,255,248,.76); box-shadow:0 2px 6px rgba(43,65,45,.08); }
+    .trap-replay-victim i { display:block; width:38px; aspect-ratio:1; background-repeat:no-repeat; background-size:600% 500%; filter:drop-shadow(0 2px 2px #33453255); animation:none; }
+    .trap-replay-victim span { color:#405f46; font-size:8px; font-weight:1000; letter-spacing:.06em; }
+    .trap-replay-action { position:relative; display:grid; justify-items:center; gap:7px; width:100%; padding:14px 12px 11px; border:1px solid rgba(255,255,255,.98); border-radius:18px; background:linear-gradient(180deg,rgba(255,255,251,.94),rgba(250,247,231,.88)); box-shadow:0 3px 10px rgba(50,62,43,.12),inset 0 1px 0 #fff; }
+    .trap-replay-sprite { display:block; width:clamp(180px,40vw,260px); aspect-ratio:1; background-repeat:no-repeat; background-size:800% 600%; filter:drop-shadow(0 7px 8px #35433366); animation:detailed-storyboard-48 7.2s steps(1,end) 1 forwards!important; }
+    .trap-replay-action span { display:inline-flex; align-items:center; gap:5px; color:#80653a; font-size:8px; font-weight:1000; letter-spacing:.1em; text-transform:uppercase; }
+    .trap-replay-progress { display:inline-flex; justify-content:center; min-width:124px; padding:7px 13px; border:1px solid rgba(255,255,255,.42); border-radius:999px; color:#fffdf3; background:linear-gradient(180deg,#718f63,#3e684d); box-shadow:0 4px 10px #33573d55,inset 0 1px 0 rgba(255,255,255,.2); font-size:9px; font-weight:1000; letter-spacing:.1em; }
+    .trap-replay-resume { margin:9px 0 0; color:#718072; font-size:9px; font-weight:800; }
+    @keyframes portrait-storyboard-30 {
+      0%{background-position:0% 0%}3.333%{background-position:20% 0%}6.666%{background-position:40% 0%}10%{background-position:60% 0%}13.333%{background-position:80% 0%}16.666%{background-position:100% 0%}
+      20%{background-position:0% 25%}23.333%{background-position:20% 25%}26.666%{background-position:40% 25%}30%{background-position:60% 25%}33.333%{background-position:80% 25%}36.666%{background-position:100% 25%}
+      40%{background-position:0% 50%}43.333%{background-position:20% 50%}46.666%{background-position:40% 50%}50%{background-position:60% 50%}53.333%{background-position:80% 50%}56.666%{background-position:100% 50%}
+      60%{background-position:0% 75%}63.333%{background-position:20% 75%}66.666%{background-position:40% 75%}70%{background-position:60% 75%}73.333%{background-position:80% 75%}76.666%{background-position:100% 75%}
+      80%{background-position:0% 100%}83.333%{background-position:20% 100%}86.666%{background-position:40% 100%}90%{background-position:60% 100%}93.333%{background-position:80% 100%}96.666%,100%{background-position:100% 100%}
+    }
+    @keyframes detailed-storyboard-48 {
+      0%{background-position:0% 0%}
+      2.1277%{background-position:14.2857% 0%}
+      4.2553%{background-position:28.5714% 0%}
+      6.383%{background-position:42.8571% 0%}
+      8.5106%{background-position:57.1429% 0%}
+      10.6383%{background-position:71.4286% 0%}
+      12.766%{background-position:85.7143% 0%}
+      14.8936%{background-position:100% 0%}
+      17.0213%{background-position:0% 20%}
+      19.1489%{background-position:14.2857% 20%}
+      21.2766%{background-position:28.5714% 20%}
+      23.4043%{background-position:42.8571% 20%}
+      25.5319%{background-position:57.1429% 20%}
+      27.6596%{background-position:71.4286% 20%}
+      29.7872%{background-position:85.7143% 20%}
+      31.9149%{background-position:100% 20%}
+      34.0426%{background-position:0% 40%}
+      36.1702%{background-position:14.2857% 40%}
+      38.2979%{background-position:28.5714% 40%}
+      40.4255%{background-position:42.8571% 40%}
+      42.5532%{background-position:57.1429% 40%}
+      44.6809%{background-position:71.4286% 40%}
+      46.8085%{background-position:85.7143% 40%}
+      48.9362%{background-position:100% 40%}
+      51.0638%{background-position:0% 60%}
+      53.1915%{background-position:14.2857% 60%}
+      55.3191%{background-position:28.5714% 60%}
+      57.4468%{background-position:42.8571% 60%}
+      59.5745%{background-position:57.1429% 60%}
+      61.7021%{background-position:71.4286% 60%}
+      63.8298%{background-position:85.7143% 60%}
+      65.9574%{background-position:100% 60%}
+      68.0851%{background-position:0% 80%}
+      70.2128%{background-position:14.2857% 80%}
+      72.3404%{background-position:28.5714% 80%}
+      74.4681%{background-position:42.8571% 80%}
+      76.5957%{background-position:57.1429% 80%}
+      78.7234%{background-position:71.4286% 80%}
+      80.8511%{background-position:85.7143% 80%}
+      82.9787%{background-position:100% 80%}
+      85.1064%{background-position:0% 100%}
+      87.234%{background-position:14.2857% 100%}
+      89.3617%{background-position:28.5714% 100%}
+      91.4894%{background-position:42.8571% 100%}
+      93.617%{background-position:57.1429% 100%}
+      95.7447%{background-position:71.4286% 100%}
+      97.8723%{background-position:85.7143% 100%}
+      100%{background-position:100% 100%}
+    }
+    @keyframes replay-victim-fall { 0%{transform:translateY(0) rotate(0);opacity:1}60%{transform:translateY(7px) rotate(18deg);opacity:1}100%{transform:translateY(8px) rotate(22deg);opacity:.84} }
+    @media(max-width:420px) { .trap-replay-scene { gap:6px; padding:9px; }.trap-replay-sprite { width:min(54vw,190px); }.trap-replay-action { padding:9px 8px 8px; } }
+    .unit-banter { display:none; position:absolute; z-index:16; left:50%; bottom:calc(100% + 7px); max-width:138px; padding:3px 7px; transform:translateX(-50%); border:1px solid rgba(255,255,255,.9); border-radius:9px; color:#36523d; background:rgba(255,253,239,.96); box-shadow:0 2px 6px #23351f55; font-size:clamp(6px,.72vw,9px); font-weight:1000; line-height:1.15; text-align:center; white-space:nowrap; pointer-events:none; }
+    .unit-banter::after { position:absolute; left:50%; bottom:-4px; width:7px; height:7px; transform:translateX(-50%) rotate(45deg); border-right:1px solid #fff; border-bottom:1px solid #fff; background:#fffdf0; content:""; }
+    .battle-unit.banter-visible:not(.down) .unit-banter { display:block; }
+    @media (max-width:680px) { .unit-banter { max-width:112px; padding:2px 5px; font-size:6px; } }
+    @media(max-width:680px) { .army-toggle { bottom:max(9px,env(safe-area-inset-bottom)); min-height:44px; gap:7px; padding:0 12px; font-size:10px; } }
+  </style>
+</head>
+<body>
+  <main class="battle-app">
+    <header class="battle-header">
+      <div><p class="kicker">PAPER THEATRE · ~30 SEC BALANCE TARGET</p><h1>Northstar Legal · Office Raid</h1><p>Choose a unit, place it on the lawn, then watch the prepared battle play out.</p></div>
+      <div class="battle-header-actions"><a class="tree-flight-link" href="../../tree-renderer-options-test.html?flight=1"><span aria-hidden="true">🎈</span> TO THE TREE</a><button id="closeButton" class="close-button" type="button" aria-label="Return to office">×</button></div>
+    </header>
+    <section class="field-shell" aria-label="Battlefield">
+      <div id="battleField" class="field" role="application" aria-label="Tap the clear lawn to place the selected unit">
+        <span id="fieldNote" class="field-note">DEPLOYMENT · SELECT A ROLE</span><span id="battleClock" class="battle-clock">~30 SEC · TARGET</span>
+        <section class="target-status" aria-label="Fortress status">
+          <div class="status-card"><div class="status-label"><span>Office</span><b id="officeValue">240 / 240</b></div><div class="health-track"><i id="officeFill" class="health-fill"></i></div></div>
+          <div class="status-card"><div class="status-label"><span>Fence</span><b id="gateValue">250 / 250</b></div><div class="health-track"><i id="gateFill" class="health-fill"></i></div></div>
+          <div class="status-card"><div class="status-label"><span>Defenses</span><b id="defenseValue">400 / 400</b></div><div class="health-track"><i id="defenseFill" class="health-fill"></i></div></div>
+          <div class="status-card"><div class="status-label"><span>Yard guards</span><b id="guardsValue">3 / 3</b></div><div class="health-track"><i id="guardsFill" class="health-fill"></i></div></div>
+        </section>
+        <div id="fieldWorld" class="field-world">
+        <div class="deployment-zone" aria-hidden="true">
+          <span class="deployment-lane" data-lane="1"></span><span class="deployment-lane" data-lane="2"></span><span class="deployment-lane" data-lane="3"></span>
+        </div>
+        <svg class="lane-route-layer" viewBox="0 0 1000 470" preserveAspectRatio="none" aria-hidden="true">
+          <path class="lane-route" d="M42 138 C160 127 252 132 340 137 C420 139 478 139 540 144" />
+          <path class="lane-route" d="M42 254 C172 245 264 254 352 254 C430 252 492 258 555 265" />
+          <path class="lane-route" d="M42 370 C155 366 250 370 345 371 C430 372 498 362 565 354" />
+        </svg>
+        <span id="laneName1" class="lane-name" data-lane="1">LANE 1 · CLEAR</span><span id="laneName2" class="lane-name" data-lane="2">LANE 2 · CLEAR</span><span id="laneName3" class="lane-name" data-lane="3">LANE 3 · CLEAR</span>
+        <div id="laneTrapLayer" aria-hidden="true"></div>
+        <svg class="fort-animation" viewBox="0 0 1000 470" preserveAspectRatio="none" aria-hidden="true">
+          <path id="prepTrajectory" class="trajectory" d="M700 244 C650 110 500 114 380 260" />
+          <path id="catapultArc" d="M700 244 C650 110 500 114 380 260" fill="none" />
+          <path id="liveTrajectory" class="trajectory" d="M700 244 C650 110 500 114 380 260" />
+          <g id="catapultLoad" fill="none" stroke="#f7d28b" stroke-width="2.5" stroke-linecap="round">
+            <path d="M687 252 L700 240 L716 252 M700 240 L698 224" />
+            <path d="M692 221 Q699 214 706 221" stroke-dasharray="2 3" />
+          </g>
+          <circle id="catapultProjectile" r="6" fill="#f8d280" stroke="#fff8d6" stroke-width="2">
+            <animateMotion id="catapultProjectileMotion" begin="indefinite" dur="1.9s" repeatCount="indefinite"><mpath href="#catapultArc" /></animateMotion>
+          </circle>
+          <circle id="towerFlashWest" cx="600" cy="112" r="8" fill="#ffe995" stroke="#fff9db" stroke-width="2" />
+          <circle id="towerFlashEast" cx="900" cy="178" r="8" fill="#ffe995" stroke="#fff9db" stroke-width="2" />
+          <g id="incomingSmoke" fill="#777a70" opacity=".78">
+            <circle cx="818" cy="176" r="10"><animate attributeName="r" values="5;14;8" dur="2s" repeatCount="indefinite" /></circle>
+            <circle cx="830" cy="168" r="8"><animate attributeName="r" values="4;11;6" dur="1.8s" repeatCount="indefinite" /></circle>
+            <circle cx="606" cy="290" r="9"><animate attributeName="r" values="4;12;7" dur="2.1s" repeatCount="indefinite" /></circle>
+          </g>
+          <g id="fortCracks" fill="none" stroke="#5f4332" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M811 150 l-8 11 7 7 -11 14 8 8 -5 13" />
+            <path d="M826 172 l10 7 -7 10 11 8 -5 13" />
+            <path d="M633 272 l-8 9 7 8 -10 11 5 9" />
+          </g>
+        </svg>
+        <span class="fort-label">NORTHSTAR LEGAL · FORTIFIED</span>
+        <div class="structure" data-target="tower-west"><div class="structure-hp"><i></i></div><span class="structure-name">WEST WATCHTOWER</span></div>
+        <div class="structure" data-target="tower-east"><div class="structure-hp"><i></i></div><span class="structure-name">EAST WATCHTOWER</span></div>
+        <div class="structure" data-target="catapult"><div class="structure-hp"><i></i></div><span class="structure-name">PAPER CATAPULT</span></div>
+        <div class="structure" data-target="gate"><div class="structure-hp"><i></i></div><span class="structure-name">FENCE · HOLDING</span></div>
+        <div class="structure" data-target="office"><div class="structure-hp"><i></i></div><span class="structure-name">OFFICE · 240 HP</span></div>
+        <div id="unitLayer"></div><div id="battleFx" class="battle-fx"></div>
+        </div>
+      </div>
+    </section>
+    <div id="trapReplayOverlay" class="trap-replay-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="trapReplayTitle" aria-live="polite"></div>
+    <div id="resultOverlay" class="result-overlay" hidden><div class="result-card"><span id="resultSeal" class="seal">★</span><span id="resultKicker" class="result-kicker"></span><h2 id="resultTitle">Battle result</h2><span id="resultAnimation" class="result-animation" role="img" aria-label="Battle result animation"></span><section id="leagueProgress" class="league-progress" hidden aria-live="polite"><div class="league-progress-head"><span id="leagueRank">WAYFARER</span><strong id="leaguePoints">+100 LP</strong></div><div id="leagueProgressCopy" class="league-progress-copy"></div><div id="leaguePositionMove" class="league-position-move" hidden></div><div class="league-progress-track" role="progressbar" aria-label="Progress to next league rank"><i id="leagueProgressFill"></i></div><small class="league-local-note">Preview standings are saved on this device until online accounts are connected.</small></section><p id="resultText"></p><button id="resultOk" class="action-button primary" type="button">TO OFFICE</button></div></div>
+    <section id="unitDrawer" class="unit-drawer" aria-label="Choose attackers" aria-hidden="true" inert>
+      <div id="unitDrawerBody" class="unit-drawer-body">
+        <div class="drawer-grip" aria-hidden="true"></div>
+        <header class="drawer-head">
+          <div class="drawer-heading"><h2>Raid Deployment</h2></div>
+          <div class="drawer-head-actions"><span id="armyTotal" class="army-total">0 / 9 placed</span><button id="closeDrawer" class="drawer-close" type="button" aria-label="Close deployment panel">×</button></div>
+        </header>
+        <div class="roster">
+          <button class="role-card" data-role="advocate" type="button">
+            <span class="role-portrait storyboard-portrait"><i></i></span><span class="role-copy"><b>Trial Advocate</b><small>Close range · holds the fence</small></span><span class="available-count"><strong id="advocateCount">0</strong>available</span>
+          </button>
+          <button class="role-card" data-role="analyst" type="button">
+            <span class="role-portrait storyboard-portrait"><i></i></span><span class="role-copy"><b>Case Analyst</b><small>Ranged · disables defenses</small></span><span class="available-count"><strong id="analystCount">0</strong>available</span>
+          </button>
+        </div>
+        <div class="deploy-instructions"><span aria-hidden="true">✦</span><div><strong id="deployStatus">Select a role card, then tap the lawn.</strong><span id="deployDetail">Place only units already recruited in your office.</span></div></div>
+        <div class="deploy-buttons drawer-buttons"><button id="backButton" class="action-button" type="button">To Office</button><button id="startButton" class="action-button primary" type="button" disabled>Start Battle · 30 sec</button></div>
+      </div>
+    </section>
+    <button id="drawerToggle" class="army-toggle" type="button" aria-expanded="false" aria-controls="unitDrawer">
+      <span class="toggle-plus" aria-hidden="true">+</span><span>OPEN RAID DEPLOYMENT</span><span id="drawerCount" class="toggle-count">0/9</span>
+    </button>
+
+  </main>
+  <script src="../league-data.js"></script>
+  <script>
+    (() => {
+      "use strict";
+      const params = new URLSearchParams(location.search);
+      const targetName=params.get("targetName")||"Northstar Legal";
+      const available = {
+        advocate: Math.max(0, Number.parseInt(params.get("advocates") || "4", 10) || 0),
+        analyst: Math.max(0, Number.parseInt(params.get("analysts") || "5", 10) || 0)
+      };
+      const rivalGuards = Math.max(0, Math.min(3, Number.parseInt(params.get("defenders") || "3", 10) || 0));
+      const homeGuards = Math.max(0, Number.parseInt(params.get("homeGuards") || "0", 10) || 0);
+      const rivalTraps = new Map((params.get("rivalTraps") || "").split(",").map(entry=>entry.trim().split(":" )).filter(([kind,lane])=>["mine","net"].includes(kind)&&["1","2","3"].includes(lane)).map(([kind,lane])=>[Number(lane),kind]));
+      const LANE_CENTERS = [.2933,.54,.7867];
+      const RAIDER_LINES = ["Hostile takeover!", "We brought paperwork!", "Your lease is up!", "New management, folks!", "This desk is ours!", "Please vacate the office.", "The merger is… mandatory.", "We have a meeting invite!", "Time to hand over the keys!", "Consider this an office upgrade!", "Legal says we're allowed!", "We've got the minutes!"];
+      const unitTypes = {
+        advocate: { name:"Trial Advocate", atlas:"../units/storyboards/trial-advocate-30f.png", attackRow:2, hp:112, damage:22, interval:1.25, speed:.048, range:.04, target:"gate", symbol:"A" },
+        analyst: { name:"Case Analyst", atlas:"../units/storyboards/case-analyst-30f-v2.png", attackRow:2, hp:100, damage:18, interval:1.55, speed:.038, range:.9, target:"catapult", symbol:"C" }
+      };
+      const STRUCTURE_HP = { office:240, gate:250, tower:125, catapult:150 };
+      const GUARD_STATS = { hp:95, damage:9, interval:2.6 };
+      const DEFENDER_FIRE = { towerDamage:6, towerInterval:2.2, catapultDamage:14, catapultInterval:6.2 };
+      const stockMaps = [
+        { id:"river-approach-a", state:"active" },
+        { id:"garden-court-b", state:"reserve" },
+        { id:"stone-plaza-c", state:"reserve" }
+      ];
+      const stockOffices = [
+        { id:"northstar-legal", state:"active" },
+        { id:"cornerstone-office", state:"reserve" },
+        { id:"summit-campus", state:"reserve" }
+      ];
+      const activeMap = stockMaps.find(item=>item.state==="active").id;
+      const activeOffice = stockOffices.find(item=>item.state==="active").id;
+      const field = document.getElementById("battleField");
+      const fieldWorld = document.getElementById("fieldWorld");
+      const unitLayer = document.getElementById("unitLayer");
+      const laneTrapLayer = document.getElementById("laneTrapLayer");
+      const trapNodes = new Map();
+      const TRAP_SHUFFLE_FRAMES=50,TRAP_SHUFFLE_FRAME_MS=46;
+      let trapShuffleActive=false,trapCountNote=null;
+      const laneNameNodes = [1,2,3].map(lane=>document.getElementById(`laneName${lane}`));
+      const laneRouteNodes = [...document.querySelectorAll(".lane-route")];
+      const deploymentLaneNodes = [...document.querySelectorAll(".deployment-lane")];
+      const fxLayer = document.getElementById("battleFx");
+      const trapReplayOverlay = document.getElementById("trapReplayOverlay");
+      const fieldNote = document.getElementById("fieldNote");
+      const clock = document.getElementById("battleClock");
+      const statusText = document.getElementById("deployStatus");
+      const detailText = document.getElementById("deployDetail");
+      const startButton = document.getElementById("startButton");
+      const resultOverlay = document.getElementById("resultOverlay");
+      const resultCard = resultOverlay.querySelector(".result-card");
+      const resultAnimation = document.getElementById("resultAnimation");
+      const resultKicker = document.getElementById("resultKicker");
+      const leagueProgress = document.getElementById("leagueProgress");
+      const LEAGUE_KEY = "logotree.leaguePoints.v1";
+      const LEAGUE_RANKS = [{name:"WAYFARER",points:0},{name:"BRANCH SCOUT",points:300},{name:"CANOPY RANGER",points:800},{name:"CROWN VOYAGER",points:1800},{name:"STAR CARTOGRAPHER",points:3500}];
+      function readLeaguePoints(){try{return Math.max(0,Number.parseInt(localStorage.getItem(LEAGUE_KEY)||"0",10)||0);}catch{return 0;}}
+      function leagueRankFor(points){let rank=LEAGUE_RANKS[0];for(const item of LEAGUE_RANKS){if(points>=item.points)rank=item;else break;}return rank;}
+      function showLeagueProgress(awarded){
+        const previous=readLeaguePoints();
+        const total=previous+awarded;
+        if(awarded){try{localStorage.setItem(LEAGUE_KEY,String(total));}catch{}}
+        const current=leagueRankFor(total), old=leagueRankFor(previous);
+        const next=LEAGUE_RANKS.find(item=>item.points>total);
+        const advanced=current.name!==old.name;
+        const seededAgents=window.LOGOTREE_LEAGUE_DATA.agents;
+        const oldPlace=1+seededAgents.filter(agent=>agent.points>previous).length;
+        const newPlace=1+seededAgents.filter(agent=>agent.points>total).length;
+        document.getElementById("leagueRank").textContent=advanced?`RANK UP · ${current.name}`:current.name;
+        document.getElementById("leaguePoints").textContent=awarded?`+${awarded} LP`:`${total} LP`;
+        document.getElementById("leagueProgressCopy").textContent=next?`${total} league points · ${next.points-total} to ${next.name}`:`${total} league points · highest rank`;
+        const placeMove=document.getElementById("leaguePositionMove");
+        placeMove.textContent=awarded&&newPlace<oldPlace?`LEAGUE TABLE · #${oldPlace} → #${newPlace}`:`LEAGUE TABLE · PLACE #${newPlace}`;
+        placeMove.hidden=false;
+        const progress=next?Math.max(0,Math.min(100,(total-current.points)/(next.points-current.points)*100)):100;
+        document.getElementById("leagueProgressFill").style.width=`${progress}%`;
+        document.getElementById("leagueProgress").setAttribute("aria-label",`${total} league points${next?`, ${next.points-total} to ${next.name}`:", highest rank"}`);
+        leagueProgress.hidden=false;
+      }
+      const roleCards = [...document.querySelectorAll(".role-card")];
+      const unitDrawer = document.getElementById("unitDrawer");
+      const drawerToggle = document.getElementById("drawerToggle");
+      const drawerCount = document.getElementById("drawerCount");
+      const armyTotal = document.getElementById("armyTotal");
+      let selectedRole = null;
+      let placed = [];
+      let battle = null;
+      let raf = 0;
+      let patrolRaf = 0;
+      let resultAnimationRaf = 0;
+      let previousShot = -1;
+      let replayQueueIndex = 0;
+      const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      field.dataset.map = activeMap;
+      field.classList.add("fort-preparation");
+      document.querySelector(".battle-header h1").textContent = `${targetName} · Office Raid`;
+      document.querySelector(".fort-label").textContent = `${targetName.toUpperCase()} · FORTIFIED`;
+      const portraitSprites = {
+        advocate: ["../units/storyboards/trial-advocate-30f.png", 0],
+        analyst: ["../units/storyboards/case-analyst-30f-v2.png", 0]
+      };
+      laneNameNodes.forEach((node,index)=>{
+        const lane=index+1;
+        node.classList.remove("is-trapped","is-clear","is-triggered");
+        node.classList.add("is-unknown");
+        node.textContent=`LANE ${lane}`;
+        laneRouteNodes[index]?.classList.remove("is-trapped","is-triggered");
+        deploymentLaneNodes[index]?.classList.remove("is-trapped","is-triggered");
+      });
+      rivalTraps.forEach((kind,lane)=>{
+        const node=document.createElement("span");
+        node.className="lane-trap"; node.dataset.lane=String(lane); node.dataset.trap=kind;
+        node.dataset.label=kind==="mine"?"MINE":"NET";
+        node.setAttribute("aria-label",`${kind==="mine"?"Laser mine strip":"Capture net strip"} on lane ${lane}`);
+        node.style.top=`${LANE_CENTERS[lane-1]*100}%`;
+        laneTrapLayer.append(node); trapNodes.set(lane,node);
+      });
+      function revealTrapRoutes(){
+        if(field.classList.contains("battle-started"))return;
+        field.classList.add("battle-started");
+        if(trapCountNote)trapCountNote.hidden=true;
+        laneTrapLayer.removeAttribute("aria-hidden");
+        laneTrapLayer.setAttribute("aria-label","Rival trap markers");
+        laneNameNodes.forEach((node,index)=>{
+          const lane=index+1,kind=rivalTraps.get(lane),trapped=Boolean(kind);
+          node.classList.remove("is-unknown","is-triggered");
+          node.classList.toggle("is-trapped",trapped);node.classList.toggle("is-clear",!trapped);
+          node.textContent=trapped?`⚠ TRAPPED · ${kind==="mine"?"MINE":"NET"} · LANE ${lane}`:`✓ CLEAR · LANE ${lane}`;
+          laneRouteNodes[index]?.classList.toggle("is-trapped",trapped);
+          laneRouteNodes[index]?.classList.remove("is-triggered");
+          deploymentLaneNodes[index]?.classList.toggle("is-trapped",trapped);
+          deploymentLaneNodes[index]?.classList.remove("is-triggered");
+        });
+      }
+      roleCards.forEach(card => {
+        const key = card.dataset.role;
+        const [atlas, y] = portraitSprites[key];
+        card.querySelector(".role-portrait i").style.cssText = `background-image:url('${atlas}');background-position:0% ${y}%`;
+        document.getElementById(key === "advocate" ? "advocateCount" : "analystCount").textContent = String(available[key]);
+        card.disabled = available[key] === 0;
+        card.classList.toggle("disabled", card.disabled);
+      });
+      // Tower sentries are drawn into the map art; only the three courtyard guards are live sprites.
+      const guardRoutes = [
+        [{x:.625,y:.535},{x:.65,y:.525},{x:.673,y:.54},{x:.671,y:.56},{x:.645,y:.573},{x:.625,y:.555}],
+        [{x:.681,y:.565},{x:.707,y:.55},{x:.731,y:.568},{x:.728,y:.59},{x:.704,y:.606},{x:.681,y:.587}],
+        [{x:.62,y:.625},{x:.646,y:.612},{x:.674,y:.628},{x:.677,y:.65},{x:.652,y:.671},{x:.625,y:.655}]
+      ];
+      const patrolPosition=(index,time)=>{
+        const route=guardRoutes[index%guardRoutes.length], duration=index===2?27:8.4;
+        const phase=(((time*.765)/duration)+(index===1?.48:0))%1*route.length;
+        const segment=Math.floor(phase), mix=phase-segment, from=route[segment], to=route[(segment+1)%route.length];
+        return {x:from.x+(to.x-from.x)*mix,y:from.y+(to.y-from.y)*mix};
+      };
+      const initialGuards=Array.from({length:rivalGuards},(_,index)=>({hp:GUARD_STATS.hp,maxHp:GUARD_STATS.hp,...patrolPosition(index,0),facingLeft:patrolPosition(index,.05).x<patrolPosition(index,0).x,nextAttack:2.2+index*.7,attackingUntil:0,down:false}));
+      const guardNodes=initialGuards.map((guard,index)=>{
+        const node=document.createElement("div"); node.className="battle-unit rival-guard yard-guard walking";
+        node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
+        node.setAttribute("aria-label",`Courtyard guard ${index+1}`);
+        node.innerHTML='<span class="unit-sprite"></span><span class="unit-hp"><i></i></span><span class="unit-mark">D</span>';
+        node.classList.add("storyboard-unit");
+        const sprite=node.querySelector(".unit-sprite"); sprite.style.backgroundImage="url('../units/storyboards/office-guard-30f.png')"; sprite.style.setProperty("--attack-y","50%");
+        unitLayer.append(node); return node;
+      });
+      updateStructureHealth({towers:[STRUCTURE_HP.tower,STRUCTURE_HP.tower],catapult:STRUCTURE_HP.catapult,gate:STRUCTURE_HP.gate,office:STRUCTURE_HP.office,guards:initialGuards});
+      function patrolGarrison(now){
+        if(battle)return;
+        initialGuards.forEach((guard,index)=>{const point=patrolPosition(index,now/1000),dx=point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;guardNodes[index].style.left=`${point.x*100}%`;guardNodes[index].style.top=`${point.y*100}%`;guardNodes[index].classList.toggle("facing-left",guard.facingLeft);});
+        patrolRaf=window.requestAnimationFrame(patrolGarrison);
+      }
+      patrolRaf=window.requestAnimationFrame(patrolGarrison);
+      function createRipSign(node,pending=false){
+        if(node.dataset.ripSignPlaced==="true")return node.ripSign;
+        node.dataset.ripSignPlaced="true";
+        const gender=node.dataset.role==="analyst"?"female":"male";
+        const sign=document.createElement("span");sign.className=`unit-rip-sign unit-rip-sign--${gender}`;sign.dataset.gender=gender;
+        sign.style.left=node.style.left;sign.style.top=node.style.top;
+        sign.setAttribute("role","img");sign.setAttribute("aria-label",`Cartoon wooden RIP sign for ${gender} attacker`);
+        if(pending)sign.classList.add("is-pending");
+        const ornament=gender==="male"
+          ? '<path d="M11 14 13 8 20 5l7 4 2 6-8-2-8 3z" fill="#526d73" stroke="#314a50" stroke-width="1.2"/><path d="M12 14h17" stroke="#d5e0d6" stroke-width="1.1"/>'
+          : '<g stroke="#9a5362" stroke-width=".8"><ellipse cx="49" cy="9" rx="2.2" ry="3.4" fill="#e9a5ae"/><ellipse cx="52.5" cy="12.5" rx="3.3" ry="2.2" fill="#f0b4b8"/><ellipse cx="49" cy="16" rx="2.2" ry="3.2" fill="#e99da9"/><ellipse cx="45.5" cy="12.5" rx="3.2" ry="2.2" fill="#f0b4b8"/><circle cx="49" cy="12.5" r="1.8" fill="#f5d482"/></g><path d="M46 17q-3 2-4 4m6-3q2 2 4 2" fill="none" stroke="#66864d" stroke-width="1.2" stroke-linecap="round"/>';
+        sign.innerHTML=`<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M27 37 24 68l7 1 5-32" fill="#75452b" stroke="#4b3225" stroke-width="2"/><path d="M8 10Q8 7 12 7h41q4 0 4 4v29q0 4-4 4H12q-4 0-4-4z" fill="#b87c43" stroke="#5a3824" stroke-width="3"/><path d="M12 13h41M12 37h41M17 9v33M46 9v33" fill="none" stroke="#d49a59" stroke-width="1.5" opacity=".72"/><path d="M13 19q8-4 13 0m11 17q6-4 13 0" fill="none" stroke="#75472c" stroke-width="1.4" opacity=".8"/><circle cx="13" cy="12" r="1.4" fill="#f1d39a"/><circle cx="52" cy="40" r="1.4" fill="#f1d39a"/>${ornament}<text x="32" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="900" letter-spacing="1" fill="#fff0c7" stroke="#60412a" stroke-width=".8" paint-order="stroke">RIP</text></svg>`;
+        node.ripSign=sign;unitLayer.append(sign);return sign;
+      }
+      function markUnitDown(node,down,leaveRipSign=false){
+        if(!down||node.dataset.deathStarted==="true")return;
+        node.dataset.deathStarted="true";
+        node.classList.add("down");
+        node.classList.remove("walking","attacking","holding","wall-hitting","banter-visible");
+        if(battle)battle.pendingDeathCount++;
+        const sprite=node.querySelector(".unit-sprite");
+        if(sprite){sprite.style.setProperty("--anim-row","100%");sprite.style.setProperty("animation","none","important");void sprite.offsetWidth;sprite.style.setProperty("animation","storyboard-row 1.1s steps(1,end) 1 forwards","important");}
+        if(leaveRipSign)createRipSign(node,true);
+        let removed=false;
+        const removeBody=()=>{if(removed)return;removed=true;if(leaveRipSign)node.ripSign?.classList.remove("is-pending");node.remove();if(battle)battle.pendingDeathCount=Math.max(0,battle.pendingDeathCount-1);};
+        sprite?.addEventListener("animationend",event=>{if(event.target===sprite&&event.animationName==="storyboard-row")removeBody();});
+        window.setTimeout(removeBody,1250);
+      }
+      const homeNote=document.createElement("p");
+      homeNote.className="home-garrison-note";
+      homeNote.textContent=`Your office garrison: ${homeGuards} guard${homeGuards===1?"":"s"} remain at home.`;
+      if(rivalTraps.size){
+        trapCountNote=document.createElement("strong");
+        trapCountNote.className="trap-count-status";
+        trapCountNote.setAttribute("role","status");trapCountNote.setAttribute("aria-live","polite");
+        trapCountNote.textContent=`${rivalTraps.size} RIVAL TRAP${rivalTraps.size===1?"":"S"} · WATCH THE ROUTES`;
+        homeNote.append(trapCountNote);
+      }
+      document.querySelector(".battle-header").after(homeNote);
+
+      function shuffledTrapDestinations(entries){
+        let destinations=[1,2,3].slice(0,entries.length);
+        for(let attempt=0;attempt<12;attempt++){
+          const lanes=[1,2,3];
+          for(let index=lanes.length-1;index>0;index--){const swap=Math.floor(Math.random()*(index+1));[lanes[index],lanes[swap]]=[lanes[swap],lanes[index]];}
+          destinations=lanes.slice(0,entries.length);
+          if(entries.some(([startLane],index)=>startLane!==destinations[index]))break;
+        }
+        return destinations;
+      }
+      function playTrapShuffle(){
+        const entries=[...rivalTraps.entries()].sort((a,b)=>a[0]-b[0]);
+        if(!entries.length||trapShuffleActive)return;
+        const destinations=shuffledTrapDestinations(entries);
+        const moving=entries.map(([startLane,kind],index)=>({node:trapNodes.get(startLane),startLane,kind,destination:destinations[index],index})).filter(item=>item.node);
+        if(!moving.length)return;
+        trapShuffleActive=true;field.classList.add("trap-shuffling");
+        drawerToggle.disabled=true;startButton.disabled=true;
+        laneTrapLayer.removeAttribute("aria-hidden");laneTrapLayer.setAttribute("aria-label","Rival traps shown before route shuffle");
+        if(trapCountNote){trapCountNote.hidden=false;trapCountNote.textContent=`${moving.length} TRAP${moving.length===1?"":"S"} · WATCH THEIR ROUTES`;}
+        const finishShuffle=()=>{
+          const nextTrapNodes=new Map();
+          moving.forEach(item=>{
+            const lane=item.destination;
+            item.node.dataset.lane=String(lane);item.node.dataset.label=item.kind==="mine"?"MINE":"NET";
+            item.node.setAttribute("aria-label",`${item.kind==="mine"?"Laser mine":"Capture net"} hidden on lane ${lane}`);
+            item.node.style.left="42%";item.node.style.top=`${LANE_CENTERS[lane-1]*100}%`;
+            item.node.style.removeProperty("scale");item.node.style.removeProperty("opacity");
+            nextTrapNodes.set(lane,item.node);
+          });
+          rivalTraps.clear();moving.forEach(item=>rivalTraps.set(item.destination,item.kind));
+          trapNodes.clear();nextTrapNodes.forEach((node,lane)=>trapNodes.set(lane,node));
+          laneNameNodes.forEach((node,index)=>{node.classList.remove("is-trapped","is-clear","is-triggered");node.classList.add("is-unknown");node.textContent=`LANE ${index+1}`;});
+          laneTrapLayer.setAttribute("aria-hidden","true");laneTrapLayer.removeAttribute("aria-label");
+          field.classList.remove("trap-shuffling");trapShuffleActive=false;drawerToggle.disabled=false;
+          if(trapCountNote){trapCountNote.classList.remove("is-shuffling");trapCountNote.classList.add("is-shuffled");trapCountNote.textContent=`${moving.length} RIVAL TRAP${moving.length===1?"":"S"} · ROUTES SHUFFLED`;}
+        };
+        const drawShuffleFrame=frame=>{
+          const progress=frame/(TRAP_SHUFFLE_FRAMES-1),eased=progress*progress*(3-2*progress);
+          moving.forEach(item=>{
+            const start=item.startLane-1,destination=item.destination-1;
+            const wave=Math.sin(progress*Math.PI*5+item.index*Math.PI)*.72*Math.sin(progress*Math.PI);
+            const track=Math.max(0,Math.min(2,start+(destination-start)*eased+wave));
+            const lower=Math.min(1,Math.floor(track)),fraction=track>=2?1:track-lower;
+            const y=LANE_CENTERS[lower]+(LANE_CENTERS[lower+1]-LANE_CENTERS[lower])*fraction;
+            const drift=Math.sin(progress*Math.PI*10+item.index*Math.PI)*.065*Math.sin(progress*Math.PI);
+            const pulse=1+.12*Math.sin(progress*Math.PI*12+item.index*Math.PI);
+            item.node.style.left=`${(0.42+drift)*100}%`;item.node.style.top=`${y*100}%`;
+            item.node.style.scale=String(pulse);item.node.style.opacity=String(.78+.22*Math.abs(Math.sin(progress*Math.PI*8+item.index)));
+          });
+          if(frame<TRAP_SHUFFLE_FRAMES-1){window.setTimeout(()=>drawShuffleFrame(frame+1),TRAP_SHUFFLE_FRAME_MS);return;}
+          finishShuffle();
+        };
+        window.setTimeout(()=>{
+          if(!trapShuffleActive)return;
+          if(trapCountNote){trapCountNote.classList.add("is-shuffling");trapCountNote.textContent=`SHUFFLING ${moving.length} TRAP${moving.length===1?"":"S"} · 50 FRAMES`;}
+          drawShuffleFrame(0);
+        },650);
+      }
+
+      function setText(id, text) { document.getElementById(id).textContent = text; }
+      function setDrawerOpen(open) {
+        unitDrawer.classList.toggle("is-open", open);
+        unitDrawer.setAttribute("aria-hidden", String(!open));
+        unitDrawer.inert = !open;
+        drawerToggle.setAttribute("aria-expanded", String(open));
+      }
+      function updateDrawerLabel(){const total=available.advocate+available.analyst;drawerCount.textContent=`${placed.length}/${total}`;armyTotal.textContent=`${placed.length} / ${total} placed`;}
+      updateDrawerLabel();
+      function selectRole(role) {
+        if (battle || trapShuffleActive || (role && available[role] <= placed.filter(unit => unit.type === role).length)) return;
+        selectedRole = selectedRole === role ? null : role;
+        roleCards.forEach(card => card.classList.toggle("selected", card.dataset.role === selectedRole));
+        const left = selectedRole ? available[selectedRole] - placed.filter(unit => unit.type === selectedRole).length : 0;
+        fieldNote.textContent = selectedRole ? `PLACE ${unitTypes[selectedRole].name.toUpperCase()} · ${left} LEFT` : "DEPLOYMENT · SELECT A ROLE";
+        statusText.textContent = selectedRole ? `Tap lane 1, 2 or 3 to place a ${unitTypes[selectedRole].name}.` : "Select a role card, then tap the lawn.";
+        detailText.textContent = selectedRole ? "Choose the lane where you want this crew to begin." : "Place your crew, then start the battle when your lineup is ready.";
+        setDrawerOpen(false);
+      }
+      function addUnit(role, x, y) {
+        if(trapShuffleActive)return;
+        const type = unitTypes[role];
+        const lane = Math.max(1,Math.min(3,Math.floor((y-.17)/((.91-.17)/3))+1));
+        const laneSlot=placed.filter(unit=>unit.lane===lane).length;
+        const laneY=Math.max(LANE_CENTERS[lane-1]-.072,Math.min(LANE_CENTERS[lane-1]+.072,LANE_CENTERS[lane-1]+((laneSlot%5)-2)*.026));
+        y=laneY;
+        const node = document.createElement("div");
+        node.className = "battle-unit storyboard-unit walking";
+        node.dataset.role = role;
+        node.dataset.gender = role === "analyst" ? "female" : "male";
+        node.style.left = `${x * 100}%`;
+        node.style.top = `${y * 100}%`;
+        node.dataset.unit = String(placed.length);
+        node.innerHTML = `<span class="unit-sprite"></span><span class="unit-hp"><i></i></span><span class="unit-mark">${type.symbol}</span><span class="unit-banter" aria-hidden="true"></span><span class="unit-cause" aria-hidden="true"></span>`;
+        const sprite = node.querySelector(".unit-sprite");
+        sprite.style.backgroundImage = `url('${type.atlas}')`;
+        sprite.style.setProperty("--anim-row", "25%");
+        unitLayer.append(node);
+        const ping = document.createElement("span");
+        ping.className = "placement-ping";
+        ping.style.left = `${x * 100}%`;
+        ping.style.top = `${y * 100}%`;
+        fxLayer.append(ping);
+        window.setTimeout(() => ping.remove(), 600);
+        placed.push({ type:role, x, y, lane, node, hp:type.hp, initialHp:type.hp, nextAttack:0, down:false });
+        const remaining = available[role] - placed.filter(unit => unit.type === role).length;
+        fieldNote.textContent = selectedRole && remaining > 0 ? `PLACE ${type.name.toUpperCase()} · ${remaining} LEFT` : "DEPLOYMENT · SELECT A ROLE";
+        roleCards.forEach(card => {
+          const key = card.dataset.role;
+          const remainingForCard = available[key] - placed.filter(unit => unit.type === key).length;
+          card.disabled = remainingForCard <= 0;
+          card.classList.toggle("disabled", card.disabled);
+          const count = document.getElementById(key === "advocate" ? "advocateCount" : "analystCount");
+          count.textContent = String(remainingForCard);
+        });
+        if (remaining <= 0) selectRole(null);
+        statusText.textContent = `${placed.length} unit${placed.length === 1 ? "" : "s"} ready to raid.`;
+        detailText.textContent = placed.length ? "Add more units or start the 30 second battle." : "Place only units already recruited in your office.";
+        startButton.disabled = placed.length === 0||trapShuffleActive;
+        updateDrawerLabel();
+      }
+      field.addEventListener("click", event => {
+        if (battle||trapShuffleActive) return;
+        const rect = field.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width;
+        const y = (event.clientY - rect.top) / rect.height;
+        if (!selectedRole) { statusText.textContent = "Choose Trial Advocate or Case Analyst first."; setDrawerOpen(true); return; }
+        const deployEdge = matchMedia("(max-width:680px) and (orientation:portrait)").matches ? .37 : .32;
+        if (x > deployEdge || x < .035 || y < .17 || y > .91) { statusText.textContent = "Choose a clear spot inside one of the three dashed lanes."; return; }
+        if (placed.filter(unit => unit.type === selectedRole).length >= available[selectedRole]) { selectRole(null); return; }
+        addUnit(selectedRole, x, y);
+      });
+      roleCards.forEach(card => card.addEventListener("click", () => selectRole(card.dataset.role)));
+      drawerToggle.addEventListener("click",()=>{if(!battle&&!trapShuffleActive)setDrawerOpen(!unitDrawer.classList.contains("is-open"));});
+      document.getElementById("closeDrawer").addEventListener("click",()=>setDrawerOpen(false));
+
+      function updateStructureHealth(state) {
+        const defenses = state.towers[0] + state.towers[1] + state.catapult;
+        const guardHp = state.guards.reduce((sum,guard)=>sum+Math.max(0,guard.hp),0);
+        const guardMaxHp = Math.max(1,rivalGuards*GUARD_STATS.hp);
+        const guardsAlive = state.guards.filter(guard=>guard.hp>0).length;
+        document.querySelector('[data-target="gate"] .structure-name').textContent = state.gate>0 ? "FENCE · HOLDING" : "GATE DOWN · HOLD POSITION";
+        const values = { office:[state.office,STRUCTURE_HP.office], gate:[state.gate,STRUCTURE_HP.gate], defense:[defenses,STRUCTURE_HP.tower*2+STRUCTURE_HP.catapult], guards:[guardHp,guardMaxHp] };
+        for (const [key,[hp,max]] of Object.entries(values)) {
+          const fill = document.getElementById(`${key}Fill`);
+          const value = document.getElementById(`${key}Value`);
+          fill.style.width = `${Math.max(0,hp / max * 100)}%`;
+          fill.classList.toggle("critical", hp / max < .32);
+          value.textContent = `${Math.ceil(Math.max(0,hp))} / ${max}`;
+        }
+        document.getElementById("guardsValue").textContent=`${guardsAlive} / ${rivalGuards}`;
+        const targetHp = { "tower-west":state.towers[0], "tower-east":state.towers[1], catapult:state.catapult, gate:state.gate, office:state.office };
+        const targetMax = { "tower-west":STRUCTURE_HP.tower, "tower-east":STRUCTURE_HP.tower, catapult:STRUCTURE_HP.catapult, gate:STRUCTURE_HP.gate, office:STRUCTURE_HP.office };
+        document.querySelectorAll(".structure").forEach(structure => {
+          const hp = Math.max(0,targetHp[structure.dataset.target]);
+          const max = targetMax[structure.dataset.target];
+          structure.querySelector(".structure-hp i").style.width = `${hp / max * 100}%`;
+          structure.style.opacity = hp ? "1" : ".28";
+        });
+      }
+      function buildTimeline() {
+        const formationTotals={advocate:[0,0,0],analyst:[0,0,0]};
+        placed.forEach(unit=>formationTotals[unit.type][unit.lane-1]++);
+        const formationSlots={advocate:[0,0,0],analyst:[0,0,0]};
+        const simUnits=placed.map((unit,index)=>({type:unit.type,lane:unit.lane,x:unit.x,y:unit.y,hp:unit.initialHp,maxHp:unit.initialHp,slot:index,formationSlot:formationSlots[unit.type][unit.lane-1]++,formationCount:formationTotals[unit.type][unit.lane-1],nextAttack:1.1+(index%4)*.16,attackingUntil:0,down:false,cause:null}));
+        const patrolOrigin=performance.now()/1000;
+        const state={towers:[STRUCTURE_HP.tower,STRUCTURE_HP.tower],catapult:STRUCTURE_HP.catapult,gate:STRUCTURE_HP.gate,office:STRUCTURE_HP.office,guards:initialGuards.map(guard=>({...guard})),resolvedAt:null};
+        const shots=[],snapshots=[],trapEvents=[]; const usedTraps=new Set(); let towerFire=[1.4,2.2],catapultFire=4.8;
+        const pointForTarget=name=>({"tower-west":{x:.60,y:.15},"tower-east":{x:.965,y:.57},catapult:{x:.70,y:.52},gate:{x:.57,y:.53},office:{x:.84,y:.15}})[name];
+        const pointForGuard=index=>state.guards[index];
+        const arcStation=(unit,cx,rx,ry)=>{
+          const angle=(unit.formationCount<=1?0:(unit.formationSlot/(unit.formationCount-1)-.5)*Math.PI);
+          return {x:cx-rx*Math.cos(angle),y:LANE_CENTERS[unit.lane-1]+ry*Math.sin(angle)};
+        };
+        // Advocates form a spaced arc at the fence; Analysts hold a wider arc well behind it.
+        const perimeterStation=unit=>arcStation(unit,.548,.024,.052);
+        const rangedStation=unit=>arcStation(unit,.482,.052,.085);
+        const laneY=unit=>(unit.type==="analyst"?rangedStation(unit):perimeterStation(unit)).y;
+        const fenceImpactPoint=unit=>({x:.56,y:perimeterStation(unit).y});
+        const distanceBetween=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+        const targetForUnit=unit=>{
+          if(unit.type==="advocate")return state.gate>0?"gate":(state.office>0?"office":null);
+          if(state.catapult>0)return "catapult";
+          if(state.towers[0]>0)return "tower-west";
+          if(state.towers[1]>0)return "tower-east";
+          const living=state.guards.map((guard,index)=>guard.hp>0?index:-1).filter(index=>index>=0);
+          if(living.length)return `guard-${living.reduce((best,index)=>distanceBetween(unit,state.guards[index])<distanceBetween(unit,state.guards[best])?index:best,living[0])}`;
+          return state.office>0?"office":null;
+        };
+        const movementGoalFor=unit=>unit.type==="analyst"?rangedStation(unit):perimeterStation(unit);
+        const canAttack=(unit,targetName,target)=>unit.type==="analyst"
+          ? !!targetName&&!!target&&distanceBetween(unit,target)<=unitTypes.analyst.range
+          : ["gate","office"].includes(targetName)&&distanceBetween(unit,perimeterStation(unit))<=.026;
+        const addShot=(time,from,to,kind)=>shots.push({time,x1:from.x,y1:from.y,x2:to.x,y2:to.y,kind});
+        const aliveUnits=()=>simUnits.filter(unit=>!unit.down);
+        const makeSnapshot=time=>({time,units:simUnits.map(unit=>{
+          const goal=movementGoalFor(unit),atStation=distanceBetween(unit,goal)<=.035,targetName=targetForUnit(unit),attacking=!unit.down&&time<unit.attackingUntil;
+          return {x:unit.x,y:unit.y,hp:Math.max(0,unit.hp),down:unit.down,cause:unit.cause,holding:!unit.down&&atStation&&!attacking,attacking,wallHit:unit.type==="advocate"&&attacking&&(targetName==="gate"||targetName==="office"),lane:unit.lane};
+        }),towers:[...state.towers],catapult:state.catapult,gate:state.gate,office:state.office,guards:state.guards.map(guard=>({...guard,attacking:time<guard.attackingUntil})),traps:[...rivalTraps].map(([lane,kind])=>({lane,kind,used:usedTraps.has(lane)}))});
+        const maxSteps=180*4;
+        for(let step=0;step<=maxSteps;step++){
+          const time=step*.25;
+          if(step>0&&(state.office<=0||aliveUnits().length===0))break;
+          state.guards.forEach((guard,index)=>{if(guard.hp>0){const point=patrolPosition(index,patrolOrigin+time),dx=point.x-guard.x;if(Math.abs(dx)>.00001)guard.facingLeft=dx<0;guard.x=point.x;guard.y=point.y;}});
+          if(step>0){
+            for(const guard of state.guards){
+              if(guard.hp<=0||time+.001<guard.nextAttack)continue;
+              guard.nextAttack+=GUARD_STATS.interval; const attackers=aliveUnits(); if(!attackers.length)continue;
+              const frontliners=attackers.filter(unit=>unit.type==="advocate"),candidates=frontliners.length?frontliners:attackers;
+              const victim=candidates.reduce((a,b)=>distanceBetween(a,guard)<=distanceBetween(b,guard)?a:b);
+              if(distanceBetween(victim,guard)>.78)continue;
+              victim.hp-=GUARD_STATS.damage;guard.attackingUntil=time+.65;addShot(time,{x:guard.x,y:guard.y-.02},victim,"guard");
+              if(victim.hp<=0){victim.hp=0;victim.down=true;victim.cause="fire";}
+            }
+            for(const target of [0,1]){
+              if(state.towers[target]<=0||time+.001<towerFire[target])continue;
+              towerFire[target]+=DEFENDER_FIRE.towerInterval;const defenders=aliveUnits();if(!defenders.length)continue;
+              const victim=defenders.reduce((a,b)=>Math.hypot(a.x-.52,a.y-.48)<Math.hypot(b.x-.52,b.y-.48)?a:b);
+              victim.hp-=DEFENDER_FIRE.towerDamage;addShot(time,pointForTarget(target===0?"tower-west":"tower-east"),victim,"guard");
+              if(victim.hp<=0){victim.hp=0;victim.down=true;victim.cause="fire";}
+            }
+            if(state.catapult>0&&time+.001>=catapultFire){
+              catapultFire+=DEFENDER_FIRE.catapultInterval;const target=aliveUnits().sort((a,b)=>a.x-b.x).slice(0,4);
+              const center=target.length?target.reduce((acc,u)=>({x:acc.x+u.x/target.length,y:acc.y+u.y/target.length}),{x:0,y:0}):{x:.38,y:.53};
+              addShot(time,pointForTarget("catapult"),center,"paper");
+              target.forEach(unit=>{unit.hp-=DEFENDER_FIRE.catapultDamage;if(unit.hp<=0){unit.hp=0;unit.down=true;unit.cause="fire";}});
+            }
+            for(const unit of aliveUnits()){
+              if(unit.down)continue;
+              const trapKind=rivalTraps.get(unit.lane);
+              if(trapKind&&!usedTraps.has(unit.lane)&&unit.x>=.42){
+                usedTraps.add(unit.lane);
+                const caught=simUnits.filter(candidate=>candidate.lane===unit.lane&&!candidate.down);
+                trapEvents.push({time,lane:unit.lane,kind:trapKind,losses:caught.length,slots:caught.map(candidate=>candidate.slot)});
+                caught.forEach(candidate=>{candidate.hp=0;candidate.down=true;candidate.cause=trapKind;candidate.attackingUntil=0;});
+                continue;
+              }
+              const spec=unitTypes[unit.type],targetName=targetForUnit(unit);if(!targetName)continue;
+              const guardIndex=targetName.startsWith("guard-")?Number(targetName.slice(6)):-1;
+              const target=guardIndex>=0?pointForGuard(guardIndex):pointForTarget(targetName),goal=movementGoalFor(unit);
+              const dx=goal.x-unit.x,dy=goal.y-unit.y,distance=Math.hypot(dx,dy),movement=spec.speed*.25*.675;
+              if(distance>.008){const travel=Math.min(distance,movement);unit.x+=dx/distance*travel;unit.y+=dy/distance*travel;}
+              if(canAttack(unit,targetName,target)&&time+.001>=unit.nextAttack){
+                unit.nextAttack=time+spec.interval;unit.attackingUntil=time+(unit.type==="advocate"?.78:.72);
+                const source={x:unit.x,y:unit.y-.02},shotTarget=targetName==="gate"?fenceImpactPoint(unit):target;
+                addShot(time,source,shotTarget,unit.type==="analyst"?"paper":"melee");
+                if(targetName==="gate")state.gate=Math.max(0,state.gate-spec.damage);
+                else if(guardIndex>=0){const guard=state.guards[guardIndex];if(guard&&guard.hp>0){guard.hp=Math.max(0,guard.hp-spec.damage);if(guard.hp===0)guard.down=true;}}
+                else if(targetName==="office")state.office=Math.max(0,state.office-spec.damage);
+                else if(targetName==="catapult")state.catapult=Math.max(0,state.catapult-spec.damage);
+                else {const tower=targetName==="tower-west"?0:1;state.towers[tower]=Math.max(0,state.towers[tower]-spec.damage);}
+                if(state.office<=0)state.resolvedAt=time;
+              }
+            }
+          }
+          snapshots.push(makeSnapshot(time));
+          if(state.office<=0||aliveUnits().length===0)state.resolvedAt=time;
+        }
+        if(state.resolvedAt===null)state.resolvedAt=(snapshots.length-1)*.25;
+        const duration=Math.max(0,(snapshots.length-1)*.25);
+        return {snapshots,shots,trapEvents,duration,winner:state.office<=0?"attackers":"defenders",final:state,resolvedAt:state.resolvedAt};
+      }
+      function showShot(shot) {
+        const rect=field.getBoundingClientRect();
+        const x1=shot.x1*rect.width,y1=shot.y1*rect.height,x2=shot.x2*rect.width,y2=shot.y2*rect.height;
+        const line=document.createElement("span");
+        line.className=`shot-line${shot.kind==="paper"?" paper":shot.kind==="guard"?" guard":""}`;
+        line.style.left=`${x1}px`; line.style.top=`${y1}px`; line.style.width=`${Math.hypot(x2-x1,y2-y1)}px`; line.style.transform=`rotate(${Math.atan2(y2-y1,x2-x1)}rad)`;
+        fxLayer.append(line);
+        const impact=document.createElement("span"); impact.className=`impact${shot.kind==="guard"?" guard":shot.kind==="melee"?" wall":""}`; impact.style.left=`${shot.x2*100}%`; impact.style.top=`${shot.y2*100}%`;
+        window.setTimeout(()=>{ line.remove(); fxLayer.append(impact); window.setTimeout(()=>impact.remove(),460); },480);
+      }
+      function showTrapEvent(event){
+        const trap=trapNodes.get(event.lane),laneLabel=laneNameNodes[event.lane-1];
+        if(trap){trap.classList.add("is-triggered");trap.dataset.label=event.kind==="mine"?"MINE HIT":"NET HIT";trap.setAttribute("aria-label",`${event.kind==="mine"?"Laser mine":"Capture net"} on lane ${event.lane} triggered; ${event.losses} attackers caught`);}
+        if(laneLabel){laneLabel.textContent=`⚠ WRONG WAY · L${event.lane} · ${event.kind==="mine"?"MINE HIT":"NET CAUGHT"} · ${event.losses} DOWN`;laneLabel.classList.add("is-trapped","is-triggered");laneLabel.classList.remove("is-clear");}
+        laneRouteNodes[event.lane-1]?.classList.add("is-triggered");
+        deploymentLaneNodes[event.lane-1]?.classList.add("is-trapped","is-triggered");
+      }
+      function playTrapReplay(event){
+        if(!battle)return;
+        battle.replaying=true;
+        field.classList.add("trap-replaying");
+        const fortAnimation=document.querySelector(".fort-animation");
+        if(typeof fortAnimation?.pauseAnimations==="function")fortAnimation.pauseAnimations();
+        showTrapEvent(event);
+        const victimIndex=event.slots?.[0]??placed.findIndex(unit=>unit.lane===event.lane);
+        const victim=placed[victimIndex]||placed.find(unit=>unit.lane===event.lane);
+        const snapshot=battle.timeline.snapshots[Math.min(battle.timeline.snapshots.length-1,Math.round(event.time*4))];
+        const focusUnit=snapshot?.units[victimIndex]||snapshot?.units.find(unit=>unit.lane===event.lane);
+        const focusX=((focusUnit?.x??.42)+.42)/2,focusY=((focusUnit?.y??LANE_CENTERS[event.lane-1])+LANE_CENTERS[event.lane-1])/2;
+        const cameraZoom=1.4,worldWidth=fieldWorld.clientWidth,worldHeight=fieldWorld.clientHeight;
+        fieldWorld.style.setProperty("--camera-pan-x",`${worldWidth/2-focusX*worldWidth*cameraZoom}px`);
+        fieldWorld.style.setProperty("--camera-pan-y",`${worldHeight/2-focusY*worldHeight*cameraZoom}px`);
+        fieldWorld.classList.add("is-trap-focused");
+        const replayToken=++battle.replayToken;
+        window.setTimeout(()=>{
+          if(!battle||battle.replayToken!==replayToken)return;
+          const card=document.createElement("div");card.className="trap-replay-card";
+          const kicker=document.createElement("span");kicker.className="trap-replay-kicker";kicker.textContent=`⚠  TRAPPED ROUTE · LANE ${event.lane}`;
+          const title=document.createElement("h2");title.id="trapReplayTitle";title.textContent="WRONG WAY!";
+          const subtitle=document.createElement("p");subtitle.className="trap-replay-subtitle";subtitle.textContent=`${event.kind==="mine"?"LASER MINE":"CAPTURE NET"} · ${event.losses} UNIT${event.losses===1?"":"S"} CAUGHT`;
+          const scene=document.createElement("div");scene.className="trap-replay-scene";
+          const victimPanel=document.createElement("div");victimPanel.className="trap-replay-victim";
+          const victimSprite=document.createElement("i");victimSprite.setAttribute("aria-hidden","true");
+          victimSprite.style.backgroundImage=`url('${unitTypes[victim?.type||"advocate"].atlas}')`;victimSprite.style.backgroundPosition="0% 100%";
+          const victimName=document.createElement("span");victimName.textContent=unitTypes[victim?.type||"advocate"].name.toUpperCase();
+          victimPanel.append(victimSprite,victimName);
+          const action=document.createElement("div");action.className="trap-replay-action";
+          const trapSprite=document.createElement("i");trapSprite.className="trap-replay-sprite";trapSprite.setAttribute("role","img");trapSprite.setAttribute("aria-label",event.kind==="mine"?"Laser mine 48-frame impact storyboard":"Capture net 48-frame impact storyboard");
+          trapSprite.style.backgroundImage=`url('../units/storyboards/${event.kind==="mine"?"laser-mine-storyboard-48f-v2.png":"capture-net-storyboard-48f-v2.png"}')`;
+          const actionLabel=document.createElement("span");actionLabel.textContent=event.kind==="mine"?"Laser mine · full trigger story":"Capture net · full trigger story";
+          action.append(trapSprite,actionLabel);scene.append(victimPanel,action);
+          const progress=document.createElement("span");progress.className="trap-replay-progress";progress.textContent="FULL STORY · 1 OF 1";
+          const resume=document.createElement("p");resume.className="trap-replay-resume";resume.textContent="Battle resumes automatically after the full replay";
+          card.append(kicker,title,subtitle,scene,progress,resume);trapReplayOverlay.replaceChildren(card);trapReplayOverlay.hidden=false;
+          let finished=false;
+          const finishReplay=()=>{
+            if(finished||!battle||battle.replayToken!==replayToken)return;
+            finished=true;trapReplayOverlay.hidden=true;trapReplayOverlay.replaceChildren();fieldWorld.classList.remove("is-trap-focused");
+            fieldWorld.style.removeProperty("--camera-pan-x");fieldWorld.style.removeProperty("--camera-pan-y");
+            field.classList.remove("trap-replaying");
+            if(typeof fortAnimation?.unpauseAnimations==="function")fortAnimation.unpauseAnimations();
+            battle.replaying=false;battle.nextTrapAllowedAt=battle.elapsed+1.4;battle.lastFrameTime=performance.now();
+          };
+          const replayCycleMs=7200;
+          window.setTimeout(finishReplay,replayCycleMs+220);
+        },520);
+      }
+      function renderBattle(now) {
+        if (!battle) return;
+        const frameTime=Number.isFinite(now)?now:performance.now();
+        const delta=Math.max(0,Math.min(.1,(frameTime-battle.lastFrameTime)/1000));
+        battle.lastFrameTime=frameTime;
+        if(!battle.replaying){
+          const maxBattleTime=battle.timeline.duration+battle.timeline.trapEvents.length*1.6;
+          battle.elapsed=Math.min(maxBattleTime,battle.elapsed+delta);
+          const pendingTrap=battle.timeline.trapEvents[replayQueueIndex];
+          if(pendingTrap&&battle.elapsed>=pendingTrap.time&&battle.elapsed>=battle.nextTrapAllowedAt){
+            battle.elapsed=Math.max(battle.elapsed,pendingTrap.time);replayQueueIndex++;playTrapReplay(pendingTrap);
+          }
+        }
+        const elapsed=Math.min(battle.timeline.duration,battle.elapsed);
+        const finalIndex=battle.timeline.snapshots.length-1;
+        const index=Math.min(finalIndex,Math.floor(elapsed*4));
+        const next=Math.min(finalIndex,index+1);
+        const blend=index===finalIndex?0:elapsed*4-index;
+        const current=battle.timeline.snapshots[index], future=battle.timeline.snapshots[next];
+        const banterBeat=Math.floor(elapsed/1.55);
+        const livingForBanter=current.units.map((unit,index)=>unit.down?-1:index).filter(index=>index>=0);
+        const activeBanterIndex=livingForBanter.length?livingForBanter[banterBeat%livingForBanter.length]:-1;
+        current.units.forEach((unit,i)=>{
+          const node=placed[i].node, nextUnit=future.units[i];
+          const x=unit.x+(nextUnit.x-unit.x)*blend, y=unit.y+(nextUnit.y-unit.y)*blend;
+          node.style.left=`${x*100}%`; node.style.top=`${y*100}%`;
+          markUnitDown(node,unit.down,true);node.classList.toggle("trap-casualty",unit.cause==="mine"||unit.cause==="net"); node.classList.toggle("holding",!unit.down&&unit.holding); node.classList.toggle("walking",!unit.down&&!unit.attacking&&!unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placed[i].type==="advocate"&&unit.wallHit);
+          const cause=node.querySelector(".unit-cause");
+          cause.textContent=unit.cause==="mine"?"MINE HIT":unit.cause==="net"?"NET CAUGHT":unit.down?"OUT":"";
+          const banter=node.querySelector(".unit-banter"),lineIndex=(banterBeat*3+i)%RAIDER_LINES.length;
+          if(banter.dataset.lineIndex!==String(lineIndex)){banter.dataset.lineIndex=String(lineIndex);banter.textContent=RAIDER_LINES[lineIndex];}
+          node.classList.toggle("banter-visible",!unit.down&&i===activeBanterIndex&&elapsed%1.55<1.2);
+          node.querySelector(".unit-hp i").style.width=`${unit.hp/placed[i].initialHp*100}%`;
+        });
+        current.guards.forEach((guard,i)=>{
+          const node=guardNodes[i];
+          node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
+          markUnitDown(node,guard.down||guard.hp<=0);
+          node.classList.toggle("facing-left",guard.facingLeft);
+          node.classList.toggle("attacking",guard.hp>0&&guard.attacking);
+          node.classList.toggle("walking",guard.hp>0&&!guard.attacking);
+          node.querySelector(".unit-hp i").style.width=`${Math.max(0,guard.hp/GUARD_STATS.hp)*100}%`;
+        });
+        updateStructureHealth(current);
+        const liveSeconds=Math.floor(elapsed);
+        clock.textContent=`${String(Math.floor(liveSeconds/60)).padStart(2,"0")}:${String(liveSeconds%60).padStart(2,"0")} · LIVE`;
+        fieldNote.textContent="AUTO BATTLE · NO INPUT NEEDED";
+        statusText.textContent=elapsed<battle.timeline.duration?"Your crew is following the battle plan.":"Battle complete.";
+        detailText.textContent=elapsed<battle.timeline.duration?"The raid continues until the attackers or the office lose.":"The result was resolved by the simulation.";
+        while(previousShot+1<battle.timeline.shots.length && battle.timeline.shots[previousShot+1].time<=elapsed){ previousShot++; if(!reducedMotion) showShot(battle.timeline.shots[previousShot]); }
+        if(battle.elapsed>=battle.timeline.duration&&replayQueueIndex>=battle.timeline.trapEvents.length&&!battle.replaying){
+          if(battle.pendingDeathCount===0){finishBattle();return;}
+        }
+        raf=window.requestAnimationFrame(renderBattle);
+      }
+      function startBattle() {
+        if (!placed.length || battle||trapShuffleActive) return;
+        window.cancelAnimationFrame(patrolRaf);
+        battle={ timeline:buildTimeline(), elapsed:0, lastFrameTime:performance.now(), nextTrapAllowedAt:0, replaying:false, replayToken:0, pendingDeathCount:0 };
+        revealTrapRoutes();
+        setDrawerOpen(false);
+        field.classList.remove("fort-preparation","fort-complete"); field.classList.add("fort-defending");
+        const catapultMotion=document.getElementById("catapultProjectileMotion"); if(catapultMotion&&typeof catapultMotion.beginElement==="function")catapultMotion.beginElement();
+        selectedRole=null; roleCards.forEach(card=>card.classList.remove("selected"));
+        startButton.disabled=true; startButton.textContent="Battle in progress";
+        document.getElementById("backButton").disabled=true;
+        roleCards.forEach(card=>card.disabled=true);
+        fieldNote.textContent="AUTO BATTLE · NO INPUT NEEDED";
+        raf=window.requestAnimationFrame(renderBattle);
+      }
+      function finishBattle() {
+        if(!battle) return;
+        window.cancelAnimationFrame(raf);
+        const final=battle.timeline.final;
+        const finalSnapshot=battle.timeline.snapshots[battle.timeline.snapshots.length-1];
+        updateStructureHealth(final);
+        placed.forEach((placedUnit,index)=>{
+          const node=placedUnit.node;
+          const unit=finalSnapshot.units[index];
+          node.style.left=`${unit.x*100}%`; node.style.top=`${unit.y*100}%`;
+          markUnitDown(node,unit.down,true); node.classList.toggle("trap-casualty",unit.cause==="mine"||unit.cause==="net"); node.classList.toggle("holding",!unit.down&&unit.holding); node.classList.toggle("attacking",!unit.down&&unit.attacking); node.classList.toggle("wall-hitting",!unit.down&&placedUnit.type==="advocate"&&unit.wallHit); node.classList.remove("walking","banter-visible");
+          node.querySelector(".unit-cause").textContent=unit.cause==="mine"?"MINE HIT":unit.cause==="net"?"NET CAUGHT":unit.down?"OUT":"";
+          node.querySelector(".unit-hp i").style.width=`${unit.hp/placedUnit.initialHp*100}%`;
+        });
+        finalSnapshot.guards.forEach((guard,index)=>{
+          const node=guardNodes[index];
+          node.style.left=`${guard.x*100}%`; node.style.top=`${guard.y*100}%`;
+          markUnitDown(node,guard.down||guard.hp<=0);
+          node.classList.toggle("facing-left",guard.facingLeft);
+          node.classList.toggle("attacking",guard.hp>0&&guard.attacking);
+          node.classList.remove("walking");
+          node.querySelector(".unit-hp i").style.width=`${Math.max(0,guard.hp/GUARD_STATS.hp)*100}%`;
+        });
+        field.classList.remove("fort-defending"); field.classList.add("fort-complete");
+        const victory=battle.timeline.winner==="attackers";
+        const deployed={attack:placed.filter(unit=>unit.type==="advocate").length,support:placed.filter(unit=>unit.type==="analyst").length};
+        const survivors={attack:0,support:0};
+        finalSnapshot.units.forEach(unit=>{if(!unit.down)survivors[unit.type==="advocate"?"attack":"support"]++;});
+        const losses={attack:deployed.attack-survivors.attack,support:deployed.support-survivors.support};
+        const secured=new Set((params.get("secured")||"").split(",").filter(Boolean));
+        const firstCapture=victory&&!secured.has(params.get("targetEstateId")||activeOffice);
+        const reward=firstCapture?{gold:160,files:2,influence:0}:{gold:0,files:0,influence:0};
+        if(window.parent!==window)window.parent.postMessage({type:"battle-result",result:victory?"victory":"defeat",office:activeOffice,deployed,survivors,losses,reward},"*");
+        resultCard.classList.toggle("is-victory",victory);resultCard.classList.toggle("is-defeat",!victory);
+        resultKicker.textContent=victory?"VICTORY · RAID SUCCESSFUL":"DEFEAT · OFFICE HELD";
+        document.getElementById("resultTitle").textContent=victory?"OFFICE SECURED!":"RAID REPELLED!";
+        resultAnimation.style.backgroundImage=`url('../units/storyboards/${victory?"battle-result-victory-analyst-60f.png":"battle-result-defeat-advocate-60f.png"}')`;
+        resultAnimation.setAttribute("aria-label",victory?"60-frame celebration: the case analyst jumps for joy":"60-frame defeat: the trial advocate cries into a handkerchief beside his torn briefcase");
+        leagueProgress.hidden=true;
+        if(victory)showLeagueProgress(firstCapture?100:0);
+        document.getElementById("resultText").textContent=victory
+          ? `${targetName} has been taken from ${params.get("targetOwner")||"its owner"}. ${firstCapture?"Reward: +160 Credits and +2 Case Files. ":"This office was already secured. "}${losses.attack+losses.support?`Crew losses: ${losses.attack+losses.support}.`:"Your crew returned intact."}`
+          : `${targetName} held the line. ${losses.attack+losses.support?`Crew losses: ${losses.attack+losses.support}. Recruit replacements and try again.`:"Your crew returned intact."}`;
+        document.getElementById("resultSeal").textContent=victory?"✓":"!";
+        resultOverlay.hidden=false;
+        if(resultAnimationRaf)window.cancelAnimationFrame(resultAnimationRaf);
+        const resultStartedAt=performance.now();
+        const drawResultFrame=now=>{
+          if(resultOverlay.hidden){resultAnimationRaf=0;return;}
+          const frame=reducedMotion?(victory?26:36):Math.floor((now-resultStartedAt)/100)%60;
+          const column=frame%10,row=Math.floor(frame/10);
+          resultAnimation.style.backgroundPosition=`${column*100/9}% ${row*20}%`;
+          if(!reducedMotion)resultAnimationRaf=window.requestAnimationFrame(drawResultFrame);
+        };
+        resultAnimationRaf=window.requestAnimationFrame(drawResultFrame);
+        const finishedSeconds=Math.floor(battle.timeline.duration),finishedMinutes=Math.floor(finishedSeconds/60);
+        clock.textContent=`${String(finishedMinutes).padStart(2,"0")}:${String(finishedSeconds%60).padStart(2,"0")} · COMPLETE`;
+        statusText.textContent=victory?"Raid complete · attackers win.":"Raid complete · defenders win.";
+        detailText.textContent="Press To Office to return to the office.";
+        document.getElementById("resultOk").focus();
+      }
+      function closeModule(){
+        window.cancelAnimationFrame(raf); window.cancelAnimationFrame(patrolRaf);
+        if(resultAnimationRaf)window.cancelAnimationFrame(resultAnimationRaf);
+        if(window.parent!==window) window.parent.postMessage({type:"close-battle-module"},"*");
+        else window.location.assign("../index.html");
+      }
+      document.getElementById("startButton").addEventListener("click",startBattle);
+      document.getElementById("closeButton").addEventListener("click",closeModule);
+      document.getElementById("backButton").addEventListener("click",closeModule);
+      document.getElementById("resultOk").addEventListener("click",closeModule);
+      document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!battle){if(unitDrawer.classList.contains("is-open")){setDrawerOpen(false);drawerToggle.focus();return;}closeModule();}});
+      if(!available.advocate&&!available.analyst){statusText.textContent="No attackers are available.";detailText.textContent="Return to the office and train an Advocate or Analyst.";startButton.disabled=true;}
+      if(rivalTraps.size)playTrapShuffle();
+    })();
+  </script>
+  <script>
+    (() => {
+      if (new URLSearchParams(location.search).get("fps") !== "1") return;
+      const badge = document.createElement("output");
+      badge.id = "testFpsMeter";
+      badge.setAttribute("aria-label", "Test frame rate");
+      Object.assign(badge.style, { position:"fixed", right:"8px", bottom:"8px", zIndex:"99999", padding:"6px 9px", border:"1px solid #ffffffbb", borderRadius:"99px", background:"#1f352ccc", color:"#f9f4e1", font:"800 10px/1.2 system-ui", pointerEvents:"none", boxShadow:"0 2px 10px #0003" });
+      document.body.append(badge);
+      let frames = 0, start = performance.now();
+      const tick = now => { frames++; if (now - start >= 500) { badge.textContent = `FPS ${Math.round(frames * 1000 / (now - start))}`; frames = 0; start = now; } requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
+
+
+
+

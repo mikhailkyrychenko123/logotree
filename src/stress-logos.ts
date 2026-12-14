@@ -77,7 +77,7 @@ function svgCanvas(svg: string): Promise<HTMLCanvasElement> {
 
 async function cropContactSheet(): Promise<StressLogoCanvas[]> {
   const image = new Image();
-  image.src = '/phaser2/test-logo-sheet.png';
+  image.src = new URL('test-logo-sheet.png', document.baseURI).href;
   await image.decode();
   const cellWidth = image.naturalWidth / 6;
   const cellHeight = image.naturalHeight / 5;

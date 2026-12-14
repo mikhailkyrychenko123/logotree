@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Дома и офисные карты · Logo Tree</title>
+  <style>
+    :root{color-scheme:light;--ink:#234b3a;--muted:#718174;--line:#d5dfcb;--paper:#fffdf5;--green:#648b68;--gold:#d6b66d}
+    *{box-sizing:border-box}
+    body{margin:0;padding:clamp(12px,2vw,26px);background:linear-gradient(145deg,#edf3e7,#f8f6e9 62%,#e6efde);color:var(--ink);font:14px/1.42 "Trebuchet MS",Arial,sans-serif}
+    button{font:inherit;color:inherit}
+    .page{width:min(1640px,100%);margin:0 auto}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:16px;padding:18px 22px;border:1px solid var(--line);border-radius:21px;background:rgba(255,253,245,.96);box-shadow:0 12px 32px #35553e12}
+    .eyebrow{margin:0 0 5px;color:#85937c;font-size:10px;font-weight:900;letter-spacing:.17em;text-transform:uppercase}
+    h1{margin:0;font:700 clamp(24px,3.7vw,38px)/1.04 Georgia,serif;letter-spacing:-.025em}
+    .intro{max-width:950px;margin:7px 0 0;color:var(--muted);font-size:13px}
+    .draft-mark{flex:none;padding:8px 12px;border:1px solid #e4d49b;border-radius:999px;color:#745c27;background:#fff6d8;font-size:10px;font-weight:1000;letter-spacing:.08em;text-transform:uppercase}
+    .section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:18px 1px 10px}
+    .section-head h2{margin:0;font:700 21px Georgia,serif}
+    .section-head p{margin:3px 0 0;color:var(--muted);font-size:11px}
+    .grid-note{padding:5px 8px;border:1px solid #d9e2d0;border-radius:999px;color:#567250;background:#fffdf7;font-size:9px;font-weight:1000;white-space:nowrap}
+    .house-grid{display:grid;grid-template-columns:repeat(4,minmax(215px,1fr));gap:12px}
+    .house-card{display:flex;align-items:center;gap:12px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:17px;text-align:left;background:rgba(255,253,245,.92);cursor:pointer;transition:transform .16s,border-color .16s,box-shadow .16s}
+    .house-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px #35553e15}
+    .house-card[aria-pressed="true"]{border-color:#b5944e;background:#fff8df;box-shadow:0 0 0 2px #dfc77c55}
+    .thumbnail{position:relative;display:block;flex:0 0 200px;width:200px;height:200px;overflow:hidden;border:1px solid #e3d8be;border-radius:13px;background:#f9f1e1 url("assets/estate-thumbnails-3x3.jpg") no-repeat;background-size:300% 300%;box-shadow:inset 0 0 0 4px #fff9}
+    .house-label{display:flex;flex-direction:column;gap:5px;min-width:0}
+    .house-label strong{font:700 17px Georgia,serif}
+    .house-label small{color:#65776a;font-size:10px;font-weight:1000;letter-spacing:.08em;text-transform:uppercase}
+    .house-label em{color:var(--muted);font-size:10px;font-style:normal}
+    .section-panel{overflow:hidden;margin-top:18px;border:1px solid var(--line);border-radius:23px;background:rgba(255,253,245,.97);box-shadow:0 14px 38px #35553e12}
+    .selected-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 18px;border-bottom:1px solid var(--line);background:linear-gradient(110deg,#f0f5e8,#fff9e5)}
+    .selected-head h2{margin:0;font:700 21px Georgia,serif}
+    .selected-head p{margin:3px 0 0;color:var(--muted);font-size:11px}
+    .estate-id{display:inline-grid;place-items:center;min-width:58px;height:38px;padding:0 9px;border:1px solid #dfcc8e;border-radius:999px;color:#806a36;background:#fff6d5;font:700 13px Georgia,serif}
+    .selected-layout{display:grid;grid-template-columns:minmax(410px,450px) minmax(0,1fr);gap:18px;padding:17px}
+    .subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 9px;color:#607760;font-size:10px;font-weight:1000;letter-spacing:.12em;text-transform:uppercase}
+    .paired-previews{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .preview-card{padding:8px;border:1px solid var(--line);border-radius:15px;background:#fbfcf5}
+    .preview-card h3{margin:0 0 7px;font-size:9px;font-weight:1000;letter-spacing:.09em;text-transform:uppercase}
+    .detail-thumb{width:200px;height:200px;max-width:100%;margin:auto;border:1px solid #e3d8be;border-radius:12px;background:#f9f1e1 url("assets/estate-thumbnails-3x3.jpg") no-repeat;background-size:300% 300%}
+    .detail-thumb.plan{background-image:url("assets/estate-plans-3x3.jpg")}
+    .caption{margin:6px 0 0;color:var(--muted);font-size:9px;text-align:center}
+    .map-column{min-width:0}
+    .map-label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+    .map-label h3{margin:0;color:#607760;font-size:10px;font-weight:1000;letter-spacing:.12em;text-transform:uppercase}
+    .ratio-chip{padding:5px 8px;border:1px solid #d9e2d0;border-radius:999px;color:#567250;background:#fffdf7;font-size:9px;font-weight:1000;white-space:nowrap}
+    .office-map{position:relative;isolation:isolate;width:100%;aspect-ratio:1672/941;overflow:hidden;border:2px solid #cbd8c3;border-radius:17px;background:#83b66c url("assets/office-map-25863-fallout.jpg") center/100% 100% no-repeat;box-shadow:0 8px 24px #2d543026}
+    .map-tag{position:absolute;z-index:20;top:1.5%;left:1.3%;padding:5px 8px;border:1px solid #fff9;border-radius:999px;color:#36583c;background:#fffdf0eb;box-shadow:0 2px 7px #1d302229;font-size:8px;font-weight:1000;letter-spacing:.08em;text-transform:uppercase}
+    .office-nameplate{position:absolute;z-index:19;padding:4px 7px;border:1px solid #e5efd9;border-radius:999px;color:#416246;background:#fffdf0eb;box-shadow:0 2px 6px #3043232b;font-size:clamp(6px,.65vw,9px);font-weight:1000;letter-spacing:.06em;white-space:nowrap}
+    .own-label{left:76%;top:43%}.training-label{left:48%;top:79%}.rival-label{left:14%;top:69%}
+    .actor-layer{position:absolute;z-index:10;inset:0;pointer-events:none}
+    .actor{position:absolute;width:clamp(31px,4vw,60px);height:clamp(31px,4vw,60px);transform:translate(-50%,-75%);background-repeat:no-repeat;filter:drop-shadow(0 2px 2px #26301f79);animation:float-idle 1.4s ease-in-out infinite alternate}
+    .actor.walker{background-size:400% 500%;animation:walk-frames 1s steps(4,end) infinite, float-idle 1.4s ease-in-out infinite alternate}
+    .actor.guard,.actor.attorney{background-size:400% 400%;animation:float-idle 1.5s ease-in-out infinite alternate}
+    .unit-caption{position:absolute;left:50%;top:93%;transform:translate(-50%,0);padding:2px 5px;border:1px solid #fff;border-radius:999px;color:#4d664d;background:#fffdf0e8;box-shadow:0 1px 3px #26301f55;font-size:clamp(5px,.48vw,7px);font-weight:900;white-space:nowrap}
+    .traveler{position:absolute;z-index:13;left:51%;top:55%;width:clamp(38px,4.4vw,62px);height:clamp(38px,4.4vw,62px);transform:translate(-50%,-70%);overflow:hidden;border:2px solid #fff9dc;border-radius:50%;background:#fff3d7 url("../units/storyboards/traveler-office-avatars-30.png") no-repeat;box-shadow:0 3px 9px #24332088,0 0 0 3px #597a5580}
+    .traveler-label{position:absolute;top:100%;left:50%;transform:translateX(-50%);padding:3px 6px;border:1px solid #f4df9d;border-radius:999px;color:#5c4d2c;background:#fff7d9;box-shadow:0 1px 3px #24332066;font-size:7px;font-weight:1000;letter-spacing:.06em;white-space:nowrap}
+    .scene-note{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;color:var(--muted);font-size:10px}
+    .scene-note b{color:#42694f}
+    .logic-note{margin:0;padding:12px 18px;border-top:1px solid var(--line);color:#657669;background:#f8faef;font-size:11px}
+    @keyframes walk-frames{from{background-position-x:0%}to{background-position-x:100%}}
+    @keyframes float-idle{to{margin-top:-2px}}
+    @media(max-width:1250px){.house-grid{grid-template-columns:repeat(3,minmax(215px,1fr))}.selected-layout{grid-template-columns:1fr}.paired-previews{max-width:450px}}
+    @media(max-width:760px){body{padding:8px}.topbar{align-items:flex-start;padding:14px}.draft-mark{display:none}.house-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.house-card{display:block;padding:7px}.thumbnail{width:100%;height:auto;aspect-ratio:1}.house-label{padding:7px 2px 2px}.selected-layout{padding:10px;gap:14px}.selected-head{padding:11px 13px}.selected-head h2{font-size:18px}.paired-previews{gap:6px}.preview-card{padding:6px}.detail-thumb{width:100%;height:auto;aspect-ratio:1}.office-nameplate{font-size:6px}.map-label{align-items:flex-start;flex-direction:column}.scene-note{align-items:flex-start;flex-direction:column}}
+    @media(max-width:430px){.house-grid{grid-template-columns:1fr 1fr}.house-card{min-width:0}.house-label strong{font-size:14px}.house-label small{font-size:8px}.estate-id{font-size:11px}.actor{width:27px;height:27px}.traveler{width:34px;height:34px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">LOGO TREE · ESTATE / OFFICE WORLD</p>
+        <h1>Дома и офисные карты</h1>
+        <p class="intro">Семь типов владений с отдельными квадратными превью 200×200. Выберите дом, чтобы увидеть фасад, план участка и офисную карту в том же изометрическом стиле, что и основная карта проекта.</p>
+      </div>
+      <span class="draft-mark">Локальный концепт</span>
+    </header>
+    <section aria-labelledby="houseChoicesTitle">
+      <div class="section-head"><div><h2 id="houseChoicesTitle">Выберите тип дома</h2><p>На карточках только пятизначный ID и стиль. Карта показывает офисную территорию, а не боевую арену.</p></div><span class="grid-note">ПРЕВЬЮ · 200 × 200</span></div>
+      <div class="house-grid" id="houseGrid"></div>
+    </section>
+    <section class="section-panel" aria-live="polite">
+      <header class="selected-head">
+        <div><h2 id="selectedTitle">Офисная карта · #25863</h2><p id="selectedSubtitle">Постапокалиптическая ретрофутуристичная территория с офисами и садом</p></div>
+        <span class="estate-id" id="selectedId">#25863</span>
+      </header>
+      <div class="selected-layout">
+        <section aria-label="Превью выбранного дома">
+          <div class="subhead"><span>Дом · два ракурса</span><span>200 × 200</span></div>
+          <div class="paired-previews">
+            <article class="preview-card"><h3>Внешний вид</h3><div class="detail-thumb" id="exteriorPreview" role="img" aria-label="Внешний вид выбранного дома"></div><p class="caption">Отдельное превью дома</p></article>
+            <article class="preview-card"><h3>План участка</h3><div class="detail-thumb plan" id="planPreview" role="img" aria-label="План выбранного участка"></div><p class="caption">Вид сверху и дорожки</p></article>
+          </div>
+        </section>
+        <section class="map-column" aria-label="Полная офисная карта">
+          <div class="map-label"><h3>Офисная карта · ландшафт и патруль</h3><span class="ratio-chip">1672 × 941 · как текущая карта</span></div>
+          <div class="office-map" id="officeMap">
+            <span class="map-tag" id="mapTag">ОФИСНАЯ ТЕРРИТОРИЯ · #25863</span>
+            <span class="office-nameplate own-label">YOUR OFFICE · #25863</span>
+            <span class="office-nameplate training-label">TRAINING CENTER</span>
+            <span class="office-nameplate rival-label">NEIGHBOR OFFICE</span>
+            <div class="actor-layer" id="actorLayer"></div>
+            <div class="traveler" id="traveler" role="img" aria-label="Случайный путешественник"><span class="traveler-label">YOUR TRAVELER</span></div>
+          </div>
+          <div class="scene-note"><span><b>Патруль и путешественник</b> стоят на открытой земле вдоль дорожек.</span><span>В выбранном доме путешественник назначается случайно.</span></div>
+        </section>
+      </div>
+      <p class="logic-note"><b>Логика концепта:</b> при создании владения игрок выбирает тип дома, получает пятизначный ID и карту соответствующего стиля; персонаж-путешественник назначается случайно. Это просмотр концепции: боевую карту и сервер он не меняет.</p>
+    </section>
+  </main>
+  <script>
+    const estates=[
+      {id:"48217",style:"Летний сад",desc:"Летний усадебный район под зелёной кроной",map:"office-map-48217-summer.jpg"},
+      {id:"73104",style:"Осенний лес",desc:"Террасы в янтарной листве и тёплый деревянный офис",map:"office-map-73104-autumn.jpg"},
+      {id:"25863",style:"Fallout · убежище",desc:"Ретрофутуристичный офис-оазис с восстановленной оранжереей",map:"office-map-25863-fallout.jpg"},
+      {id:"94612",style:"Industrial",desc:"Промышленная усадьба с мастерскими и механическим садом",map:"office-map-94612-industrial.jpg"},
+      {id:"37085",style:"Весенняя сакура",desc:"Офисные павильоны, цветущие сады и каменные дорожки",map:"office-map-37085-spring.jpg"},
+      {id:"61549",style:"Зимний водопад",desc:"Заснеженная территория с расчищенными дорожками и тёплыми окнами",map:"office-map-61549-winter.jpg"},
+      {id:"80231",style:"Лунная обсерватория",desc:"Лунный офисный городок с куполами и кратерным садом",map:"office-map-80231-lunar.jpg"}
+    ];
+    const grid=document.getElementById("houseGrid");
+    function setSheetTile(node,index,url){
+      const x=index%3,y=Math.floor(index/3);
+      node.style.backgroundImage='url("'+url+'")';
+      node.style.backgroundPosition=(x*50)+'% '+(y*50)+'%';
+    }
+    function setRandomTraveler(){
+      const id=Math.floor(Math.random()*30),col=id%6,row=Math.floor(id/6),node=document.getElementById("traveler");
+      node.style.backgroundSize="600% 500%";
+      node.style.backgroundPosition=(col*20)+'% '+(row*25)+'%';
+      node.setAttribute("aria-label","Случайный путешественник · аватар "+(id+1));
+    }
+    const actorTypes=[
+      {sheet:"../units/attacker-walk-atlas-a.png",row:0,kind:"walker",caption:"DUE DILIGENCE"},
+      {sheet:"../units/attacker-walk-atlas-a.png",row:1,kind:"walker",caption:"UNDER REVIEW"},
+      {sheet:"../units/attacker-walk-atlas-a.png",row:2,kind:"walker",caption:"CASE FILES"},
+      {sheet:"../units/attacker-walk-atlas-a.png",row:3,kind:"walker",caption:"NOTED"},
+      {sheet:"../units/attacker-walk-atlas-a.png",row:4,kind:"walker",caption:"ON PATROL"},
+      {sheet:"../units/attacker-walk-atlas-b.png",row:1,kind:"walker",caption:"IN TRANSIT"},
+      {sheet:"../units/guard-spritesheet-4x4.png",row:0,kind:"guard",caption:"OFFICE GUARD"},
+      {sheet:"../units/trial-attorney-spritesheet-4x4.png",row:0,kind:"attorney",caption:"TRIAL COUNSEL"}
+    ];
+    const safeSpots=[[32,33],[38,50],[31,70],[45,39],[60,33],[68,53],[65,74],[49,72]];
+    function placeActors(){
+      const layer=document.getElementById("actorLayer");layer.replaceChildren();
+      const chosen=[...actorTypes].sort(()=>Math.random()-.5);
+      chosen.forEach((spec,i)=>{
+        const spot=safeSpots[i],node=document.createElement("i");
+        node.className="actor "+spec.kind;
+        node.style.left=spot[0]+"%";node.style.top=spot[1]+"%";
+        node.style.backgroundImage='url("'+spec.sheet+'")';
+        node.style.backgroundPosition="0% "+(spec.row*(spec.kind==="walker"?25:100/3))+"%";
+        const note=document.createElement("b");note.className="unit-caption";note.textContent=spec.caption;node.append(note);
+        layer.append(node);
+      });
+    }
+    function selectEstate(index){
+      const estate=estates[index];
+      document.querySelectorAll(".house-card").forEach((button,i)=>button.setAttribute("aria-pressed",String(i===index)));
+      document.getElementById("selectedTitle").textContent="Офисная карта · #"+estate.id;
+      document.getElementById("selectedSubtitle").textContent=estate.desc;
+      document.getElementById("selectedId").textContent="#"+estate.id;
+      document.getElementById("mapTag").textContent="ОФИСНАЯ ТЕРРИТОРИЯ · #"+estate.id;
+      document.querySelector(".own-label").textContent="YOUR OFFICE · #"+estate.id;
+      document.getElementById("officeMap").style.backgroundImage='url("assets/'+estate.map+'")';
+      setSheetTile(document.getElementById("exteriorPreview"),index,"assets/estate-thumbnails-3x3.jpg");
+      setSheetTile(document.getElementById("planPreview"),index,"assets/estate-plans-3x3.jpg");
+      placeActors();
+    }
+    estates.forEach((estate,index)=>{
+      const button=document.createElement("button");button.type="button";button.className="house-card";button.setAttribute("aria-pressed","false");button.setAttribute("aria-label","Дом #"+estate.id+", стиль "+estate.style);
+      const thumb=document.createElement("span");thumb.className="thumbnail";thumb.setAttribute("aria-hidden","true");setSheetTile(thumb,index,"assets/estate-thumbnails-3x3.jpg");
+      const label=document.createElement("span");label.className="house-label";label.innerHTML="<strong>Дом · #"+estate.id+"</strong><small>"+estate.style+"</small><em>Открыть офисную карту</em>";
+      button.append(thumb,label);button.addEventListener("click",()=>selectEstate(index));grid.append(button);
+    });
+    setRandomTraveler();selectEstate(2);
+  </script>
+</body>
+</html>

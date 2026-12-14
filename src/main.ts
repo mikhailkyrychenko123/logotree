@@ -15,6 +15,7 @@ type ServerMosaicLayer = 'overview'|'intermediate'|'detail';
 type ServerMosaicState = {wantedLayer?:ServerMosaicLayer;currentLayer?:ServerMosaicLayer;currentImage?:HTMLImageElement;loadingLayer?:ServerMosaicLayer;retained:boolean;wantsProducts:boolean;mapping?:MosaicMapping;mappingPromise?:Promise<void>};
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const diagnosticParams=new URLSearchParams(location.search);
+const balloonFlightRequested=diagnosticParams.get('flight')==='1';
 const diagnosticEnabled=diagnosticParams.has('diag');
 const diagnosticValue=diagnosticParams.get('diag');
 const diagnosticMode:TreeDiagnosticMode=diagnosticValue==='empty'||diagnosticValue==='tree'||diagnosticValue==='logos'||diagnosticValue==='products'?diagnosticValue:'full';
@@ -33,6 +34,21 @@ const focusedProductMode=productZoomStart!==undefined;
 const directLocalStressStartup=localMosaicBuild&&diagnosticParams.get('stress')==='1';
 const directServerStressStartup=diagnosticParams.get('mosaics')==='server'&&diagnosticParams.get('stress')==='1'&&location.hostname==='logotree.basturma.kiev.ua';
 const state:{palettes:Palette[];logos:LogoRecord[];candidates:Candidate[];all:Candidate[];loaded:number;started:number;busy:boolean;scene?:TreeScene;game?:Phaser.Game;tooltipTimer:number;tooltipProduct?:{logoId:string;product:TreeProduct}}={palettes:[],logos:[],candidates:[],all:[],loaded:0,started:performance.now(),busy:false,tooltipTimer:0};
+let balloonFlightController:{start:()=>void;destroy:()=>void}|undefined;
+let balloonFlightImport:Promise<void>|undefined;
+function startBalloonFlight(){
+  if(!balloonFlightRequested||balloonFlightController||balloonFlightImport||!state.scene)return;
+  balloonFlightImport=import('./balloon-flight').then(({BalloonFlightController})=>{
+    if(!balloonFlightRequested||!state.scene)return;
+    balloonFlightController=new BalloonFlightController(state.scene,$('gameHost'),disableBalloonFlight);
+    balloonFlightController.start();
+  }).catch(error=>console.warn('Balloon flight mode could not start',error)).finally(()=>{balloonFlightImport=undefined});
+}
+function disableBalloonFlight(){
+  balloonFlightController?.destroy();balloonFlightController=undefined;
+  const url=new URL(location.href);url.searchParams.set('flight','0');history.replaceState(null,'',url);
+  state.scene?.resetFlightCamera();
+}
 const colorCache=new Map<string,[number,number,number]>();
 const assetCache=new Map<string,{product:TreeProduct;bitmap?:ImageBitmap;failed?:boolean;retryAt?:number}>();
 const ASSET_CACHE_MAX_BYTES=96*1024*1024;
@@ -462,15 +478,25 @@ function removeSheetBackground(source:HTMLCanvasElement):HTMLCanvasElement{
   context.putImageData(image,0,0);return trimLogoCanvas(source);
 }
 async function loadBirdSprites():Promise<HTMLCanvasElement[]>{
-  const image=new Image();image.src='/phaser2/birds-reference.png?v=birds-opt-48';await image.decode();
-  return BIRD_SOURCE_RECTS.map(rect=>{const canvas=document.createElement('canvas');canvas.width=rect.width;canvas.height=rect.height;canvas.getContext('2d')!.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);return removeSheetBackground(canvas)});
+  const image=new Image();image.src=new URL('birds-reference.png?v=birds-opt-48',document.baseURI).href;await image.decode();
+  const sprites=BIRD_SOURCE_RECTS.map(rect=>{const canvas=document.createElement('canvas');canvas.width=rect.width;canvas.height=rect.height;canvas.getContext('2d')!.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);return removeSheetBackground(canvas)});
+  try {
+    const owl=new Image();
+    owl.src=new URL('tree-owl.svg',document.baseURI).href;
+    await owl.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=200;canvas.height=244;
+    canvas.getContext('2d')!.drawImage(owl,0,0);
+    sprites[8]=canvas;
+  } catch { /* Keep the atlas sprite if the replacement could not load. */ }
+  return sprites;
 }
 document.querySelectorAll<HTMLElement>('[data-close]').forEach(b=>b.onclick=()=>hideModal(b.dataset.close!));document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)hideModal(m.id)}));window.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal.open').forEach(m=>hideModal(m.id))});
 async function loadCatalogHealthOnly(){const response=await fetch('/api/health');if(!response.ok)throw Error('health');const health=await response.json() as {products:number;palettes:number};$('paletteCount').textContent=fmt(health.palettes);$('connectionDot').style.background='#79a977';$('connectionText').textContent=`Catalog connected · ${fmt(health.products)} products`;}
 async function loadCatalog(){const t=performance.now();const [health,pal]=await Promise.all([fetch('/api/health').then(r=>{if(!r.ok)throw Error('health');return r.json()}),fetch('/api/palettes').then(r=>{if(!r.ok)throw Error('palettes');return r.json()})]);state.palettes=pal.items;$('paletteCount').textContent=fmt(pal.count);$('connectionDot').style.background='#79a977';$('connectionText').textContent=`Catalog connected · ${fmt(health.products)} products`;$('loadingOverlay').classList.add('hidden');setStatus(`${fmt(health.products)} products · ${fmt(pal.count)} palettes · catalog ${Math.round(performance.now()-t)} ms`);}
 function svgCanvas(svg:string):Promise<HTMLCanvasElement>{return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=360;c.height=240;c.getContext('2d')!.drawImage(img,0,0,c.width,c.height);resolve(trimLogoCanvas(c))};img.onerror=reject;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 async function demoLogo(name:string,file:string,index:number):Promise<LogoRecord>{
-  const image=new Image();image.src=`/phaser2/test-logos/${file}`;await image.decode();
+  const image=new Image();image.src=new URL(`test-logos/${file}`,document.baseURI).href;await image.decode();
   const canvas=document.createElement('canvas');canvas.width=360;canvas.height=240;
   const context=canvas.getContext('2d')!;context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
   const scale=Math.min(320/image.naturalWidth,190/image.naturalHeight),width=image.naturalWidth*scale,height=image.naturalHeight*scale;
@@ -504,6 +530,7 @@ async function addStressTestSet(){
     }
     state.scene?.setLogos(sceneLogos(),false);
     focusLogoFromUrl();
+    startBalloonFlight();
     updateUI();button.textContent=`✓ Logos added · mosaics load as you explore`;button.disabled=true;
     setStatus(`On the tree: ${state.logos.filter(logo=>logo.stress).length} test logos · the crown loads first`);
     toast('Logos added. Remaining mosaics load as you scroll or search');
@@ -1036,6 +1063,7 @@ async function start(){
       state.busy=false;($('stressTestButton') as HTMLButtonElement).disabled=true;hideProcessing();
       if(ready===state.logos.length)setStatus(`${ready} test logos · cached overview, intermediate and detail WebP layers load on demand`);
       else setStatus(`${ready}/${state.logos.length} test logos have all saved WebP layers and product maps`,false);
+      startBalloonFlight();
       return;
     }
     if(directLocalStressStartup){
@@ -1052,6 +1080,7 @@ async function start(){
       setStatus(`${state.logos.length} test logos · ${state.loaded}/${cap} product photos ready · visible mosaics load on demand`);
       hideProcessing();
       state.scene?.setLogos(sceneLogos());
+      startBalloonFlight();
       if(lazyLogoQueue.length&&!lazyLogoWorker)void processLazyLogoQueue();
       return;
     }
@@ -1065,6 +1094,7 @@ async function start(){
         state.scene?.setLogos(sceneLogos(),false);updateUI();state.scene?.resetView();focusLogoFromUrl();
         state.busy=false;setStatus(`Loaded ${state.logos.length} saved logos · WebP layers load on demand`);hideProcessing();
         if(new URLSearchParams(location.search).get('stress')==='1')void addStressTestSet();
+        else startBalloonFlight();
         return;
       }
     }
@@ -1080,6 +1110,7 @@ async function start(){
     }
     state.scene?.setLogos(sceneLogos(),false);updateUI();recordStats(state.logos[0]);state.loaded=enriched.filter(candidate=>candidate.bitmap).length;
     state.scene?.resetView();focusLogoFromUrl();
+    startBalloonFlight();
     setStatus(`${state.loaded}/${enriched.length} thumbnails loaded · 6 demo logos · product photos continue loading in the background`);hideProcessing();
     if(new URLSearchParams(location.search).get('stress')==='1'){
       if(localMosaicBuild){

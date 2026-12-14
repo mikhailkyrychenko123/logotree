@@ -1,0 +1,80 @@
+
+.estate-patrol-map { position:relative; align-self:start; min-width:0; overflow:hidden; border-radius:12px; }
+.estate-patrol-layer { position:absolute; inset:0; pointer-events:none; container-type:inline-size; }
+.estate-patrol-layer .actor {
+  position: absolute;
+  z-index: 20;
+  width: clamp(35px, 3.3cqw, 60px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -78%);
+  pointer-events: none;
+  isolation: isolate;
+  will-change: left, top;
+}
+.estate-patrol-layer .actor-shadow {
+  position: absolute;
+  z-index: 1;
+  right: 15%; bottom: 9%; left: 15%;
+  height: 15%;
+  border-radius: 50%;
+  background: rgba(51, 63, 40, .26);
+  filter: blur(1.4px);
+}
+.estate-patrol-layer .actor .sprite { transform: scaleX(var(--facing, 1)); }
+.estate-patrol-layer .actor.striking .sprite { animation: patrol-strike .68s cubic-bezier(.2, .8, .25, 1) both; }
+.estate-patrol-layer .actor .impact-mark {
+  position: absolute;
+  z-index: 4;
+  top: 13%; right: 2%;
+  color: #f2b94f;
+  font-size: clamp(15px, 1.2cqw, 22px);
+  font-weight: 1000;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(104, 65, 20, .24);
+}
+.estate-patrol-layer .actor.striking .impact-mark { animation: impact-pop .54s ease-out both; }
+.estate-patrol-layer .actor.strike-left .impact-mark { right: auto; left: 2%; }
+@keyframes patrol-strike {
+  0%, 100% { transform: scaleX(var(--facing, 1)) translateX(0) rotate(0); }
+  28% { transform: scaleX(var(--facing, 1)) translateX(13%) rotate(-6deg); }
+  48% { transform: scaleX(var(--facing, 1)) translateX(18%) rotate(4deg); }
+  72% { transform: scaleX(var(--facing, 1)) translateX(-3%) rotate(-2deg); }
+}
+@keyframes impact-pop {
+  0% { opacity: 0; transform: scale(.35) rotate(-20deg); }
+  28% { opacity: 1; transform: scale(1.2) rotate(12deg); }
+  70% { opacity: 1; transform: scale(1) rotate(-4deg); }
+  100% { opacity: 0; transform: scale(.75) rotate(10deg); }
+}
+.estate-patrol-layer .sprite {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background-repeat: no-repeat;
+  image-rendering: auto;
+  transform-origin: 50% 70%;
+  filter: drop-shadow(0 2px 1px rgba(47, 42, 26, .18));
+}
+.estate-patrol-layer .actor .identity {
+  position: absolute;
+  z-index: 3;
+  right: 50%; bottom: 1%;
+  padding: 2px 5px;
+  transform: translateX(50%);
+  border: 1px solid rgba(219, 197, 135, .72);
+  border-radius: 999px;
+  color: #564a37;
+  background: rgba(255, 251, 228, .93);
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+  opacity: .94;
+}
+.estate-patrol-layer .actor { width:clamp(20px,4.2cqw,48px); }
+.estate-patrol-layer .actor .identity { top:-19%; bottom:auto; padding:1px 3px; border-color:#dedac4; border-radius:7px; background:#fffdf2f0; font-size:clamp(7px,1.3cqw,12px); animation:patrol-mood 5s ease-in-out infinite; }
+.estate-patrol-layer .actor .identity::after { content:''; position:absolute; width:4px; height:4px; bottom:-2px; left:calc(50% - 2px); border-radius:50%; background:#fffdf2; }
+@keyframes patrol-mood { 0%,42%,100% { opacity:0; } 12%,30% { opacity:1; } }
+@media(prefers-reduced-motion:reduce){ .estate-patrol-layer .actor .identity { animation:none; } }
