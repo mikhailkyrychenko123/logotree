@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Logo Tree · Feed administration</title>
+<style>
+  body{margin:0;background:#edf3ed;color:#19392c;font:16px system-ui}
+  main{max-width:1080px;margin:auto;padding:24px}
+  section,article{background:white;border:1px solid #d3e3d5;border-radius:14px;padding:16px;margin:12px 0}
+  form{display:grid;gap:10px} label{display:grid;gap:4px}
+  input,textarea,button{font:inherit;padding:8px;border:1px solid #9bb9a7;border-radius:7px}
+  input[type=checkbox]{width:18px;height:18px}
+  button{background:#195a40;color:white;cursor:pointer;width:max-content}
+  .products{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+  .products figure{margin:0;padding:6px;border:1px solid #d3e3d5}
+  .products img{width:100%;height:100px;object-fit:contain}
+  .feed-logo{width:140px;height:64px;object-fit:contain;background:#f3f7f3;border-radius:8px}
+  .demo-logos{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}
+  .demo-logos figure{margin:0}
+  .demo-logos figcaption{font-size:.85rem}
+  .demo-logos img{display:block;object-fit:contain;background:#f4f7f2;border:1px solid #d3e3d5;border-radius:8px}
+  [hidden]{display:none!important}
+</style>
+<main>
+  <h1>Logo Tree administration</h1>
+  <section>
+    <h2>Import a custom feed</h2>
+    <form id="import">
+      <label>Feed name <input name="name" required maxlength="150"></label>
+      <label>Description <textarea name="description" maxlength="4000"></textarea></label>
+      <label>Logo file <input name="logoFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <small>PNG, JPEG or WebP, up to 4 MiB. A selected file takes priority over the URL.</small>
+      <label>Logo URL <input name="logoUrl" type="url" placeholder="https://"></label>
+      <label>Product CSV <input name="file" type="file" accept=".csv,text/csv" required></label>
+      <small>UTF-8 CSV: product_id, title, image_url. Optional: product_url.</small>
+      <button>Import CSV</button>
+      <output id="import-status" role="status"></output>
+    </form>
+  </section>
+  <section>
+    <h2>Feed registry</h2>
+    <label>Feed source <select id="feed-source">
+      <option value="custom">Custom feeds</option>
+      <option value="rakuten">Rakuten</option>
+      <option value="">All sources</option>
+    </select></label>
+    <label>Find a feed <input id="filter" type="search" placeholder="Name, source or merchant ID"></label>
+    <p id="listing-status" role="status"></p>
+    <div id="feeds"></div>
+  </section>
+</main>
+<script>
+  const node = (tag, value) => Object.assign(document.createElement(tag), {textContent:value ?? ''});
+  const byId = id => document.getElementById(id);
+  let feeds = [];
+  let demoArt;
+  function previewUrl(feed, state, layer) {
+    return '/adm/demo-preview?' + new URLSearchParams({feed:feed.id,state,layer});
+  }
+  function previewTile(label, url, width=144) {
+    const figure=node('figure'), image=Object.assign(node('img'),{
+      alt:label,loading:'lazy',width,height:Math.round(width*0.67)
+    });
+    if (url) image.src=url;
+    figure.append(image,node('figcaption',label));
+    return {figure,image};
+  }
+  async function request(path, body) {
+    const response = await fetch(path, body ? {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+    } : {});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    return data;
+  }
+  function render() {
+    const query = byId('filter').value.toLowerCase();
+    const source = byId('feed-source').value;
+    byId('feeds').replaceChildren(...feeds.filter(feed =>
+      (!source || feed.source === source) &&
+      [feed.id, feed.name, feed.source].some(value => value.toLowerCase().includes(query))).map(feed => {
+        const article = node('article');
+        const details = node('details');
+        details.append(node('summary', feed.name + (feed.demo ? ' · Custom demo feed'
+          : ' · ' + feed.source + ' · ' + feed.products.toLocaleString() + ' products')));
+        if (feed.demo) {
+          const logos=node('div');logos.className='demo-logos';
+          const original=previewTile('Original',feed.published ? previewUrl(feed,'published','original') : null);
+          if(!feed.published) {
+            (demoArt ??= import('/release-assets/demo-art.js?v=1')).then(module=>module.originalDemoLogo(feed.id))
+              .then(url=>{if(url)original.image.src=url;}).catch(()=>{original.image.alt='Original unavailable';});
+          }
+          logos.append(original.figure);
+          const current=feed.published ? previewUrl(feed,'published','overview')
+            : feed.mosaic ? '/phaser2/test-mosaics/'+encodeURIComponent(feed.id)+'/overview.webp' : null;
+          if (current) logos.append(previewTile('Current WebP',current).figure);
+          else logos.append(node('p','No existing WebP for this logo.'));
+          const visibility=node('label','Show on tree');
+          const toggle=Object.assign(node('input'),{type:'checkbox',checked:feed.enabled});
+          const toggleStatus=node('small');
+          toggle.onchange=async ()=>{
+            const chosen=toggle.checked;
+            toggle.disabled=true;
+            try {
+              await request('/adm/feeds/settings',{...feed,enabled:chosen});
+              feed.enabled=chosen;
+              toggleStatus.textContent=chosen?'Visible on the next tree load.':'Hidden on the next tree load.';
+            }catch(error){toggle.checked=feed.enabled;toggleStatus.textContent=error.message;}
+            finally{toggle.disabled=false;}
+          };
+          visibility.append(toggle,toggleStatus);
+          article.append(visibility,logos);
+        }
+        if (feed.hasLogoFile) {
+          details.append(Object.assign(node('img'), {className:'feed-logo', alt:feed.name + ' logo',
+            loading:'lazy', src:'/adm/logo?' + new URLSearchParams({feed:feed.id})}));
+        }
+        if (!feed.demo) details.append(node('p', 'Mosaic candidates: up to ' + feed.candidates + ' from this feed.'));
+        const form = node('form');
+        for (const [key, title] of [['name','Display name'],['description','Description'],['logoUrl','Logo URL']]) {
+          const label = node('label', title);
+          const input = node(key === 'description' ? 'textarea' : 'input');
+          input.name = key;
+          input.value = feed[key];
+          label.append(input);
+          form.append(label);
+        }
+        const enabled = Object.assign(node('input'), {type:'checkbox',checked:feed.enabled});
+        const enabledLabel = node('label','Enabled in registry');
+        enabledLabel.append(enabled);
+        const save = node('button','Save feed settings'), status = node('output');
+        if (!feed.demo) form.append(enabledLabel);
+        form.append(save,status);
+        form.onsubmit = async event => {
+          event.preventDefault();
+          save.disabled = true;
+          try {
+            const patch = {...Object.fromEntries(new FormData(form)), id:feed.id, enabled:feed.demo ? feed.enabled : enabled.checked};
+            await request('/adm/feeds/settings',patch);
+            Object.assign(feed,patch);
+            status.textContent = 'Saved.';
+          } catch(error) { status.textContent = error.message; }
+          finally { save.disabled = false; }
+        };
+        if (feed.demo) {
+          const editor=node('form'), file=Object.assign(node('input'),{
+            type:'file',accept:'image/png,image/jpeg,image/webp',required:true
+          });
+          const label=node('label','Replacement logo file');
+          label.append(file);
+          const generate=node('button','Generate WebP preview'), publish=node('button','Publish on tree');
+          publish.type='button';
+          const progress=node('output'), draft=node('div');
+          progress.setAttribute('role','status');
+          draft.className='demo-logos';
+          function showDraft() {
+            publish.disabled=!feed.draft;
+            draft.replaceChildren();
+            if (!feed.draft) return;
+            const revision='&v='+Date.now();
+            for (const [title,layer] of [['New original','original'],['Tree preview · overview','overview'],['Tree preview · close zoom','intermediate']]) {
+              draft.append(previewTile(title,previewUrl(feed,'draft',layer)+revision,210).figure);
+            }
+          }
+          editor.onsubmit=async event=>{
+            event.preventDefault();
+            if (file.files[0].size>4*1024*1024){progress.textContent='Logo must be at most 4 MiB.';return;}
+            generate.disabled=true;
+            publish.disabled=true;
+            progress.textContent='Building two WebP images and product mapping…';
+            try {
+              await request('/adm/demo-generate',{id:feed.id,logoData:await encodeLogo(file.files[0])});
+              feed.draft=true;
+              progress.textContent='Preview ready. Review both levels before publishing.';
+            } catch(error){progress.textContent=error.message;}
+            finally{generate.disabled=false;showDraft();}
+          };
+          publish.onclick=async ()=>{
+            publish.disabled=true;
+            try {
+              await request('/adm/demo-publish',{id:feed.id});
+              await refresh();
+              byId('listing-status').textContent=feed.name+' published. Reload the tree to view.';
+            }catch(error){publish.disabled=false;progress.textContent=error.message;}
+          };
+          file.onchange=()=>{if(file.files.length && !generate.disabled)editor.requestSubmit();};
+          editor.append(label,generate,draft,publish,progress);
+          showDraft();
+          details.append(editor);
+        }
+        const grid = node('div'), more = node('button','Load products'), galleryStatus = node('p');
+        grid.className = 'products';
+        galleryStatus.setAttribute('role','status');
+        let after = 0;
+        more.onclick = async () => {
+          more.disabled = true;
+          galleryStatus.textContent = 'Loading products…';
+          try {
+            const page = await request('/adm/products?' + new URLSearchParams({feed:feed.id,after}));
+            for (const item of page.items) {
+              const figure = node('figure');
+              if (/^https:\/\//i.test(item.imageUrl) || /^\/product-thumbs\/[a-f0-9]{2}\/[a-f0-9]{64}\.webp$/.test(item.imageUrl)) {
+                figure.append(Object.assign(node('img'),{src:item.imageUrl,loading:'lazy',alt:'',referrerPolicy:'no-referrer'}));
+              }
+              figure.append(node('figcaption',item.title));
+              grid.append(figure);
+            }
+            after = page.next;
+            more.hidden = after === null;
+            more.textContent = 'Load more';
+            galleryStatus.textContent = grid.childElementCount ? grid.childElementCount + ' products shown' : 'No products.';
+          } catch(error) { galleryStatus.textContent = error.message; }
+          finally { more.disabled = false; }
+        };
+        details.append(form,grid,galleryStatus,more);
+        if (feed.demo) {
+          details.addEventListener('toggle', () => {
+            if (details.open && after === 0 && !more.disabled) more.click();
+          });
+        }
+        article.append(details);
+        return article;
+      }));
+  }
+  async function refresh() {
+    const data = await request('/adm/feeds');
+    feeds = data.feeds;
+    byId('listing-status').textContent = data.warning || feeds.length + ' feeds';
+    render();
+  }
+  byId('filter').oninput = render;
+  byId('feed-source').onchange = render;
+  const importForm = byId('import');
+  function updateLogoSource() {
+    importForm.elements.logoUrl.disabled = importForm.elements.logoFile.files.length > 0;
+  }
+  importForm.elements.logoFile.addEventListener('change', updateLogoSource);
+  function encodeLogo(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onerror = () => reject(new Error('Could not read the logo file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+  byId('import').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget, data = new FormData(form), file = data.get('file');
+    const button = form.querySelector('button'), status = byId('import-status'), logo = data.get('logoFile');
+    if (file.size > 8 * 1024 * 1024) { status.textContent = 'CSV must be at most 8 MiB.'; return; }
+    if (logo?.size > 4 * 1024 * 1024) { status.textContent = 'Logo must be at most 4 MiB.'; return; }
+    button.disabled = true;
+    status.textContent = 'Validating and importing the feed…';
+    try {
+      const result = await request('/adm/feeds/import',{
+        name:data.get('name'), description:data.get('description'), logoUrl:data.get('logoUrl') || '',
+        logoData:logo?.size ? await encodeLogo(logo) : '', csv:await file.text()
+      });
+      status.textContent = result.products + ' imported · ' + result.skipped + ' skipped · ' + result.candidates + ' mosaic candidates';
+      form.reset();
+      updateLogoSource();
+      await refresh();
+    } catch(error) { status.textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+  refresh().catch(error => { byId('listing-status').textContent = error.message; });
+</script>
+</html>

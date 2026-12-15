@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
+import feed_admin
 
 ORIGIN = os.getenv("ACCOUNT_ORIGIN", "https://logotree.basturma.kiev.ua")
 DB = os.getenv("ACCOUNT_DB", "/var/lib/logotree-account/accounts.sqlite3")
@@ -42,6 +43,41 @@ CALLBACK = ORIGIN + "/auth/google/callback"
 SESSION_AGE = 7 * 86400
 GUEST_AGE = 180 * 86400
 GUEST_COOKIE = "__Host-lt_guest"
+ADMIN_PASSWORD_HASH = os.getenv("LOGOTREE_ADMIN_PASSWORD_HASH", "")
+TREEHOUSE_KEY = "logotree.treehouseBuilt.v1"
+
+
+def assign_home_plot(state):
+    saved = state.get(TREEHOUSE_KEY)
+    if not isinstance(saved, str):
+        return False
+    try:
+        home = json.loads(saved)
+    except ValueError:
+        return False
+    if not isinstance(home, dict):
+        return False
+    number = home.get("number")
+    if type(number) is not int or number < 1:
+        return False
+    plot = f"plot-{number}"
+    if home.get("plotId") == plot:
+        return False
+    home["plotId"] = plot
+    state[TREEHOUSE_KEY] = json.dumps(home, separators=(",", ":"))
+    return True
+
+
+def migrate_home_plots(db):
+    rows = db.execute("SELECT player,state_json FROM game_progress WHERE instr(state_json,?)>0",
+                      (TREEHOUSE_KEY,)).fetchall()
+    count = 0
+    for player, raw_state in rows:
+        state = json.loads(raw_state)
+        if assign_home_plot(state):
+            db.execute("UPDATE game_progress SET state_json=? WHERE player=?", (json.dumps(state), player))
+            count += 1
+    return count
 
 
 @contextmanager
@@ -56,6 +92,8 @@ def database():
 
 def init():
     with database() as db:
+        feed_admin.init(db)
+        feed_admin.seed_demos(db, RELEASE_BUILD / "demo-feeds.json")
         db.executescript("""
             CREATE TABLE IF NOT EXISTS account (
                 id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
@@ -199,6 +237,7 @@ class Handler(BaseHTTPRequestHandler):
                     state.pop(key, None)
                 else:
                     state[key] = value
+            assign_home_plot(state)
             encoded = json.dumps(state)
             if len(encoded) > 10_000_000:
                 return self.reply(413, {"error": "Saved progress is too large."})
@@ -216,8 +255,11 @@ class Handler(BaseHTTPRequestHandler):
         with database() as db:
             row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
             leaderboard = self.league_entries(db, player) if mode or path == "/game/office/" else []
+            demos = feed_admin.active_demos(db) if mode and (RELEASE_BUILD / "demo-feeds.json").is_file() else None
+            mosaics = feed_admin.published_mosaics(db) if mode else {}
         boot = json.dumps({"state": json.loads(row[0]) if row else {}, "league": leaderboard, "profile": digest(player),
-                           "signedIn": player.startswith("account:"), "mode": mode}).replace("<", "\\u003c")
+                           "signedIn": player.startswith("account:"), "mode": mode,
+                           "demoFeeds": demos, "feedMosaics": mosaics}).replace("<", "\\u003c")
         body = page.replace("<!-- RELEASE_BOOT -->",
                             f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=2"></script>',
                             1).encode()
@@ -265,8 +307,169 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone()[0]
         return count > limit
 
+    def admin(self, url):
+        if not re.fullmatch(r"[a-f0-9]{32}:[a-f0-9]{128}", ADMIN_PASSWORD_HASH):
+            return self.reply(503, {"error": "Administrator access has not been configured."})
+        auth = self.headers.get("Authorization", "")
+        authorized = False
+        if auth.startswith("Basic ") and len(auth) <= 1024:
+            if self.rate_limited("admin", 240):
+                return self.reply(429, {"error": "Try again in a few minutes."})
+            try:
+                user, password = base64.b64decode(auth[6:], validate=True).decode().split(":", 1)
+                salt, expected = ADMIN_PASSWORD_HASH.split(":")
+                authorized = user == "root" and hmac.compare_digest(password_hash(password, salt), expected)
+            except ValueError:
+                pass
+        if not authorized:
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Logo Tree Administration", charset="UTF-8"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.command in ("GET", "HEAD") and url.path in ("/adm", "/adm/"):
+            html = Path(__file__).with_name("feed_admin.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(html)
+            return
+        try:
+            with database() as db:
+                if self.command in ("GET", "HEAD") and url.path == "/adm/feeds":
+                    custom = feed_admin.decorate_demos(db, [row for row in feed_admin.list_feeds(db) if row["source"] == "custom"])
+                    try:
+                        rakuten = feed_admin.rakuten_feeds(db)
+                    except sqlite3.Error:
+                        return self.reply(payload={"feeds": custom, "warning": "Rakuten catalog unavailable."})
+                    return self.reply(payload={"feeds": custom + rakuten})
+                if self.command in ("GET", "HEAD") and url.path == "/adm/products":
+                    query = parse_qs(url.query)
+                    feed_id = query.get("feed", [""])[0]
+                    offset = int(query.get("after", ["0"])[0])
+                    if not 0 <= offset <= 2**63 - 1:
+                        raise ValueError("Invalid page cursor.")
+                    if feed_admin.DEMO_ID.fullmatch(feed_id):
+                        items = feed_admin.demo_mapping(feed_id)
+                        page = {"items": items[offset:offset+feed_admin.PAGE_SIZE],
+                                "next": offset+feed_admin.PAGE_SIZE if offset+feed_admin.PAGE_SIZE < len(items) else None,
+                                "total": len(items)}
+                        return self.reply(payload=page)
+                    page = (feed_admin.rakuten_products(feed_id, offset) if feed_id.startswith("rakuten:")
+                            else feed_admin.products(db, feed_id, offset))
+                    return self.reply(payload=page)
+                if self.command in ("GET", "HEAD") and url.path == "/adm/demo-preview":
+                    query = parse_qs(url.query)
+                    feed_id = query.get("feed", [""])[0]
+                    state = query.get("state", ["draft"])[0]
+                    layer = query.get("layer", ["overview"])[0]
+                    return self.demo_asset(db, feed_id, state, layer)
+                if self.command in ("GET", "HEAD") and url.path == "/adm/logo":
+                    feed_id = parse_qs(url.query).get("feed", [""])[0]
+                    row = db.execute("SELECT content_type,content FROM logo_feed_image WHERE feed_id=?",
+                                     (feed_id,)).fetchone()
+                    if not row:
+                        return self.reply(404, {"error": "Uploaded logo not found."})
+                    self.send_response(200)
+                    self.send_header("Content-Type", row[0])
+                    self.send_header("Content-Length", str(len(row[1])))
+                    self.send_header("Cache-Control", "private, no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    if self.command != "HEAD":
+                        self.wfile.write(row[1])
+                    return
+                if self.command == "POST":
+                    if self.headers.get("Origin") != ORIGIN:
+                        return self.reply(403, {"error": "Request origin is invalid."})
+                    size = int(self.headers.get("Content-Length", 0))
+                    if not 0 < size <= 16 * 1024 * 1024:
+                        return self.reply(413, {"error": "Feed request is too large."})
+                    data = json.loads(self.rfile.read(size))
+                    if url.path in ("/adm/demo-generate", "/adm/demo-publish"):
+                        feed_id = data["id"]
+                        if not db.execute("SELECT 1 FROM logo_demo_order WHERE feed_id=?", (feed_id,)).fetchone():
+                            return self.reply(404, {"error": "Demo feed not found."})
+                        if url.path == "/adm/demo-generate":
+                            result = feed_admin.generate_demo_render(feed_id, data["logoData"])
+                            db.execute("INSERT OR REPLACE INTO logo_demo_render VALUES (?,'draft',?,?,?,?,?,?)",
+                                       (feed_id, *result))
+                        else:
+                            result = db.execute("""
+                                INSERT OR REPLACE INTO logo_demo_render
+                                SELECT feed_id,'published',revision,original,content_type,overview,intermediate,mapping
+                                FROM logo_demo_render WHERE feed_id=? AND state='draft'
+                            """, (feed_id,))
+                            if not result.rowcount:
+                                return self.reply(409, {"error": "Generate a preview before publishing."})
+                            db.execute("UPDATE logo_feed SET enabled=1 WHERE id=?", (feed_id,))
+                            db.execute("DELETE FROM logo_demo_render WHERE feed_id=? AND state='draft'", (feed_id,))
+                        return self.reply(payload={"ok": True})
+                    if url.path == "/adm/feeds/import":
+                        result = feed_admin.import_csv(db, data["name"].strip(), data["description"].strip(),
+                                                       data["logoUrl"].strip(), data["csv"].encode(),
+                                                       data.get("logoData", ""))
+                        return self.reply(201, result)
+                    if url.path == "/adm/feeds/settings":
+                        feed_id = data["id"]
+                        feeds = (feed_admin.rakuten_feeds(db) if feed_id.startswith("rakuten:")
+                                 else feed_admin.list_feeds(db))
+                        feed = next((entry for entry in feeds if entry["id"] == feed_id), None)
+                        if not feed:
+                            return self.reply(404, {"error": "Feed not found."})
+                        name, desc, logo = (data[key].strip() for key in ("name", "description", "logoUrl"))
+                        if not name or (logo and not feed_admin.valid_url(logo)):
+                            raise ValueError("Enter a feed name and a valid HTTPS logo URL.")
+                        db.execute("""
+                            INSERT INTO logo_feed VALUES (?,?,?,?,?,?)
+                            ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description,
+                            logo_url=excluded.logo_url, enabled=excluded.enabled
+                        """, (feed_id, feed["source"], name[:150], desc[:4000], logo[:2048], data["enabled"] is True))
+                        return self.reply(payload={"ok": True})
+        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+            return self.reply(400, {"error": str(exc) if isinstance(exc, ValueError) else "Invalid feed request."})
+        except sqlite3.Error:
+            return self.reply(503, {"error": "The feed database is temporarily unavailable."})
+        return self.reply(404)
+
+    def demo_asset(self, db, feed_id, state, layer, revision=None):
+        if state not in ("draft", "published") or layer not in ("overview", "intermediate", "original", "mapping"):
+            return self.reply(404)
+        row = db.execute("""
+            SELECT revision,content_type,original,overview,intermediate,mapping
+            FROM logo_demo_render WHERE feed_id=? AND state=?
+        """, (feed_id, state)).fetchone()
+        if not row or (revision is not None and (revision != row[0] or not db.execute(
+            "SELECT enabled FROM logo_feed WHERE id=?", (feed_id,)
+        ).fetchone()[0])):
+            return self.reply(404)
+        content_type, body = {
+            "original": (row[1], row[2]), "overview": ("image/webp", row[3]),
+            "intermediate": ("image/webp", row[4]), "mapping": ("application/json", row[5])
+        }[layer]
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "public, max-age=86400" if revision else "private, no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
     def do_GET(self):
         url = urlsplit(self.path)
+        match = re.fullmatch(r"/feed-mosaic/([^/]+)/([a-f0-9]{32})/(overview\.webp|intermediate\.webp|mapping\.json|original)", url.path)
+        if match:
+            feed_id, revision, layer = match.groups()
+            with database() as db:
+                return self.demo_asset(db, feed_id, "published", layer.split(".")[0], revision)
+        if url.path == "/adm" or url.path.startswith("/adm/"):
+            return self.admin(url)
         if url.path == "/auth/progress":
             return self.game_progress()
         if url.path in PAGES:
@@ -376,7 +579,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(200, {"ok": True})
 
     def do_POST(self):
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
+        if path.startswith("/adm/"):
+            return self.admin(url)
         if path == "/auth/progress":
             return self.game_progress()
         if self.headers.get("Origin") != ORIGIN:
