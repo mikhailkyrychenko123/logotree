@@ -247,6 +247,18 @@ function Mr(e){""", 1)
         source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=8"')
         source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=11')
         source = source.replace(
+            'i.replaceChildren();for(let[t,n]of e.slice(0,jt).entries())',
+            'i.replaceChildren();const listed=window.logoTreeBoot?.mode==="tree"?e.slice(-jt).reverse():e.slice(0,jt);'
+            'for(let[t,n]of listed.entries())', 1)
+        source = source.replace('let a=n.tree?.placeholder?`Mosaic queued · focus to load`',
+                                'const mosaic=window.logoTreeBoot?.feedMosaics?.[n.id]?.layers.overview.url;'
+                                'let a=mosaic?"":n.tree?.placeholder?`Mosaic queued · focus to load`', 1)
+        source = source.replace(
+            '<img class="logo-thumb" alt="" src="`+(n.galleryPreview||=En(n.canvas,72))+`"><span><strong>`+Or(n.name)+`</strong><small>`+a+`</small>',
+            '<img class="logo-thumb" alt="" loading="lazy" decoding="async" src="`+'
+            '(mosaic?mosaic+"?v=1":(n.galleryPreview||=En(n.canvas,72)))+'
+            '`"><span><strong>`+Or(n.name)+`</strong>`+(a?`<small>`+a+`</small>`:"")+`', 1)
+        source = source.replace(
             "getLogos(){return $.logos.slice(0,20).map(logo=>({id:logo.id,name:logo.name,thumb:logo.galleryPreview||=En(logo.canvas,72)}));},",
             """getLogos(){
    return $.logos.slice(-20).reverse().map(logo=>{
@@ -490,7 +502,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=34"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=35"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=3"')
         source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=6"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
