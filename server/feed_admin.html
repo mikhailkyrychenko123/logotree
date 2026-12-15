@@ -20,6 +20,22 @@
   .demo-logos figure{margin:0}
   .demo-logos figcaption{font-size:.85rem}
   .demo-logos img{display:block;object-fit:contain;background:#f4f7f2;border:1px solid #d3e3d5;border-radius:8px}
+  .feed-preview{margin:0 0 12px;max-width:100%}
+  .feed-preview img{display:block;max-width:100%;object-fit:contain;background:#f4f7f2;border-radius:8px}
+  .feed-preview figcaption{font-size:.85rem;margin-top:4px}
+  #feeds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+  #feeds article{margin:0;min-width:0;overflow-wrap:anywhere}
+  #feeds input,#feeds textarea,#feeds select{min-width:0;max-width:100%;box-sizing:border-box}
+  #feeds .products{grid-template-columns:repeat(auto-fit,minmax(85px,1fr))}
+  .feed-card-heading{margin:8px 0;font-size:1.15rem}
+  .feed-address{display:flex;align-items:start;gap:6px;font-size:.82rem}
+  .feed-address a{min-width:0;color:#195a40}
+  .feed-actions,#feed-pages{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+  .feed-address button{padding:3px 6px}
+  .delete-feed{background:#fff;color:#8b2727;border-color:#d8aaaa}
+  .feed-card-status{display:block;min-height:1em}
+  @media(max-width:850px){#feeds{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:560px){#feeds{grid-template-columns:1fr}}
   [hidden]{display:none!important}
 </style>
 <main>
@@ -33,7 +49,7 @@
       <small>PNG, JPEG or WebP, up to 4 MiB. A selected file takes priority over the URL.</small>
       <label>Logo URL <input name="logoUrl" type="url" placeholder="https://"></label>
       <label>Product CSV <input name="file" type="file" accept=".csv,text/csv" required></label>
-      <small>UTF-8 CSV: product_id, title, image_url. Optional: product_url.</small>
+      <small>UTF-8 CSV: product_id, title, image_url. Optional: product_url, price, currency, sku.</small>
       <button>Import CSV</button>
       <output id="import-status" role="status"></output>
     </form>
@@ -48,19 +64,23 @@
     <label>Find a feed <input id="filter" type="search" placeholder="Name, source or merchant ID"></label>
     <p id="listing-status" role="status"></p>
     <div id="feeds"></div>
+    <nav id="feed-pages" aria-label="Feed pages"></nav>
   </section>
 </main>
 <script>
   const node = (tag, value) => Object.assign(document.createElement(tag), {textContent:value ?? ''});
   const byId = id => document.getElementById(id);
   let feeds = [];
+  const feedsPerPage=20;
+  let feedPage=0;
   let demoArt;
   function previewUrl(feed, state, layer) {
     return '/adm/demo-preview?' + new URLSearchParams({feed:feed.id,state,layer});
   }
   function previewTile(label, url, width=144) {
-    const figure=node('figure'), image=Object.assign(node('img'),{
-      alt:label,loading:'lazy',width,height:Math.round(width*0.67)
+    const figure=node('figure');figure.className='feed-preview';
+    const image=Object.assign(node('img'),{
+      alt:label,loading:'lazy',width,height:label==='Original'||label==='New original'?width:Math.round(width*0.67)
     });
     if (url) image.src=url;
     figure.append(image,node('figcaption',label));
@@ -77,42 +97,80 @@
   function render() {
     const query = byId('filter').value.toLowerCase();
     const source = byId('feed-source').value;
-    byId('feeds').replaceChildren(...feeds.filter(feed =>
+    const filtered=feeds.filter(feed =>
       (!source || feed.source === source) &&
-      [feed.id, feed.name, feed.source].some(value => value.toLowerCase().includes(query))).map(feed => {
+      [feed.id, feed.name, feed.source].some(value => value.toLowerCase().includes(query)));
+    const pages=Math.max(1,Math.ceil(filtered.length/feedsPerPage));
+    feedPage=Math.min(feedPage,pages-1);
+    const previous=Object.assign(node('button','Previous'),{disabled:feedPage===0});
+    const next=Object.assign(node('button','Next'),{disabled:feedPage+1>=pages});
+    previous.onclick=()=>{feedPage--;render();};
+    next.onclick=()=>{feedPage++;render();};
+    byId('feed-pages').replaceChildren(previous,node('span',`Page ${feedPage+1} of ${pages} · ${filtered.length} feeds`),next);
+    byId('feeds').replaceChildren(...filtered.slice(feedPage*feedsPerPage,(feedPage+1)*feedsPerPage).map(feed => {
         const article = node('article');
+        const heading=node('h3',feed.name);heading.className='feed-card-heading';
+        const identity=node('small',feed.id+' · '+feed.products.toLocaleString()+' products');
+        const address=node('div');address.className='feed-address';
+        const link=node('a');
+        link.href='/game/logo/'+encodeURIComponent(feed.id)+'/';
+        link.textContent=link.href;link.target='_blank';link.rel='noopener';
+        const copy=node('button','⧉');copy.type='button';copy.title='Copy game link';
+        copy.setAttribute('aria-label','Copy game link');
+        copy.onclick=async()=>{
+          try{await navigator.clipboard.writeText(link.href);cardStatus.textContent='Link copied.';}
+          catch{cardStatus.textContent='Could not copy. Open the link or copy it from the address bar.';}
+        };
+        address.append(link,copy);
+        const actions=node('div');actions.className='feed-actions';
+        const placement=node('select');placement.setAttribute('aria-label','Tree placement');
+        for(const [value,label] of [['active','Active'],['inactive','Inactive'],['bottom','At the bottom'],['top','At the top']]){
+          placement.append(Object.assign(node('option',label),{value}));
+        }
+        const currentPlacement=feed.enabled?(feed.placement||'active'):'inactive';
+        placement.value=currentPlacement;
+        const remove=node('button','Delete feed');remove.type='button';remove.className='delete-feed';
+        remove.hidden=feed.id==='legacy';
+        placement.hidden=feed.id==='legacy';
+        const cardStatus=node('output');cardStatus.className='feed-card-status';cardStatus.setAttribute('role','status');
+        placement.onchange=async()=>{
+          placement.disabled=remove.disabled=true;
+          cardStatus.textContent='Updating the tree…';
+          try{await request('/adm/feeds/placement',{id:feed.id,placement:placement.value});await refresh();}
+          catch(error){placement.value=currentPlacement;cardStatus.textContent=error.message;}
+          finally{placement.disabled=remove.disabled=false;}
+        };
+        remove.onclick=async()=>{
+          if(!confirm('Permanently delete '+feed.name+' from Logo Tree? Its plot will remain.'))return;
+          placement.disabled=remove.disabled=true;
+          try{await request('/adm/feeds/delete',{id:feed.id});await refresh();}
+          catch(error){cardStatus.textContent=error.message;placement.disabled=remove.disabled=false;}
+        };
+        actions.append(placement,remove);
+        const thumbnail=feed.published?previewUrl(feed,'published','original'):
+          feed.hasLogoFile?'/adm/logo?'+new URLSearchParams({feed:feed.id}):feed.logoUrl;
+        if(!feed.demo && thumbnail)article.append(previewTile('Original',thumbnail).figure);
+        article.append(heading,identity,address,actions,cardStatus);
         const details = node('details');
-        details.append(node('summary', feed.name + (feed.demo ? ' · Custom demo feed'
-          : ' · ' + feed.source + ' · ' + feed.products.toLocaleString() + ' products')));
+        details.append(node('summary','Feed details'));
         if (feed.demo) {
           const logos=node('div');logos.className='demo-logos';
           const original=previewTile('Original',feed.published ? previewUrl(feed,'published','original') : null);
+          const detailOriginal=previewTile('Original',feed.published ? previewUrl(feed,'published','original') : null);
           if(!feed.published) {
             (demoArt ??= import('/release-assets/demo-art.js?v=1')).then(module=>module.originalDemoLogo(feed.id))
-              .then(url=>{if(url)original.image.src=url;}).catch(()=>{original.image.alt='Original unavailable';});
+              .then(url=>{if(url)original.image.src=detailOriginal.image.src=url;})
+              .catch(()=>{original.image.alt=detailOriginal.image.alt='Original unavailable';});
           }
-          logos.append(original.figure);
+          logos.append(detailOriginal.figure);
           const current=feed.published ? previewUrl(feed,'published','overview')
             : feed.mosaic ? '/phaser2/test-mosaics/'+encodeURIComponent(feed.id)+'/overview.webp' : null;
           if (current) logos.append(previewTile('Current WebP',current).figure);
           else logos.append(node('p','No existing WebP for this logo.'));
-          const visibility=node('label','Show on tree');
-          const toggle=Object.assign(node('input'),{type:'checkbox',checked:feed.enabled});
-          const toggleStatus=node('small');
-          toggle.onchange=async ()=>{
-            const chosen=toggle.checked;
-            toggle.disabled=true;
-            try {
-              await request('/adm/feeds/settings',{...feed,enabled:chosen});
-              feed.enabled=chosen;
-              toggleStatus.textContent=chosen?'Visible on the next tree load.':'Hidden on the next tree load.';
-            }catch(error){toggle.checked=feed.enabled;toggleStatus.textContent=error.message;}
-            finally{toggle.disabled=false;}
-          };
-          visibility.append(toggle,toggleStatus);
-          article.append(visibility,logos);
+          details.append(logos);
+          article.prepend(original.figure);
         }
-        if (feed.hasLogoFile) {
+        if (feed.hasLogoFile && feed.demo) {
           details.append(Object.assign(node('img'), {className:'feed-logo', alt:feed.name + ' logo',
             loading:'lazy', src:'/adm/logo?' + new URLSearchParams({feed:feed.id})}));
         }
@@ -126,17 +184,13 @@
           label.append(input);
           form.append(label);
         }
-        const enabled = Object.assign(node('input'), {type:'checkbox',checked:feed.enabled});
-        const enabledLabel = node('label','Enabled in registry');
-        enabledLabel.append(enabled);
         const save = node('button','Save feed settings'), status = node('output');
-        if (!feed.demo) form.append(enabledLabel);
         form.append(save,status);
         form.onsubmit = async event => {
           event.preventDefault();
           save.disabled = true;
           try {
-            const patch = {...Object.fromEntries(new FormData(form)), id:feed.id, enabled:feed.demo ? feed.enabled : enabled.checked};
+            const patch = {...Object.fromEntries(new FormData(form)), id:feed.id, enabled:feed.enabled};
             await request('/adm/feeds/settings',patch);
             Object.assign(feed,patch);
             status.textContent = 'Saved.';
@@ -201,7 +255,13 @@
             for (const item of page.items) {
               const figure = node('figure');
               if (/^https:\/\//i.test(item.imageUrl) || /^\/product-thumbs\/[a-f0-9]{2}\/[a-f0-9]{64}\.webp$/.test(item.imageUrl)) {
-                figure.append(Object.assign(node('img'),{src:item.imageUrl,loading:'lazy',alt:'',referrerPolicy:'no-referrer'}));
+                const image=Object.assign(node('img'),{src:item.imageUrl,loading:'lazy',alt:'',referrerPolicy:'no-referrer'});
+                image.onerror=()=>{
+                  image.onerror=()=>{image.hidden=true;};
+                  if(/^https:\/\//i.test(item.sourceImageUrl||''))image.src=item.sourceImageUrl;
+                  else image.hidden=true;
+                };
+                figure.append(image);
               }
               figure.append(node('figcaption',item.title));
               grid.append(figure);
@@ -229,8 +289,7 @@
     byId('listing-status').textContent = data.warning || feeds.length + ' feeds';
     render();
   }
-  byId('filter').oninput = render;
-  byId('feed-source').onchange = render;
+  byId('filter').oninput = byId('feed-source').onchange = ()=>{feedPage=0;render();};
   const importForm = byId('import');
   function updateLogoSource() {
     importForm.elements.logoUrl.disabled = importForm.elements.logoFile.files.length > 0;
@@ -257,9 +316,15 @@
         name:data.get('name'), description:data.get('description'), logoUrl:data.get('logoUrl') || '',
         logoData:logo?.size ? await encodeLogo(logo) : '', csv:await file.text()
       });
-      status.textContent = result.products + ' imported · ' + result.skipped + ' skipped · ' + result.candidates + ' mosaic candidates';
       form.reset();
       updateLogoSource();
+      status.textContent = result.products + ' imported · building mosaics…';
+      try {
+        await request('/adm/feeds/publish',{id:result.id});
+        status.textContent=result.products+' products imported. Feed published at the top.';
+      }catch(error){
+        status.textContent='Feed imported. Publication failed: '+error.message;
+      }
       await refresh();
     } catch(error) { status.textContent = error.message; }
     finally { button.disabled = false; }

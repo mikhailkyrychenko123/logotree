@@ -1,5 +1,5 @@
 # Import inside the Logo Tree HTTPS site block in place of the old account routes.
-@accountRoutes path /adm /adm/* /feed-mosaic/* /auth/* /play /tree-flight.html /tree-catalog.html /your-office.html /office-raid.html /game/ /game/office/ /game/office/index.html /game/raid/ /logotree.html /free-for-your-site/
+@accountRoutes path /adm /adm/* /feed-mosaic/* /auth/* /play /tree-flight.html /tree-catalog.html /your-office.html /office-raid.html /game/ /game/logo/* /game/office/ /game/office/index.html /game/raid/ /logotree.html /free-for-your-site/
 handle @accountRoutes {
     reverse_proxy 127.0.0.1:8874 {
         header_up X-Real-IP {http.request.remote.host}

@@ -1,5 +1,5 @@
 (() => {
-  const { state, signedIn, mode, profile } = window.logoTreeBoot;
+  const { state, signedIn, mode, profile, focusLogo } = window.logoTreeBoot;
   if (window.parent !== window && window.parent.location.origin === location.origin && window.parent.logoTreeStorage) {
     window.logoTreeStorage = window.parent.logoTreeStorage;
     return;
@@ -60,7 +60,7 @@
     const url = new URL(location.href);
     window.logoTreeOptions = {
       stress: '1', tree: 'svg', labels: '1', layer3: 'products',
-      productsFromZoom: '1.7', mosaics: 'server', mode, flight: mode === 'game' ? '1' : '0'
+      productsFromZoom: '1.7', mosaics: 'server', mode, flight: mode === 'game' && !focusLogo ? '1' : '0'
     };
     if (url.search) history.replaceState(history.state, '', url.pathname + url.hash);
   }
@@ -69,11 +69,30 @@
     if (signedIn || (mode && mode !== 'game')) return;
     const link = document.createElement('a');
     link.href = '/account/';
-    link.textContent = 'Save my progress';
-    Object.assign(link.style, {
-      position: 'fixed', zIndex: '100', right: '12px', bottom: '12px', padding: '8px 12px',
-      background: '#fffdf2', color: '#234b38', border: '1px solid #b8cdbd', borderRadius: '8px'
-    });
+    link.className = 'wb-save-progress';
+    link.append('Save my progress');
+    const icon = document.createElement('span');
+    icon.textContent = '↗';
+    icon.setAttribute('aria-hidden', 'true');
+    link.append(icon);
+    const style = document.createElement('style');
+    style.textContent = `
+      .wb-save-progress {
+        position:fixed;z-index:100;
+        right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));
+        display:inline-flex;align-items:center;gap:12px;padding:9px 10px 9px 18px;
+        background:#d1f45a;color:#193927;border:1px solid #b0d537;border-radius:999px;
+        box-shadow:0 6px 22px #163e2940;font:750 15px/1.25 system-ui;text-decoration:none;
+      }
+      .wb-save-progress span {
+        display:grid;place-items:center;width:29px;height:29px;
+        border-radius:50%;background:#214d35;color:#e3ff98;font-size:17px;
+      }
+      .wb-save-progress:hover {background:#e3ff8c;color:#193927;text-decoration:none}
+      .wb-save-progress:focus-visible {outline:3px solid #214d35;outline-offset:3px}
+      @media (max-width:480px) {.wb-save-progress{padding-left:13px;gap:8px;font-size:13px}}
+    `;
+    document.head.append(style);
     document.body.append(link);
   });
 })();

@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 import feed_admin
 
@@ -245,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
                        (player, encoded))
         return self.reply(payload={"saved": True})
 
-    def release_page(self, path):
+    def release_page(self, path, focus_logo=None):
         filename, mode = PAGES[path]
         try:
             page = (RELEASE_BUILD / filename).read_text(encoding="utf-8")
@@ -257,11 +257,14 @@ class Handler(BaseHTTPRequestHandler):
             leaderboard = self.league_entries(db, player) if mode or path == "/game/office/" else []
             demos = feed_admin.active_demos(db) if mode and (RELEASE_BUILD / "demo-feeds.json").is_file() else None
             mosaics = feed_admin.published_mosaics(db) if mode else {}
+            tree_feeds = feed_admin.tree_feeds(db) if mode and demos is not None else None
+            plot_capacity = db.execute("SELECT count FROM logo_plot_capacity WHERE id=1").fetchone()[0]
         boot = json.dumps({"state": json.loads(row[0]) if row else {}, "league": leaderboard, "profile": digest(player),
                            "signedIn": player.startswith("account:"), "mode": mode,
-                           "demoFeeds": demos, "feedMosaics": mosaics}).replace("<", "\\u003c")
+                           "demoFeeds": demos, "feedMosaics": mosaics, "treeFeeds": tree_feeds,
+                           "plotCapacity": plot_capacity, "focusLogo": focus_logo}).replace("<", "\\u003c")
         body = page.replace("<!-- RELEASE_BOOT -->",
-                            f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=2"></script>',
+                            f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=4"></script>',
                             1).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -347,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
                         rakuten = feed_admin.rakuten_feeds(db)
                     except sqlite3.Error:
                         return self.reply(payload={"feeds": custom, "warning": "Rakuten catalog unavailable."})
-                    return self.reply(payload={"feeds": custom + rakuten})
+                    return self.reply(payload={"feeds": custom + feed_admin.decorate_demos(db, rakuten)})
                 if self.command in ("GET", "HEAD") and url.path == "/adm/products":
                     query = parse_qs(url.query)
                     feed_id = query.get("feed", [""])[0]
@@ -391,6 +394,33 @@ class Handler(BaseHTTPRequestHandler):
                     if not 0 < size <= 16 * 1024 * 1024:
                         return self.reply(413, {"error": "Feed request is too large."})
                     data = json.loads(self.rfile.read(size))
+                    if url.path in ("/adm/feeds/publish", "/adm/feeds/delete", "/adm/feeds/placement"):
+                        feed_id = data["id"]
+                        feeds = (feed_admin.rakuten_feeds(db) if feed_id.startswith("rakuten:")
+                                 else feed_admin.list_feeds(db))
+                        feed = next((entry for entry in feeds if entry["id"] == feed_id), None)
+                        if not feed:
+                            return self.reply(404, {"error": "Feed not found."})
+                        if url.path == "/adm/feeds/delete":
+                            feed_admin.delete_feed(db, feed_id)
+                        elif url.path == "/adm/feeds/publish":
+                            if feed_admin.DEMO_ID.fullmatch(feed_id):
+                                raise ValueError("Use the demo logo editor to replace this mosaic.")
+                            feed_admin.publish_feed(db, feed)
+                        else:
+                            placement = data["placement"]
+                            if placement not in ("active", "inactive", "top", "bottom"):
+                                raise ValueError("Choose a valid tree placement.")
+                            if placement != "inactive" and not feed_admin.DEMO_ID.fullmatch(feed_id) and not db.execute(
+                                "SELECT 1 FROM logo_demo_render WHERE feed_id=? AND state='published'", (feed_id,)
+                            ).fetchone():
+                                feed_admin.publish_feed(db, feed)
+                            db.execute("UPDATE logo_feed SET enabled=? WHERE id=?", (placement!="inactive",feed_id))
+                            if placement!="inactive":
+                                db.execute("INSERT OR REPLACE INTO logo_feed_placement VALUES (?,?)", (feed_id,placement))
+                            feed_admin.refresh_capacity(db)
+                        db.commit()
+                        return self.reply(payload={"ok": True})
                     if url.path in ("/adm/demo-generate", "/adm/demo-publish"):
                         feed_id = data["id"]
                         if not db.execute("SELECT 1 FROM logo_demo_order WHERE feed_id=?", (feed_id,)).fetchone():
@@ -414,6 +444,7 @@ class Handler(BaseHTTPRequestHandler):
                         result = feed_admin.import_csv(db, data["name"].strip(), data["description"].strip(),
                                                        data["logoUrl"].strip(), data["csv"].encode(),
                                                        data.get("logoData", ""))
+                        db.commit()
                         return self.reply(201, result)
                     if url.path == "/adm/feeds/settings":
                         feed_id = data["id"]
@@ -431,14 +462,16 @@ class Handler(BaseHTTPRequestHandler):
                             logo_url=excluded.logo_url, enabled=excluded.enabled
                         """, (feed_id, feed["source"], name[:150], desc[:4000], logo[:2048], data["enabled"] is True))
                         return self.reply(payload={"ok": True})
-        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        except (KeyError, TypeError, AttributeError, ValueError, OSError) as exc:
             return self.reply(400, {"error": str(exc) if isinstance(exc, ValueError) else "Invalid feed request."})
         except sqlite3.Error:
             return self.reply(503, {"error": "The feed database is temporarily unavailable."})
         return self.reply(404)
 
     def demo_asset(self, db, feed_id, state, layer, revision=None):
-        if state not in ("draft", "published") or layer not in ("overview", "intermediate", "original", "mapping"):
+        if state not in ("draft", "published") or layer not in ("overview", "intermediate", "original", "mapping", "detail-v2"):
+            return self.reply(404)
+        if layer == "detail-v2" and (not revision or feed_id not in feed_admin.COARSE_DETAIL_FEEDS):
             return self.reply(404)
         row = db.execute("""
             SELECT revision,content_type,original,overview,intermediate,mapping
@@ -450,8 +483,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404)
         content_type, body = {
             "original": (row[1], row[2]), "overview": ("image/webp", row[3]),
-            "intermediate": ("image/webp", row[4]), "mapping": ("application/json", row[5])
+            "intermediate": ("image/webp", row[4]), "mapping": ("application/json", row[5]),
+            "detail-v2": ("application/json", row[5])
         }[layer]
+        if layer == "detail-v2":
+            body = feed_admin.coarse_detail_mapping(body)
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -463,7 +499,36 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        match = re.fullmatch(r"/feed-mosaic/([^/]+)/([a-f0-9]{32})/(overview\.webp|intermediate\.webp|mapping\.json|original)", url.path)
+        focus_logo = re.fullmatch(r"/game/logo/([^/]+)/?", url.path)
+        if focus_logo:
+            feed_id = unquote(focus_logo[1])
+            if re.fullmatch(r"[A-Za-z0-9:_-]{1,100}", feed_id):
+                return self.release_page(GAME, feed_id)
+            return self.reply(404)
+        if url.path == "/feed-mosaic/catalog":
+            try:
+                query = parse_qs(url.query)
+                feed_id = query.get("feed", [""])[0]
+                after = int(query.get("after", ["0"])[0])
+                if not 0 <= after < 2**63:
+                    raise ValueError()
+                with database() as db:
+                    if not db.execute("""SELECT 1 FROM logo_feed f JOIN logo_demo_render r ON r.feed_id=f.id
+                                       WHERE f.id=? AND f.enabled=1 AND r.state='published'""", (feed_id,)).fetchone():
+                        return self.reply(404)
+                    upstream = feed_id.startswith("rakuten:")
+                    feeds = feed_admin.rakuten_feeds(db) if upstream else feed_admin.list_feeds(db)
+                    feed = next((entry for entry in feeds if entry["id"] == feed_id), None)
+                    if not feed:
+                        return self.reply(404)
+                    page = feed_admin.rakuten_products(feed_id,after) if upstream else feed_admin.products(db,feed_id,after)
+                    metadata = {k: feed.get(k) for k in ("name","description","site","products")}
+                    return self.reply(payload={**page,**metadata})
+            except ValueError:
+                return self.reply(400)
+            except sqlite3.Error:
+                return self.reply(503, {"error":"Catalog temporarily unavailable."})
+        match = re.fullmatch(r"/feed-mosaic/([^/]+)/([a-f0-9]{32})/(overview\.webp|intermediate\.webp|mapping\.json|detail-v2\.json|original)", url.path)
         if match:
             feed_id, revision, layer = match.groups()
             with database() as db:

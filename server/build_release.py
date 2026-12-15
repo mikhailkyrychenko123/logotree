@@ -19,28 +19,63 @@ def rewrite(source, relative):
     if relative.name == "index-workbook-v6-modes-v13.js":
         source = source.replace("return[...e,...t]}var Fe=", """
 const all=[...e,...t],active=window.logoTreeBoot?.demoFeeds;
-const visible=Array.isArray(active)?all.filter(item=>active.includes(item.id)):all;
+const registry=window.logoTreeBoot?.treeFeeds;
+const originals=new Map(all.map(item=>[item.id,item]));
+const visible=Array.isArray(registry)?registry.map(({id,name})=>{
+  const item=originals.get(id);
+  if(item)return {...item,name};
+  const canvas=document.createElement('canvas');
+  canvas.width=360;canvas.height=240;
+  return {id,name,canvas,stress:true};
+}):Array.isArray(active)?all.filter(item=>active.includes(item.id)):all;
 await Promise.all(visible.map(async item=>{
   const replacement=window.logoTreeBoot?.feedMosaics?.[item.id];
   if(!replacement)return;
-  const image=new Image();image.src=replacement.original;
+  const image=new Image();image.src=replacement.layers.overview.url+'?v=1';
   try {
-    await waitForLogoStartup(image.decode(),9000,'Published logo timed out');
-    item.canvas.width=360;item.canvas.height=240;
-    const scale=Math.min(360/image.width,240/image.height);
-    item.canvas.getContext('2d').drawImage(image,(360-image.width*scale)/2,(240-image.height*scale)/2,
-      image.width*scale,image.height*scale);
+    await waitForLogoStartup(image.decode(),9000,'Published mosaic timed out');
+    const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));
+    item.canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    item.canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const context=item.canvas.getContext('2d');
+    context.imageSmoothingQuality='high';
+    context.drawImage(image,0,0,item.canvas.width,item.canvas.height);
   } catch(error) { console.warn(error); }
 }));
 return visible}var Fe=""", 1)
         # Scene geometry uses permanent plots. Only visible logos enter the catalog
         # and fill those plots, in their existing feed order.
         source = source.replace("usesFixedStressTreeSvg(){", """permanentPlotCount(){
-  return Array.isArray(window.logoTreeBoot?.demoFeeds)?Math.max(ae,this.logos.length):this.logos.length;
+  return Array.isArray(window.logoTreeBoot?.demoFeeds)?Math.max(ae,window.logoTreeBoot.plotCapacity||0,this.logos.length):this.logos.length;
+}
+hasPermanentSvgLayout(){
+  return this.treeRenderMode!=='tiles'&&Array.isArray(window.logoTreeBoot?.treeFeeds);
+}
+treeLayoutKey(){
+  if(this.hasPermanentSvgLayout())return 'permanent-svg-plots-v1-'+this.permanentPlotCount();
+  return ge(this.logos)+'-'+(this.birdSprites.length?'birds':'no-birds');
 }
 usesFixedStressTreeSvg(){""", 1)
+        # The worker SVG already contains every branch. Use the same lightweight
+        # draw path as the prebuilt SVG instead of tracing each mosaic outline.
+        source = source.replace('this.treeRenderMode===`svg`&&this.usesFixedStressTreeSvg()),O=',
+                                'this.treeRenderMode===`svg`&&(this.usesFixedStressTreeSvg()||this.hasPermanentSvgLayout())),O=', 1)
+        source = source.replace("showTreeSvg(e,t,n,r,i=0,a=0){let o=",
+                                """showTreeSvg(e,t,n,r,i=0,a=0){
+if(this.pendingTreeImage===t)return;
+this.pendingTreeImage=t;
+let o=""", 1)
+        source = source.replace("this.treeSvgObjectUrl=s,this.treeSvgDisplayWidth=n",
+                                "this.pendingTreeImage=undefined,this.treeSvgObjectUrl=s,this.treeSvgDisplayWidth=n", 1)
+        source = source.replace("o.onerror=()=>URL.revokeObjectURL(s),o.src=s",
+                                "o.onerror=()=>{this.pendingTreeImage=undefined;URL.revokeObjectURL(s)},o.src=s", 1)
+        source = source.replace("`${ge(this.logos)}-${this.birdSprites.length?`birds`:`no-birds`}`",
+                                "this.treeLayoutKey()")
+        source = source.replace("this.logoIndexById=new Map(e.map((e,t)=>[e.id,t]));",
+                                """this.logoIndexById=new Map(e.map((e,t)=>[e.id,t]));
+if(this.hasPermanentSvgLayout())this.plotLabelKey=JSON.stringify(e.map(({id,name,displayAspect})=>[id,name,displayAspect]));""", 1)
         source = source.replace("this.logos.length===ae&&this.logos.every(e=>e.stress===!0)",
-                                "(this.logos.length===ae||Array.isArray(window.logoTreeBoot?.demoFeeds))&&this.logos.every(e=>e.stress===!0)", 1)
+                                "this.permanentPlotCount()===ae&&this.logos.every(e=>e.stress===!0)", 1)
         source = source.replace("let c=Math.max(1,Math.ceil(this.logos.length/ie)),l=1180", """
 const plotCount=this.permanentPlotCount();
 const plotLogos=Array.from({length:plotCount},(_,index)=>this.logos[index]??{
@@ -49,21 +84,193 @@ const plotLogos=Array.from({length:plotCount},(_,index)=>this.logos[index]??{
 let c=Math.max(1,Math.ceil(plotCount/ie)),l=1180""", 1)
         source = source.replace("Math.max(0,this.logos.length-1),n=b.y", "Math.max(0,plotCount-1),n=b.y", 1)
         source = source.replace("let oe=this.logos.map", "let oe=plotLogos.map", 1)
+        source = source.replace("f=250*(e.height/e.width),p=s[r]",
+                                "aspect=this.hasPermanentSvgLayout()?(window.logoTreeBoot?.feedMosaics?.[e.id]?.aspect||e.displayAspect||0.6):e.height/e.width,"
+                                "logoWidth=this.hasPermanentSvgLayout()?Math.min(250,190/aspect):250,f=logoWidth*aspect,p=s[r]", 1)
+        source = source.replace("n.currentImage=r,n.currentLayer=t,a.tree.mosaicImage=r",
+                                "n.currentImage=r,n.currentLayer=t,a.tree.displayAspect??=r.naturalHeight/r.naturalWidth,a.tree.mosaicImage=r", 1)
         source = source.replace("number:this.flightBranchAnchors.length+1}",
                                 "number:t+1,plotId:'plot-'+(t+1)}", 1)
         source = source.replace("let g=Math.abs(m-d.x)+250+190",
                                 "if(e.emptyPlot)return {logo:e,index:t,side:a,attach:d,width:250,height:f,x:m,y:h};let g=Math.abs(m-d.x)+250+190", 1)
+        source = source.replace("this.positions.set(e.id,{x:m,y:h,width:250,height:f",
+                                "this.positions.set(e.id,{x:m,y:h,width:logoWidth,height:f", 1)
+        source = source.replace("{logo:e,index:t,side:a,attach:d,width:250,height:f,x:m,y:h}});",
+                                "{logo:e,index:t,side:a,attach:d,width:logoWidth,height:f,x:m,y:h}});", 1)
+        start = source.index("async function yn(e)")
+        finish = source.index("function bn(e)", start)
+        source = source[:start] + """function drawProductContained(context,image,x,y,width,height){
+  const ratio=Math.min(width/image.width,height/image.height);
+  const w=image.width*ratio,h=image.height*ratio;
+  context.drawImage(image,x+(width-w)/2,y+(height-h)/2,w,h);
+}
+async function yn(blob){
+  const bitmap=await createImageBitmap(blob);
+  const scale=Math.min(1,vt/Math.max(bitmap.width,bitmap.height));
+  if(scale===1)return bitmap;
+  const width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));
+  try{
+    try{return await createImageBitmap(bitmap,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'});}
+    catch{
+      const canvas=document.createElement('canvas');
+      canvas.width=width;canvas.height=height;
+      const context=canvas.getContext('2d');
+      if(!context)throw Error('2D canvas is unavailable');
+      context.imageSmoothingQuality='high';
+      context.drawImage(bitmap,0,0,width,height);
+      return await createImageBitmap(canvas);
+    }
+  }finally{bitmap.close();}
+}
+""" + source[finish:]
+        source = source.replace("y.drawImage(i.bitmap,-d/2,-f/2,d,f)", "drawProductContained(y,i.bitmap,-d/2,-f/2,d,f)")
+        source = source.replace("y.drawImage(i.bitmap,s+l,c+u,d,f)", "drawProductContained(y,i.bitmap,s+l,c+u,d,f)")
+        source = source.replace("v.drawImage(w.item.bitmap,-s/2,-s/2,s,s)", "drawProductContained(v,w.item.bitmap,-s/2,-s/2,s,s)")
+        source = source.replace("v.drawImage(w.item.bitmap,t+a,r+a,s,s)", "drawProductContained(v,w.item.bitmap,t+a,r+a,s,s)")
+        source = source.replace("b.drawImage(w.item.bitmap,-d/2,-d/2,d,d)", "drawProductContained(b,w.item.bitmap,-d/2,-d/2,d,d)")
+        source = source.replace("b.drawImage(w.item.bitmap,m+u,_+u,d,d)", "drawProductContained(b,w.item.bitmap,m+u,_+u,d,d)")
         source = source.replace("updateTreeLabelSvg(oe,this.worldWidth", "updateTreeLabelSvg(oe.filter(({logo})=>!logo.emptyPlot),this.worldWidth", 1)
+        source = source.replace("updateTreeLabelSvg(e,t,n){let r=this.treeLabelSvg;if(!r)return;",
+                                """updateTreeLabelSvg(e,t,n){let r=this.treeLabelSvg;if(!r)return;
+if(this.hasPermanentSvgLayout()){
+  const revision=t+'x'+n+':'+this.plotLabelKey;
+  if(revision===this.permanentLabelRevision)return;
+  this.permanentLabelRevision=revision;
+}
+""", 1)
+        source = source.replace("let c=e.map(({logo:e,index:t,side:n,attach:r,width:i,height:a,x:o,y:s})",
+                                """const plotGeometry=Array.isArray(window.logoTreeBoot?.treeFeeds)
+  ?e.map(plot=>({...plot,width:250,height:150,logo:{width:120,height:72,stress:true,shapeCells:[]}})):e;
+let c=plotGeometry.map(({logo:e,index:t,side:n,attach:r,width:i,height:a,x:o,y:s})""", 1)
         source = source.replace("let c=se.has(e.id),u=(r.x+o)/2", "if(e.emptyPlot)return;let c=se.has(e.id),u=(r.x+o)/2", 1)
+        source = source.replace("t=e.searchParams.get(`l`)||e.searchParams.get(`logo`);return t?Zn",
+                                "t=window.logoTreeBoot?.focusLogo||e.searchParams.get(`l`)||e.searchParams.get(`logo`);return t?Zn", 1)
+        source = source.replace("fetch(workbookMosaicVersion(n.mappingUrl),{cache:`force-cache`})",
+                                "fetch(workbookMosaicVersion(n.detailMappingUrl||n.mappingUrl),{cache:`force-cache`})", 1)
+        # Inspecting a tile opens a modal while keeping its detailed logo focused.
+        # Clearing focus here also evicts the detailed thumbnails at the same zoom.
+        tile_click = "this.clearFocusForClick(t.id);let n=this.cameras.main.getWorldPoint(e.x,e.y);this.callbacks.activate(t,n.x,n.y,this.cameras.main.zoom,`tile`)"
+        if tile_click not in source:
+            raise ValueError("Workbook product tile click handler changed.")
+        source = source.replace(tile_click, tile_click.removeprefix("this.clearFocusForClick(t.id);"), 1)
+        background_click = "requestAnimationFrame(()=>{this.dragMoved||this.clearFocusForClick(e)})"
+        if background_click not in source:
+            raise ValueError("Workbook background click handler changed.")
+        source = source.replace(background_click, """requestAnimationFrame(()=>{
+  if(!this.dragMoved&&!document.getElementById('productModal')?.classList.contains('open')){
+    this.clearFocusForClick(e);
+  }
+})""", 1)
+        # A late WebP load must not overwrite the product mapping's grid dimensions.
+        source = source.replace("a.tree.width=Math.max(1,Math.round(r.naturalWidth/o)),a.tree.height=Math.max(1,Math.round(r.naturalHeight/o))",
+                                "a.tree.width=n.mapping?.width??Math.max(1,Math.round(r.naturalWidth/o)),"
+                                "a.tree.height=n.mapping?.height??Math.max(1,Math.round(r.naturalHeight/o))", 1)
+        source = source.replace('n.setAttribute(`aria-hidden`,`true`),n.style.display=`none`,e.insertBefore(n,t||null),this.treeLabelSvg=n',
+                                """n.style.zIndex='2',
+n.addEventListener('click',event=>{const id=event.target.closest('[data-logo-id]')?.dataset.logoId;if(id)Pr(id);}),
+n.addEventListener('keydown',event=>{const id=event.target.dataset.logoId;if(id&&(event.key==='Enter'||event.key===' ')){event.preventDefault();Pr(id);}}),
+n.style.display=`none`,e.insertBefore(n,t||null),this.treeLabelSvg=n""", 1)
+        source = source.replace('return`<text x="${a.toFixed(1)}" y="${o.toFixed(1)}" text-anchor="start"',
+                                'return`<text data-logo-id="${pe(e.id)}" tabindex="0" role="link" pointer-events="all" cursor="pointer" x="${a.toFixed(1)}" y="${o.toFixed(1)}" text-anchor="start"', 1)
+        source = source.replace("function Pr(e){let t=$.logos.find(t=>t.id===e);if(t){if(Lt)",
+                                """function Pr(e){let t=$.logos.find(t=>t.id===e);if(t){
+if(t.tree&&window.logoTreeBoot?.treeFeeds?.some(feed=>feed.id===e&&!feed.demo))return Nr(t);
+if(Lt)""", 1)
         source = source.replace("new Map((t.items||[]).map(e=>[e.id,e]))",
                                 "new Map([...(t.items||[]).map(e=>[e.id,e]),...Object.entries(window.logoTreeBoot?.feedMosaics||{})])", 1)
+        source = source.replace("function Mr(e){", """function formatProductPrice(product){
+  const {price,currency}=product;
+  return price==null||price===''?'':[price,currency].filter(value=>value!=null&&value!=='').join(' ');
+}
+function formatProductSku(product){return product.sku?'SKU: '+product.sku:'';}
+function validFeedImage(url){
+  return typeof url==='string'&&(url.startsWith('https://')||/^\\/product-thumbs\\/[a-f0-9]{2}\\/[a-f0-9]{64}\\.webp$/.test(url));
+}
+function loadFeedImage(image,product){
+  image.referrerPolicy='no-referrer';
+  image.hidden=false;
+  image.onerror=()=>{
+    const fallback=product.sourceImageUrl;
+    image.onerror=()=>{image.hidden=true;};
+    if(validFeedImage(fallback)&&fallback!==product.imageUrl)image.src=fallback;
+    else image.hidden=true;
+  };
+  image.src=product.imageUrl;
+}
+function Mr(e){""", 1)
+        source = source.replace('t.src=e.imageUrl,t.alt=e.title,Q(`productPrice`)',
+                                'loadFeedImage(t,e),t.alt=e.title,Q(`productPrice`)', 1)
+        source = source.replace("[e.merchantId,e.category].filter(Boolean).join(` · `)",
+                                "[e.merchantId,e.category,formatProductSku(e)].filter(Boolean).join(` · `)", 1)
+        source = source.replace('Q(`productPrice`).textContent=e.price?`${e.price} ${e.currency||``}`:``',
+                                'Q(`productPrice`).textContent=formatProductPrice(e)', 1)
+        source = source.replace("s.price?[s.price,s.currency].filter(Boolean).join(` `):``",
+                                "formatProductPrice(s)", 1)
+        source = source.replace("Or(s.merchantId||``)+`</small><p class=\"tooltip-price\">",
+                                "Or([s.merchantId,formatProductSku(s)].filter(Boolean).join(` · `))+`</small><p class=\"tooltip-price\">", 1)
         source = source.replace('$e(`candidateLimit`,100,1e3,50)', '$e(`candidateLimit`,10,500,10)')
-        source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=3"')
-        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=5')
+        source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=8"')
+        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=9')
         original = 'n.replaceChildren();for(let e of t.slice(0,80)){'
         replacement = '''n.replaceChildren();const pageSize=24, more=document.createElement("button");
 more.type="button";more.className="search-more";let shown=0;
+if(window.logoTreeBoot?.treeFeeds?.some(feed=>feed.id===e.id&&!feed.demo)){
+  const description=Q('brandDescription'), preview=Q('brandMosaic');
+  description.textContent='Loading feed products…';
+  preview.src=window.logoTreeBoot.feedMosaics[e.id].original;
+  const heading=document.createElement('h3');heading.textContent='Feed products';
+  n.before(heading);
+  const legacyHeading=heading.previousElementSibling;
+  if(legacyHeading?.textContent.trim()==='Products used in this logo')legacyHeading.hidden=true;
+  let cursor=0;
+  const load=async ()=>{
+    more.disabled=true;
+    try {
+      const response=await fetch('/feed-mosaic/catalog?'+new URLSearchParams({feed:e.id,after:cursor}));
+      if(!response.ok)throw new Error('Feed products are unavailable.');
+      const page=await response.json();
+      if(n.dataset.currentFeed!==e.id)return;
+      Q('brandTitle').textContent=page.name;
+      Q('brandSubtitle').textContent=Number(page.products).toLocaleString()+' products';
+      description.textContent=page.description||'';
+      if(page.site?.startsWith('https://')){
+        const link=document.createElement('a');link.href=page.site;link.textContent=page.site;
+        link.target='_blank';link.rel='noopener noreferrer';description.append(document.createElement('br'),link);
+      }
+      more.remove();
+      for(const product of page.items){
+        const tile=document.createElement('button');tile.type='button';tile.className='product-tile';
+        if(validFeedImage(product.imageUrl)){
+          const image=document.createElement('img');image.loading='lazy';image.alt='';loadFeedImage(image,product);
+          tile.append(image);
+        }
+        const title=document.createElement('b');title.textContent=product.title;tile.append(title);
+        const details=[formatProductPrice(product),formatProductSku(product)].filter(Boolean);
+        if(details.length){
+          const meta=document.createElement('small');meta.textContent=details.join(' · ');tile.append(meta);
+        }
+        if(validFeedImage(product.imageUrl)){
+          tile.onclick=()=>Mr({...product,url:product.url?.startsWith('https://')?product.url:product.imageUrl});
+        }else{
+          tile.disabled=true;
+        }
+        n.append(tile);
+      }
+      cursor=page.next;
+      if(cursor!==null){more.textContent='Load more';n.append(more);}
+    }catch(error){
+      if(n.dataset.currentFeed===e.id){description.textContent=error.message;more.textContent='Retry';n.append(more);}
+    }finally{more.disabled=false;}
+  };
+  n.dataset.currentFeed=e.id;
+  heading.dataset.feedGalleryHeading='';
+  more.onclick=load;Yn('brandModal');void load();return;
+}
+n.dataset.currentFeed='';
 const appendPage=()=>{more.remove();for(let e of t.slice(shown,shown+pageSize)){'''
+        replacement = replacement.replace("n.replaceChildren();", """document.querySelector('[data-feed-gallery-heading]')?.remove();
+if(n.previousElementSibling?.textContent.trim()==='Products used in this logo')n.previousElementSibling.hidden=false;
+n.replaceChildren();""", 1)
         if original not in source:
             raise ValueError("Workbook product gallery changed; update the pagination patch.")
         source = source.replace(original, replacement, 1)
@@ -74,6 +281,39 @@ shown=Math.min(shown+pageSize,t.length);
 if(shown<t.length){more.textContent="Load more · "+shown+" of "+t.length;n.append(more);}
 };more.onclick=appendPage;appendPage();Yn(`brandModal`)''', 1)
     if relative.name == "balloon-flight-workbook-v6-edge-menu.js":
+        source = source.replace('<button class="flight-exit" type="button">Exit flight</button>',
+                                '<button class="flight-control flight-step-up" type="button">↑ Up</button>'
+                                '<button class="flight-control flight-step-down" type="button">↓ Down</button>', 1)
+        source = source.replace(
+            'this.layer.querySelector(`.flight-exit`).addEventListener(`click`,()=>this.onExit()),', '', 1)
+        source = source.replace("  this.steeringPad=pad;", """  this.steeringPad=pad;
+  for(const [name,endpoint] of [['up',1],['down',0]]){
+    this.controls.querySelector('.flight-step-'+name).addEventListener('click',()=>{
+      if(this.stage==='parked'||this.stage==='choosing')this.resumeFlight();
+      if(this.stage!=='flying')return;
+      this.treeJourney={from:this.progress,to:endpoint,started:performance.now()};
+      this.lateral=this.verticalOffset=0;
+    });
+  }
+""", 1)
+        source = source.replace("resumeFlight(){\n  if(this.destroyed)return;",
+                                "resumeFlight(){\n  if(this.destroyed)return;\n  this.treeJourney=null;", 1)
+        source = source.replace("this.progress+=e*(this.thrustHeld?.027:.009);",
+                                 """this.updateTreeTravel(e);
+""", 1)
+        source = source.replace("upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)", """
+treeJourney=null;
+updateTreeTravel(seconds){
+  if(!this.treeJourney){
+    this.progress+=seconds*(this.thrustHeld?.027:.009);
+    return;
+  }
+  const {from,to,started}=this.treeJourney;
+  const t=Math.min(1,(performance.now()-started)/1600);
+  this.progress=from+(to-from)*(t*t*(3-2*t));
+}
+upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
+        source = source.replace("if(this.progress>=1){", "if(this.progress>=1&&!this.treeJourney){", 1)
         source = source.replace(
             "JSON.parse(localStorage.getItem('logotree.treehouseBuilt.v1')||'null')?.number",
             "homePlotId(JSON.parse(localStorage.getItem('logotree.treehouseBuilt.v1')||'null'))")
@@ -99,6 +339,20 @@ if(shown<t.length){more.textContent="Load more · "+shown+" of "+t.length;n.appe
     if relative.name == "workbook-shell-v3.js":
         source = source.replace("    help: ['Help'", "    account: ['Account settings', 'info', () => location.assign('/account/')],\n    help: ['Help'")
         source = source.replace("Settings: [['Workspace'", "Settings: [['Account', 'account'], ['Workspace'")
+        source = source.replace("  function sidebarOpen(open) {",
+                                "  const mobile = matchMedia('(max-width: 800px), (max-width: 960px) and (pointer: coarse)');\n"
+                                "  function sidebarOpen(open) {", 1)
+        source = source.replace("    toggle.textContent = open ? '‹' : '›';",
+                                "    toggle.textContent = mobile.matches ? (open ? '×' : '☰') : (open ? '‹' : '›');", 1)
+        source = source.replace("  sidebarOpen(!matchMedia('(max-width: 800px)').matches);\n", "", 1)
+        source = source.replace("  header.append(brand, tabs, upper, collapsedSearch);", """  header.append(brand, tabs, upper, collapsedSearch);
+  function positionSidebarToggle() {
+    if (mobile.matches) header.insertBefore(toggle,tabs);
+    else workspace.append(toggle);
+    sidebarOpen(!mobile.matches);
+  }
+  positionSidebarToggle();
+  mobile.addEventListener('change',positionSidebarToggle);""", 1)
     if relative.name == "branch-estates-workbook-v6-profile2.js":
         source = source.replace("if (home?.number === branch) {",
                                 "if ((home?.plotId ?? (home ? 'plot-'+home.number : null)) === 'plot-'+branch) {")
@@ -117,8 +371,51 @@ if(shown<t.length){more.textContent="Load more · "+shown+" of "+t.length;n.appe
     source = source.replace("new URL('./" + OFFICE + "/index.html', location.href)",
                             "new URL('/game/office/', location.origin)")
     if relative.name == "workbook-modes-v13.js":
+        source = source.replace("  function clearSteering()", """  let treeJourney, settledEndpoint;
+  for(const [label,endpoint] of [['↑ Up',1],['↓ Down',0]]){
+    const button=element('button','wb-inline-action',label);
+    button.type='button';
+    button.onclick=()=>{
+      const camera=scene.cameras?.main;
+      const point=scene.getFlightPathPosition(endpoint);
+      if(!camera||!point)return;
+      takeControl();
+      cursor=undefined;
+      clearSteering();
+      treeJourney={started:performance.now(),x:camera.scrollX+camera.width/2,
+        y:camera.scrollY+camera.height/2,point,endpoint};
+    };
+    panel.insertBefore(button,controls);
+  }
+  function clearSteering()""", 1)
+        source = source.replace("function stop(){enabled=false", "function stop(){treeJourney=settledEndpoint=undefined;enabled=false", 1)
+        source = source.replace("auto.onclick=()=>{automatic=true", "auto.onclick=()=>{treeJourney=settledEndpoint=undefined;automatic=true", 1)
+        source = source.replace("function takeControl(){if(enabled", "function takeControl(){settledEndpoint=undefined;if(enabled", 1)
+        source = source.replace("      progress=Math.min(1,Math.max(0,(center.y-start.y)/(end.y-start.y)));",
+                                "      if(cursor||horizontal||vertical)settledEndpoint=undefined;\n"
+                                "      progress=settledEndpoint??Math.min(1,Math.max(0,(center.y-start.y)/(end.y-start.y)));", 1)
+        source = source.replace("    if(!enabled||!scene.cameras?.main)return;", """    if(!scene.cameras?.main)return;
+    if(treeJourney){
+      const {started,x,y,point,endpoint}=treeJourney;
+      const t=Math.min(1,(performance.now()-started)/1600);
+      const blend=t*t*(3-2*t);
+      scene.cameras.main.centerOn(x+(point.x-x)*blend,y+(point.y-y)*blend);
+      if(enabled){
+        balloon.style.transform=`translate(${host.clientWidth/2}px,${host.clientHeight/2}px) translate(10px,-90%)`;
+        meter.value=Math.round(endpoint*100);
+      }
+      if(t===1){
+        progress=settledEndpoint=endpoint;
+        then=0;
+        treeJourney=undefined;
+      }
+      return;
+    }
+    if(!enabled)return;""", 1)
         source = source.replace("url.searchParams.set('mode',next);\n    if(next!=='game')url.searchParams.set('flight','0');\n    else if(clicked)url.searchParams.set('flight','1');",
-                                f"url.pathname=({ROUTES!r})[next];\n    window.logoTreeOptions.mode=next;\n    window.logoTreeOptions.flight=next==='game'?'1':'0';")
+                                f"if(clicked||!window.logoTreeBoot?.focusLogo)url.pathname=({ROUTES!r})[next];\n"
+                                "    window.logoTreeOptions.mode=next;\n"
+                                "    window.logoTreeOptions.flight=next==='game'&&(clicked||!window.logoTreeBoot?.focusLogo)?'1':'0';")
         source = source.replace("url.searchParams.get('flight')==='1'", "window.logoTreeOptions.flight==='1'")
         source = source.replace("...(window.LOGOTREE_LEAGUE_DATA?.agents||[])",
                                 "...(window.LOGOTREE_LEAGUE_DATA?.agents||[]),...window.logoTreeBoot.league")
@@ -126,9 +423,9 @@ if(shown<t.length){more.textContent="Load more · "+shown+" of "+t.length;n.appe
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=8"')
-        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=2"')
-        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=2"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=30"')
+        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=3"')
+        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=4"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == OFFICE + "/index.html":
@@ -169,6 +466,7 @@ def build(output):
             target.write_text(rewrite(item.read_text(encoding="utf-8"), relative), encoding="utf-8")
         elif relative.as_posix() == "assets/workbook-modes-v15.css":
             css = item.read_text(encoding="utf-8")
+            mobile_css = Path(__file__).with_name("release_mobile.css").read_text(encoding="utf-8")
             target.write_text(css + """
 .wb-mini-league li { grid-template-columns:25px 32px minmax(0,1fr) auto; }
 .wb-mini-avatar { position:relative; width:32px; background-image:none; background-color:#f4ebd6; }
@@ -183,7 +481,7 @@ def build(output):
   transform:translateY(11%) scale(1.55);
   transform-origin:45% 33%;
 }
-""", encoding="utf-8")
+""" + mobile_css, encoding="utf-8")
         else:
             shutil.copyfile(item, target)
     shutil.copyfile(Path(__file__).with_name("release_progress.js"), output / "progress.js")

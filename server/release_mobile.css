@@ -1,0 +1,105 @@
+.balloon-flight-layer .flight-landing-pin {
+  min-height: 23px;
+  padding: 1px 4px;
+  gap: 3px;
+}
+
+@media (max-width: 800px), (max-width: 960px) and (pointer: coarse) {
+  body.lo-workbook:not([data-workbook-mode="make"]) {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .lo-workbook > :is(.wb-header, .wb-ribbon, .wb-formula, .wb-book) {
+    flex: none;
+  }
+
+  .lo-workbook .wb-header {
+    min-height: 46px;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .lo-workbook .wb-header .wb-side-toggle {
+    position: static;
+    flex: 0 0 34px;
+    align-self: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #ffffff64;
+    border-radius: 8px;
+    background: #ffffff1c;
+    color: #fff;
+    font-size: 18px;
+  }
+
+  .lo-workbook .wb-tabs {
+    flex: 1 1 0;
+  }
+
+  .lo-workbook .workspace.wb-sidebar-closed,
+  .lo-workbook .workspace:not(.wb-sidebar-closed) {
+    width: calc(100% - 12px);
+    margin: 6px auto;
+    padding-inline: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .lo-workbook:not([data-workbook-mode="make"]) > .workspace {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .lo-workbook .workspace .tree-panel {
+    grid-row: 1;
+    min-height: 0;
+  }
+
+  .lo-workbook:not([data-workbook-mode="make"]) .tree-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lo-workbook:not([data-workbook-mode="make"]) #gameHost {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+
+  .lo-workbook:not([data-workbook-mode="make"]) > .wb-book {
+    display: none;
+  }
+
+  .lo-workbook:not([data-workbook-mode="make"]) #productLoadStatus:not([hidden]) {
+    position: absolute;
+    z-index: 4;
+    left: 8px;
+    bottom: 8px;
+    width: min(270px, calc(100% - 16px));
+    margin: 0;
+  }
+
+  .lo-workbook .workspace > .sidebar {
+    position: absolute;
+    z-index: 34;
+    inset: 0 auto 0 0;
+    width: min(82vw, 320px);
+    padding: 6px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    align-content: start;
+    background: #edf4ee;
+    border: 1px solid #d3dfd5;
+    border-radius: 12px;
+    box-shadow: 0 6px 20px #173d2b26;
+  }
+
+  .balloon-flight-layer .flight-landing-pin { min-height: 29px; }
+}
