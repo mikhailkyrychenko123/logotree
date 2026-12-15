@@ -10,6 +10,7 @@ let pending = false;
 function message(text) {
   status.textContent = text;
   status.hidden = !text;
+  if (text) status.scrollIntoView({block:'nearest'});
 }
 function render() {
   const registration = mode === 'register';
@@ -35,6 +36,9 @@ async function initialize() {
   if (config.signedIn) {
     document.querySelector('#account-heading').textContent = 'Welcome back';
     document.querySelector('#destinations').hidden = false;
+    document.querySelector('#account-actions').hidden = false;
+    document.querySelector('#password-settings').hidden = !config.hasPassword;
+    document.querySelector('#google-password-note').hidden = config.hasPassword;
     form.hidden = true;
     modeButton.hidden = true;
     return;
@@ -63,6 +67,33 @@ document.querySelector('#logout').onclick = async () => {
     location.assign('/');
   } catch {
     message('Could not log out. Please try again.');
+  }
+};
+document.querySelector('#change-password').onsubmit = async event => {
+  event.preventDefault();
+  const passwordForm = event.currentTarget;
+  const {currentPassword, newPassword, confirmPassword} = Object.fromEntries(new FormData(passwordForm));
+  if (newPassword !== confirmPassword) return message('The new passwords do not match.');
+  const button = passwordForm.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  message('');
+  try {
+    const response = await fetch('/auth/change-password', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({currentPassword, newPassword})
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Could not change your password.');
+    }
+    passwordForm.reset();
+    document.querySelector('#password-settings').open = false;
+    message('Password changed. Your other sessions have been signed out.');
+  } catch (error) {
+    message(error.message);
+  } finally {
+    button.disabled = false;
   }
 };
 form.onsubmit = async event => {

@@ -135,17 +135,17 @@ class Handler(BaseHTTPRequestHandler):
         with database() as db:
             return bool(db.execute("SELECT 1 FROM session WHERE token=? AND expires>?", (digest(token), time.time())).fetchone())
 
-    def authenticated_email(self):
+    def account_details(self):
         token = self.read_cookie("__Host-lt_session")
         if not token:
-            return ""
+            return "", False
         with database() as db:
             row = db.execute(
-                "SELECT account.email FROM session JOIN account ON account.id=session.account_id "
+                "SELECT account.email, account.password IS NOT NULL FROM session JOIN account ON account.id=session.account_id "
                 "WHERE session.token=? AND session.expires>?",
                 (digest(token), time.time()),
             ).fetchone()
-        return row[0] if row else ""
+        return (row[0], bool(row[1])) if row else ("", False)
 
     def game_player(self):
         with database() as db:
@@ -279,9 +279,9 @@ class Handler(BaseHTTPRequestHandler):
                 destination += "?" + urlencode(parse_qs(url.query, keep_blank_values=True), doseq=True)
             return self.reply(303, location=destination)
         if url.path == "/auth/config":
-            email = self.authenticated_email()
+            email, has_password = self.account_details()
             return self.reply(payload={"captcha": SITE_KEY if CAPTCHA_SECRET else "", "google": bool(GOOGLE_ID and GOOGLE_SECRET),
-                                       "signedIn": bool(email), "email": email})
+                                       "signedIn": bool(email), "email": email, "hasPassword": has_password})
         if url.path == "/auth/google" and GOOGLE_ID and GOOGLE_SECRET:
             if self.rate_limited("google", 20):
                 return self.reply(429, {"error": "Try again in a few minutes."})
@@ -334,6 +334,47 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, OSError, sqlite3.IntegrityError):
             return self.reply(303, location="/?error=google", cookies=(expiry,))
 
+    def change_password(self):
+        token = digest(self.read_cookie("__Host-lt_session"))
+        with database() as db:
+            row = db.execute(
+                "SELECT account.id, account.password FROM account JOIN session ON session.account_id=account.id "
+                "WHERE session.token=? AND session.expires>?", (token, time.time())
+            ).fetchone()
+        if not row:
+            return self.reply(401, {"error": "Sign in again to change your password."})
+        if not row[1]:
+            return self.reply(400, {"error": "This account signs in with Google."})
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 4096:
+                raise ValueError()
+            data = json.loads(self.rfile.read(size))
+            current, new = data["currentPassword"], data["newPassword"]
+            if not isinstance(current, str) or not isinstance(new, str):
+                raise ValueError()
+        except (KeyError, TypeError, ValueError):
+            return self.reply(400, {"error": "Enter your current and new passwords."})
+        if not 1 <= len(current) <= 128 or not 12 <= len(new) <= 128 or current == new:
+            return self.reply(400, {"error": "Choose a different password with 12 to 128 characters."})
+        if self.rate_limited("password-change:" + row[0], 6):
+            return self.reply(429, {"error": "Try again in a few minutes."})
+        salt, expected = row[1].split(":")
+        if not hmac.compare_digest(password_hash(current, salt), expected):
+            return self.reply(400, {"error": "Your current password is incorrect."})
+        salt = secrets.token_hex(16)
+        encoded = salt + ":" + password_hash(new, salt)
+        with database() as db:
+            result = db.execute(
+                "UPDATE account SET password=? WHERE id=? AND password=? AND EXISTS "
+                "(SELECT 1 FROM session WHERE token=? AND account_id=account.id AND expires>?)",
+                (encoded, row[0], row[1], token, time.time()),
+            )
+            if not result.rowcount:
+                return self.reply(409, {"error": "Your session or password changed. Sign in again."})
+            db.execute("DELETE FROM session WHERE account_id=? AND token<>?", (row[0], token))
+        return self.reply(200, {"ok": True})
+
     def do_POST(self):
         path = urlsplit(self.path).path
         if path == "/auth/progress":
@@ -344,6 +385,8 @@ class Handler(BaseHTTPRequestHandler):
             with database() as db:
                 db.execute("DELETE FROM session WHERE token=?", (digest(self.read_cookie("__Host-lt_session")),))
             return self.reply(200, {"ok": True}, cookies=(self.cookie("__Host-lt_session", "", 0),))
+        if path == "/auth/change-password":
+            return self.change_password()
         if path not in ("/auth/login", "/auth/register"):
             return self.reply(404)
         if not SITE_KEY or not CAPTCHA_SECRET:
@@ -352,7 +395,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(429, {"error": "Try again in a few minutes."})
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= 8192:
+            if not 0 < size <= 32768:
                 raise ValueError("Invalid request size")
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
@@ -364,8 +407,10 @@ class Handler(BaseHTTPRequestHandler):
             register = path.endswith("/register")
             if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
                 return self.reply(400, {"error": "Enter a valid email address."})
-            if not (12 if register else 1) <= len(password) <= 128 or not 0 < len(captcha) <= 2048:
-                return self.reply(400, {"error": "Check your password and complete the security check."})
+            if not (12 if register else 1) <= len(password) <= 128:
+                return self.reply(400, {"error": "Use a password with 12 to 128 characters." if register else "Enter your password (up to 128 characters)."})
+            if not 0 < len(captcha) <= 16384:
+                return self.reply(400, {"error": "Complete the security check again."})
         except (ValueError, UnicodeError):
             return self.reply(400, {"error": "Invalid request."})
         try:

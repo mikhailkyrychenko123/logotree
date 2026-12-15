@@ -131,6 +131,11 @@ main { position: relative; z-index: 1; width: 100%; height: 100svh; overflow: hi
 h2 { margin: 0; padding-left: clamp(12px, 2vw, 30px); border-left: 1px solid #9aab9f; color: #152e24; font-size: clamp(20px, 2.2vw, 30px); letter-spacing: -.035em; line-height: 1.15; white-space: nowrap; }
 #destinations { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #destinations .google { margin: 0; }
+#account-actions { display:grid; gap:10px; margin-top:12px; }
+#password-settings { border:1px solid #b4cbbd; border-radius:10px; padding:10px; }
+#password-settings summary { cursor:pointer; font-weight:700; }
+#change-password { display:grid; gap:8px; margin-top:10px; }
+.account-action { min-height:42px; border:1px solid #085b42; border-radius:9px; padding:8px 14px; background:#085b42; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
 form { display: grid; gap: 9px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 label { display: grid; gap: 4px; color: #243e31; font-size: 13px; font-weight: 650; }

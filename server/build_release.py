@@ -17,6 +17,24 @@ def rewrite(source, relative):
         source = source.replace("new URLSearchParams(location.search)", "new URLSearchParams(window.logoTreeOptions)")
     if relative.name == "index-workbook-v6-modes-v13.js":
         source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=3"')
+        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=4')
+    if relative.name == "balloon-flight-workbook-v6-edge-menu.js":
+        source = source.replace("    fallback.append(close,direct);",
+            """    const status=document.createElement('span');
+    status.setAttribute('role','status');
+    status.textContent='Loading your profile…';
+    fallback.append(status);
+    const slowLoad=setTimeout(()=>{
+      status.textContent='The profile is taking longer than expected.';
+      fallback.append(close,direct);
+    },5000);""")
+        source = source.replace("if(event.data?.type==='traveler-overlay-ready')fallback.hidden=true;",
+                                "if(event.data?.type==='traveler-overlay-ready'){clearTimeout(slowLoad);fallback.hidden=true;}")
+        source = source.replace("      window.removeEventListener('message',listener);\n      overlay.remove();",
+                                "      clearTimeout(slowLoad);\n      window.removeEventListener('message',listener);\n      overlay.remove();")
+    if relative.name == "workbook-shell-v3.js":
+        source = source.replace("    help: ['Help'", "    account: ['Account settings', 'info', () => location.assign('/account/')],\n    help: ['Help'")
+        source = source.replace("Settings: [['Workspace'", "Settings: [['Account', 'account'], ['Workspace'")
     old_office = "/phaser2/" + OFFICE
     source = source.replace(old_office + "/battle/index.html", "/game/raid/")
     source = source.replace(old_office + "/index.html", "/game/office/")
@@ -41,8 +59,30 @@ def rewrite(source, relative):
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=3"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=4"')
+        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=2"')
+        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=2"')
     if relative.as_posix() == OFFICE + "/index.html":
+        source = source.replace('<form id="identityNameForm">', '''<p><a class="identity-small-button" style="display:inline-flex;align-items:center;text-decoration:none" href="/account/" target="_top">ACCOUNT SETTINGS</a>
+        <button class="identity-small-button primary" id="identityLogout" type="button" hidden>LOG OUT</button></p>
+        <form id="identityNameForm">''')
+        source = source.replace("      async function loadRegistrationEmail(){", """      const logoutButton=document.getElementById("identityLogout");
+      logoutButton.onclick=async ()=>{
+        logoutButton.disabled=true;
+        try {
+          const response=await fetch("/auth/logout",{method:"POST"});
+          if(!response.ok)throw new Error();
+          window.top.location.href="/account/";
+        } catch {
+          logoutButton.disabled=false;
+          showToast("Could not log out. Please try again.");
+        }
+      };
+      async function loadRegistrationEmail(){""")
+        source = source.replace("if(account.signedIn&&typeof account.email", "logoutButton.hidden=!account.signedIn;\n          if(account.signedIn&&typeof account.email")
+        source = source.replace("      loadRegistrationEmail();\n", "")
+        source = source.replace("function openIdentity(panelId){",
+                                "function openIdentity(panelId){\n        void loadRegistrationEmail();")
         source = source.replace("const gameSessionId=getGameSessionId();", 'const gameSessionId="";')
         source = source.replace("...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player",
                                 "...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),...window.logoTreeBoot.league,player")
@@ -58,6 +98,23 @@ def build(output):
         target.parent.mkdir(parents=True, exist_ok=True)
         if item.suffix in {".html", ".js"}:
             target.write_text(rewrite(item.read_text(encoding="utf-8"), relative), encoding="utf-8")
+        elif relative.as_posix() == "assets/workbook-modes-v15.css":
+            css = item.read_text(encoding="utf-8")
+            target.write_text(css + """
+.wb-mini-league li { grid-template-columns:25px 32px minmax(0,1fr) auto; }
+.wb-mini-avatar { position:relative; width:32px; background-image:none; background-color:#f4ebd6; }
+.wb-mini-avatar:not(:has(img))::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  background-image:url('../flight-league-preview-20261213-homes/office-map-test/units/storyboards/traveler-office-avatars-30.png');
+  background-size:600% 500%;
+  background-position:inherit;
+  background-repeat:no-repeat;
+  transform:translateY(11%) scale(1.55);
+  transform-origin:45% 33%;
+}
+""", encoding="utf-8")
         else:
             shutil.copyfile(item, target)
     shutil.copyfile(Path(__file__).with_name("release_progress.js"), output / "progress.js")

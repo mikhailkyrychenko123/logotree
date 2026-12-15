@@ -6,8 +6,8 @@
   <title>Logo Tree | Product Photo Mosaics and Tree Flight</title>
   <meta name="description" content="Explore a tree of logos built from product photos. Create a Logo Tree account to start your balloon flight.">
   <link rel="canonical" href="https://logotree.basturma.kiev.ua/">
-  <link rel="stylesheet" href="/account/account.css?v=release-1">
-  <script type="module" src="/account/account.js"></script>
+  <link rel="stylesheet" href="/account/account.css?v=release-2">
+  <script type="module" src="/account/account.js?v=4"></script>
 </head>
 <body>
   <div class="scene" aria-hidden="true"></div>
@@ -35,8 +35,20 @@
         <a class="google" href="/game/">Logo Game</a>
         <a class="google" href="/logotree.html">Logo Tree</a>
         <a class="google" href="/game/office/">Your Office</a>
-        <button type="button" id="logout" class="text-button">Log out</button>
       </nav>
+      <div id="account-actions" hidden>
+        <details id="password-settings" hidden>
+          <summary>Change password</summary>
+          <form id="change-password">
+            <label>Current password <input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128"></label>
+            <label>New password <input name="newPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+            <label>Confirm new password <input name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+            <button class="account-action" type="submit">Save new password</button>
+          </form>
+        </details>
+        <p id="google-password-note" hidden>This account signs in with Google. Manage your password in your Google Account.</p>
+        <button type="button" id="logout" class="account-action">Log out</button>
+      </div>
       <a id="google" class="google" href="/auth/google" hidden>Continue with Google</a>
       <form id="credentials">
         <div class="fields">
