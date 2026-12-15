@@ -1,0 +1,32 @@
+:root{font:16px/1.45 system-ui,sans-serif;color:#214638;background:#edf4ee;--line:#cadcc9}
+*{box-sizing:border-box}
+body{margin:0}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(14px,calc((100% - 1060px)/2));background:#165f38;color:white}
+header a{color:inherit;font-weight:700}
+header nav,.sections,.thread-head,.office-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+a{color:#245f42}
+main{max-width:1080px;margin:auto;padding:18px 12px}
+h1{margin:0 0 14px;font:700 clamp(1.8rem,4vw,3rem) Georgia,serif}
+h2{margin:0}
+button,input,textarea{font:inherit}
+button{padding:7px 11px;border:1px solid #b3cdb9;border-radius:8px;background:#eff6ed;color:#254b37;cursor:pointer}
+button:hover,button[aria-current]{background:#dceedd}
+textarea,input{width:100%;background:white;border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0 8px}
+label{display:block;font-weight:650}
+[hidden]{display:none!important}
+.community-grid{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:12px}
+aside,section{background:#fffefa;border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+#contacts{display:grid;gap:6px;max-height:56vh;overflow:auto}
+#contacts button{text-align:left}
+#contacts small{display:block;color:#50685b}
+#thread{display:grid;gap:8px;align-content:start;min-height:65px;max-height:55vh;overflow:auto;padding:0 3px;list-style:none}
+#thread li{padding:7px 9px;background:#eaf3e8;border-radius:10px;max-width:90%;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}
+#thread li.mine{justify-self:end;background:#d6e8dc}
+#thread li small{display:block;font-size:.7rem;margin-top:4px}
+#thread-presence,#status{color:#4f695c;margin:8px 0}
+#office-list{display:grid;gap:8px;margin-top:10px}
+.office-card{padding:10px;border:1px solid var(--line);border-radius:8px;background:#f5f8f2}
+.office-card.captured{background:#f5eae7;border-color:#e2c5bd}
+.office-card p{margin:5px 0}
+.office-actions a{font-size:.88rem}
+@media(max-width:620px){.community-grid{grid-template-columns:1fr}#contacts{max-height:23vh}}

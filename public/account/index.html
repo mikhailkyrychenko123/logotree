@@ -7,7 +7,7 @@
   <meta name="description" content="Explore a tree of logos built from product photos. Create a Logo Tree account to start your balloon flight.">
   <link rel="canonical" href="https://logotree.basturma.kiev.ua/">
   <link rel="stylesheet" href="/account/account.css?v=release-2">
-  <script type="module" src="/account/account.js?v=4"></script>
+  <script type="module" src="/account/account.js?v=5"></script>
 </head>
 <body>
   <div class="scene" aria-hidden="true"></div>
@@ -37,10 +37,12 @@
         <a class="google" href="/game/office/">Your Office</a>
       </nav>
       <div id="account-actions" hidden>
+          <p><a href="/auth/community">Traveler messages</a> · <a href="/auth/community#support">Contact support</a></p>
         <details id="password-settings" hidden>
           <summary>Change password</summary>
           <form id="change-password">
-            <label>Current password <input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128"></label>
+            <p>You can set a password after signing in recently, including with Google.</p>
+
             <label>New password <input name="newPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
             <label>Confirm new password <input name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
             <button class="account-action" type="submit">Save new password</button>

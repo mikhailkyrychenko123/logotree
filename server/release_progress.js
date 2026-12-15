@@ -50,6 +50,15 @@
     removeItem: key => change(key, null)
   };
 
+  if (signedIn) {
+    setInterval(() => {
+      if (document.hidden) return;
+      void fetch('/auth/social/presence', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:'{}',
+      }).catch(() => {});
+    }, 45000);
+  }
+
   window.addEventListener('pagehide', () => {
     if (!pending.size) return;
     const body = new Blob([JSON.stringify({profile, patch: Object.fromEntries(pending)})], {type: 'application/json'});

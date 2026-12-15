@@ -475,11 +475,26 @@ def decode_logo(encoded):
 
 
 def import_csv(db, name, description, logo_url, content, logo_data=""):
-    if not 0 < len(content) <= MAX_FEED_BYTES:
-        raise ValueError("CSV must be at most 8 MiB.")
     logo = decode_logo(logo_data) if logo_data else None
     if not name or (not logo and logo_url and not valid_url(logo_url)):
         raise ValueError("Enter a feed name and a valid HTTPS logo URL.")
+    products, skipped = parse_product_csv(content)
+    feed_id = uuid.uuid4().hex
+    db.execute("INSERT INTO logo_feed(id,source,name,description,logo_url) VALUES (?,?,?,?,?)",
+               (feed_id, "custom", name[:150], description[:4000], "" if logo else logo_url[:2048]))
+    if logo:
+        db.execute("INSERT INTO logo_feed_image VALUES (?,?,?)", (feed_id, *logo))
+    db.executemany("""INSERT INTO logo_feed_product
+                   (feed_id,position,product_id,title,image_url,product_url,price,currency,sku)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                   ((feed_id, offset, *product) for offset, product in enumerate(products)))
+    return {"id": feed_id, "products": len(products), "skipped": skipped,
+            "candidates": min(MAX_CANDIDATES, len(products))}
+
+
+def parse_product_csv(content):
+    if not 0 < len(content) <= MAX_FEED_BYTES:
+        raise ValueError("CSV must be at most 8 MiB.")
     try:
         reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig"), newline=""))
         if not {"product_id", "title", "image_url"} <= set(reader.fieldnames or []):
@@ -502,17 +517,7 @@ def import_csv(db, name, description, logo_url, content, logo_data=""):
         raise ValueError("Upload a valid UTF-8 CSV.") from exc
     if not products:
         raise ValueError("No usable products found.")
-    feed_id = uuid.uuid4().hex
-    db.execute("INSERT INTO logo_feed(id,source,name,description,logo_url) VALUES (?,?,?,?,?)",
-               (feed_id, "custom", name[:150], description[:4000], "" if logo else logo_url[:2048]))
-    if logo:
-        db.execute("INSERT INTO logo_feed_image VALUES (?,?,?)", (feed_id, *logo))
-    db.executemany("""INSERT INTO logo_feed_product
-                   (feed_id,position,product_id,title,image_url,product_url,price,currency,sku)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
-                   ((feed_id, offset, *product) for offset, product in enumerate(products)))
-    return {"id": feed_id, "products": len(products), "skipped": skipped,
-            "candidates": min(MAX_CANDIDATES, len(products))}
+    return products, skipped
 
 
 def list_feeds(db):

@@ -17,6 +17,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 import feed_admin
 import profile_logo
+import studio_catalog
+import player_social
 
 ORIGIN = os.getenv("ACCOUNT_ORIGIN", "https://logotree.basturma.kiev.ua")
 DB = os.getenv("ACCOUNT_DB", "/var/lib/logotree-account/accounts.sqlite3")
@@ -26,7 +28,8 @@ OFFICE_BUILD = "flight-league-preview-20261213-homes/office-map-test/"
 PAGES = {
     GAME: ("tree-flight-workbook-v6.html", "game"),
     "/logotree.html": ("tree-flight-workbook-v6.html", "tree"),
-    "/free-for-your-site/": ("tree-flight-workbook-v6.html", "make"),
+    "/free-for-your-site/": ("site-studio.html", ""),
+    "/auth/community": ("community.html", ""),
     "/game/office/": (OFFICE_BUILD + "index.html", ""),
     "/game/raid/": (OFFICE_BUILD + "battle/index.html", ""),
 }
@@ -95,6 +98,7 @@ def init():
     with database() as db:
         feed_admin.init(db)
         profile_logo.init(db)
+        player_social.init(db)
         feed_admin.seed_demos(db, RELEASE_BUILD / "demo-feeds.json")
         db.executescript("""
             CREATE TABLE IF NOT EXISTS account (
@@ -164,8 +168,12 @@ class Handler(BaseHTTPRequestHandler):
         token = secrets.token_urlsafe(32)
         now = int(time.time())
         with database() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not player_social.profile(db, account):
+                raise PermissionError("Account unavailable.")
             db.execute("DELETE FROM session WHERE expires<=? OR token=?", (now, digest(self.read_cookie("__Host-lt_session"))))
             db.execute("INSERT INTO session VALUES (?, ?, ?)", (digest(token), account, now + SESSION_AGE))
+            player_social.touch(db, account)
         return self.cookie("__Host-lt_session", token, SESSION_AGE)
 
     def authenticated(self):
@@ -232,6 +240,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "Invalid progress update."})
         with database() as db:
             db.execute("BEGIN IMMEDIATE")
+            if player.startswith("account:"):
+                player_social.touch(db, player.removeprefix("account:"))
             row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
             state = json.loads(row[0]) if row else {}
             for key, value in patch.items():
@@ -246,6 +256,71 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO game_progress VALUES (?,?) ON CONFLICT(player) DO UPDATE SET state_json=excluded.state_json",
                        (player, encoded))
         return self.reply(payload={"saved": True})
+
+    def read_json(self, limit=8192):
+        size = int(self.headers.get("Content-Length", 0))
+        if not 0 < size <= limit:
+            raise ValueError("Invalid request size.")
+        data = json.loads(self.rfile.read(size))
+        if not isinstance(data, dict):
+            raise ValueError("Invalid request.")
+        return data
+
+    def social(self, url):
+        player, _ = self.game_player()
+        if not player.startswith("account:"):
+            return self.reply(401, {"error": "Sign in to use offices and messages."})
+        account = player.removeprefix("account:")
+        action = url.path.rsplit("/", 1)[-1]
+        query = parse_qs(url.query)
+        is_write = self.command == "POST"
+        if is_write and self.headers.get("Origin") != ORIGIN:
+            return self.reply(403, {"error": "Request origin is invalid."})
+        try:
+            data = self.read_json() if is_write else {}
+            peer = data.get("peer") if is_write else query.get("peer", [""])[0]
+            if peer is not None and (not isinstance(peer, str) or len(peer)>80):
+                raise ValueError("Invalid traveler.")
+            with database() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if not player_social.profile(db, account):
+                    return self.reply(403, {"error": "Account unavailable."})
+                player_social.touch(db, account)
+                if is_write and action == "presence":
+                    result = {"ok":True}
+                elif not is_write and action == "contacts":
+                    result = {"me":account, "items":player_social.contacts(db,account,query.get("q",[""])[0])}
+                elif not is_write and action == "messages":
+                    support = peer == "support"
+                    if not support and (not peer or not player_social.profile(db,peer)):
+                        raise ValueError("Traveler not found.")
+                    result = {"me":account, "items":player_social.messages(db,account,peer,support),
+                              "blocked":False if support else player_social.blocked(db,account,peer)}
+                elif not is_write and action == "offices":
+                    owner = peer or account
+                    profile = player_social.profile(db,owner)
+                    if not profile:
+                        raise ValueError("Traveler not found.")
+                    result = {"me":account, "owner":profile, "items":player_social.office_list(db,owner)}
+                elif is_write and action == "messages":
+                    support_owner = account if peer == "support" else None
+                    player_social.send(db,account,peer,data.get("text"),support_owner)
+                    result = {"ok":True}
+                elif is_write and action == "block":
+                    if not peer or peer == account or not player_social.profile(db,peer):
+                        raise ValueError("Traveler not found.")
+                    if data.get("blocked") is True:
+                        db.execute("INSERT OR IGNORE INTO player_block VALUES (?,?)",(account,peer))
+                    else:
+                        db.execute("DELETE FROM player_block WHERE owner=? AND target=?",(account,peer))
+                    result = {"blocked":player_social.blocked(db,account,peer)}
+                elif is_write and action == "raid":
+                    result = player_social.raid(db,account,peer,data.get("office"))
+                else:
+                    return self.reply(404)
+            return self.reply(payload=result)
+        except ValueError as exc:
+            return self.reply(400, {"error":str(exc)})
 
     def logo_access(self, action):
         player, _ = self.game_player()
@@ -284,6 +359,33 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.reply(400, {"error": str(exc)})
 
+    def studio_products(self):
+        if self.command in ("GET", "HEAD") and urlsplit(self.path).query != "mine=1":
+            try:
+                return self.reply(payload={"items": studio_catalog.shared_catalog(int(time.time() // 900))})
+            except (OSError, ValueError, sqlite3.Error):
+                return self.reply(503, {"error": "The shared catalog is temporarily unavailable."})
+        player, _ = self.game_player()
+        if not player.startswith("account:"):
+            return self.reply(401, {"error": "Sign in to use your own feed."})
+        with database() as db:
+            owner = db.execute("SELECT donation_access,feed_id FROM profile_logo WHERE account_id=?",
+                               (player.removeprefix("account:"),)).fetchone()
+            if not owner or not owner[0]:
+                return self.reply(403, {"error": "Redeem a logo access code to use your own feed."})
+            if self.command in ("GET", "HEAD"):
+                items = feed_admin.candidates(db, owner[1]) if owner[1] else []
+                return self.reply(payload={"items": items})
+        if self.headers.get("Origin") != ORIGIN:
+            return self.reply(403, {"error": "Request origin is invalid."})
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= feed_admin.MAX_FEED_BYTES:
+                raise ValueError("CSV must be at most 8 MiB.")
+            return self.reply(payload=studio_catalog.own_csv(self.rfile.read(size)))
+        except ValueError as exc:
+            return self.reply(400, {"error": str(exc)})
+
     def release_page(self, path, focus_logo=None):
         filename, mode = PAGES[path]
         try:
@@ -292,6 +394,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(503, {"error": "Game pages are temporarily unavailable."})
         player, cookies = self.game_player()
         with database() as db:
+            if player.startswith("account:"):
+                player_social.touch(db, player.removeprefix("account:"))
             row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
             leaderboard = self.league_entries(db, player) if mode or path == "/game/office/" else []
             demos = feed_admin.active_demos(db) if mode and (RELEASE_BUILD / "demo-feeds.json").is_file() else None
@@ -303,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                            "demoFeeds": demos, "feedMosaics": mosaics, "treeFeeds": tree_feeds,
                            "plotCapacity": plot_capacity, "focusLogo": focus_logo}).replace("<", "\\u003c")
         body = page.replace("<!-- RELEASE_BOOT -->",
-                            f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=4"></script>',
+                            f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=5"></script>',
                             1).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -349,6 +453,103 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone()[0]
         return count > limit
 
+    def manage_users(self, db, url):
+        action = url.path.rsplit("/",1)[-1]
+        query = parse_qs(url.query)
+        if self.command in ("GET","HEAD"):
+            if action == "list":
+                pattern = "%" + query.get("q",[""])[0].strip()[:80] + "%"
+                users = []
+                for row in db.execute("""
+                    SELECT a.id,a.email,a.google_sub IS NOT NULL,a.password IS NOT NULL,
+                           COALESCE(m.blocked,0),COALESCE(m.last_seen,0),g.state_json
+                    FROM account a LEFT JOIN account_moderation m ON m.account_id=a.id
+                    LEFT JOIN game_progress g ON g.player='account:' || a.id
+                    WHERE a.email LIKE ? OR CASE
+                        WHEN json_valid(json_extract(g.state_json,'$."logotree.identitySettings.homesPreview.v1"'))
+                        THEN json_extract(json_extract(g.state_json,'$."logotree.identitySettings.homesPreview.v1"'),'$.nickname')
+                        ELSE '' END LIKE ?
+                    ORDER BY COALESCE(m.last_seen,0) DESC,a.email LIMIT 200
+                """,(pattern,pattern)):
+                    key,email,google,password,blocked,last,state = row
+                    progress = player_social.object_value(state)
+                    identity = player_social.object_value(progress.get(player_social.IDENTITY_KEY))
+                    office = player_social.object_value(progress.get(player_social.HOME_KEY))
+                    users.append({"id":key,"email":email,"name":identity.get("nickname","Traveler"),
+                                  "google":bool(google),"password":bool(password),"blocked":bool(blocked),
+                                  "lastSeen":last,"branch":office.get("number"),
+                                  "points":progress.get("logotree.leaguePoints.v1","0")})
+                return self.reply(payload={"items":users})
+            if action == "support":
+                owner = query.get("owner",[""])[0]
+                if owner:
+                    return self.reply(payload={"items":player_social.messages(db,owner,"support",True)})
+                rows = db.execute("""
+                    SELECT m.support_owner,a.email,MAX(m.sent_at),COUNT(*) FROM player_message m
+                    JOIN account a ON a.id=m.support_owner
+                    GROUP BY m.support_owner ORDER BY MAX(m.sent_at) DESC LIMIT 200
+                """).fetchall()
+                return self.reply(payload={"items":[dict(zip(("id","email","last","count"),row)) for row in rows]})
+            return self.reply(404)
+        if self.headers.get("Origin") != ORIGIN:
+            return self.reply(403, {"error":"Request origin is invalid."})
+        data = self.read_json()
+        key = data.get("id")
+        if not isinstance(key,str) or len(key)>80:
+            raise ValueError("Invalid account.")
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT email FROM account WHERE id=?",(key,)).fetchone()
+        if not row:
+            return self.reply(404,{"error":"Account not found."})
+        result = {"ok":True}
+        if action == "support":
+            player_social.send(db,"support",key,data.get("text"),key)
+        elif action == "block":
+            lock = data.get("blocked") is True
+            db.execute("""INSERT INTO account_moderation(account_id,blocked) VALUES (?,?)
+                          ON CONFLICT(account_id) DO UPDATE SET blocked=excluded.blocked""",(key,lock))
+            if lock:
+                db.execute("DELETE FROM session WHERE account_id=?",(key,))
+                db.execute("DELETE FROM office_capture WHERE holder=?",(key,))
+        elif action == "reset":
+            password = secrets.token_urlsafe(18)
+            salt = secrets.token_hex(16)
+            db.execute("UPDATE account SET password=? WHERE id=?",(salt+":"+password_hash(password,salt),key))
+            db.execute("""INSERT INTO account_moderation(account_id,temporary_until) VALUES (?,?)
+                          ON CONFLICT(account_id) DO UPDATE SET temporary_until=excluded.temporary_until""",
+                       (key,int(time.time())+86400))
+            db.execute("DELETE FROM session WHERE account_id=?",(key,))
+            result["temporaryPassword"] = password
+        elif action == "resources":
+            state = player_social.account_state(db,key)
+            snapshot_key = "logotree.previewGameSnapshot.homesPreview.v1"
+            snapshot = player_social.object_value(state.get(snapshot_key))
+            snapshot["resources"] = {"gold":999999,"files":999999,"influence":999999}
+            state[snapshot_key] = json.dumps(snapshot)
+            state["logotree.flightResources.v1"] = json.dumps({"leaf":999999,"coin":999999,"crystal":999999})
+            db.execute("INSERT INTO game_progress VALUES (?,?) ON CONFLICT(player) DO UPDATE SET state_json=excluded.state_json",
+                       ("account:"+key,json.dumps(state)))
+            db.execute("DELETE FROM session WHERE account_id=?",(key,))
+        elif action == "delete":
+            if data.get("confirm") != row[0]:
+                raise ValueError("Confirm deletion with the exact account email.")
+            owned = db.execute("SELECT feed_id FROM profile_logo WHERE account_id=?",(key,)).fetchone()
+            if owned and owned[0]:
+                db.execute("UPDATE logo_feed SET enabled=0 WHERE id=?",owned)
+                db.execute("DELETE FROM profile_logo_promotions WHERE feed_id=?",owned)
+            for table in ("session","profile_logo","profile_logo_code","account_moderation"):
+                db.execute(f"DELETE FROM {table} WHERE account_id=?",(key,))
+            db.execute("DELETE FROM game_progress WHERE player=?",("account:"+key,))
+            db.execute("DELETE FROM office_capture WHERE owner=? OR holder=?",(key,key))
+            db.execute("DELETE FROM office_raid_attempt WHERE attacker=?",(key,))
+            db.execute("DELETE FROM player_block WHERE owner=? OR target=?",(key,key))
+            db.execute("DELETE FROM player_message WHERE sender=? OR recipient=? OR support_owner=?",(key,key,key))
+            db.execute("DELETE FROM account WHERE id=?",(key,))
+        else:
+            return self.reply(404)
+        db.commit()
+        return self.reply(payload=result)
+
     def admin(self, url):
         if not re.fullmatch(r"[a-f0-9]{32}:[a-f0-9]{128}", ADMIN_PASSWORD_HASH):
             return self.reply(503, {"error": "Administrator access has not been configured."})
@@ -383,6 +584,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             with database() as db:
+                if url.path.startswith("/adm/users/"):
+                    return self.manage_users(db,url)
                 if self.command in ("GET", "HEAD") and url.path == "/adm/feeds":
                     custom = feed_admin.decorate_demos(db, [row for row in feed_admin.list_feeds(db) if row["source"] == "custom"])
                     try:
@@ -559,6 +762,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path.startswith("/auth/social/"):
+            return self.social(url)
+        if url.path == "/auth/community":
+            return self.release_page("/auth/community")
+        if url.path == "/feed-mosaic/studio-catalog":
+            return self.studio_products()
+        if url.path == "/feed-mosaic/studio-widget":
+            body = (RELEASE_BUILD / "site-widget.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: 'self'; base-uri 'none'; form-action 'none'")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
         focus_logo = re.fullmatch(r"/game/logo/([^/]+)/?", url.path)
         if focus_logo:
             feed_id = unquote(focus_logo[1])
@@ -668,46 +887,43 @@ class Handler(BaseHTTPRequestHandler):
         token = digest(self.read_cookie("__Host-lt_session"))
         with database() as db:
             row = db.execute(
-                "SELECT account.id, account.password FROM account JOIN session ON session.account_id=account.id "
-                "WHERE session.token=? AND session.expires>?", (token, time.time())
+                "SELECT account.id, account.password, session.expires FROM account "
+                "JOIN session ON session.account_id=account.id WHERE session.token=? AND session.expires>?",
+                (token, time.time()),
             ).fetchone()
-        if not row:
-            return self.reply(401, {"error": "Sign in again to change your password."})
-        if not row[1]:
-            return self.reply(400, {"error": "This account signs in with Google."})
+        if not row or row[2] < time.time()+SESSION_AGE-1800:
+            return self.reply(401, {"error": "Sign out and sign in again before setting a password."})
         try:
-            size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= 4096:
+            new = self.read_json(4096).get("newPassword")
+            if not isinstance(new,str) or not 12 <= len(new) <= 128:
                 raise ValueError()
-            data = json.loads(self.rfile.read(size))
-            current, new = data["currentPassword"], data["newPassword"]
-            if not isinstance(current, str) or not isinstance(new, str):
-                raise ValueError()
-        except (KeyError, TypeError, ValueError):
-            return self.reply(400, {"error": "Enter your current and new passwords."})
-        if not 1 <= len(current) <= 128 or not 12 <= len(new) <= 128 or current == new:
-            return self.reply(400, {"error": "Choose a different password with 12 to 128 characters."})
+        except ValueError:
+            return self.reply(400,{"error":"Choose a password with 12 to 128 characters."})
         if self.rate_limited("password-change:" + row[0], 6):
             return self.reply(429, {"error": "Try again in a few minutes."})
-        salt, expected = row[1].split(":")
-        if not hmac.compare_digest(password_hash(current, salt), expected):
-            return self.reply(400, {"error": "Your current password is incorrect."})
         salt = secrets.token_hex(16)
         encoded = salt + ":" + password_hash(new, salt)
         with database() as db:
             result = db.execute(
-                "UPDATE account SET password=? WHERE id=? AND password=? AND EXISTS "
+                "UPDATE account SET password=? WHERE id=? AND password IS ? AND EXISTS "
                 "(SELECT 1 FROM session WHERE token=? AND account_id=account.id AND expires>?)",
                 (encoded, row[0], row[1], token, time.time()),
             )
             if not result.rowcount:
                 return self.reply(409, {"error": "Your session or password changed. Sign in again."})
+            db.execute("UPDATE account_moderation SET temporary_until=0 WHERE account_id=?",(row[0],))
             db.execute("DELETE FROM session WHERE account_id=? AND token<>?", (row[0], token))
         return self.reply(200, {"ok": True})
 
     def do_POST(self):
         url = urlsplit(self.path)
         path = url.path
+        if path == "/feed-mosaic/studio-catalog":
+            return self.studio_products()
+        if path.startswith("/auth/social/"):
+            if path.endswith("/messages") and self.rate_limited("player-message", 45):
+                return self.reply(429, {"error": "Wait before sending more messages."})
+            return self.social(url)
         if path.startswith("/adm/"):
             return self.admin(url)
         if path == "/auth/progress":
@@ -766,12 +982,19 @@ class Handler(BaseHTTPRequestHandler):
                 except sqlite3.IntegrityError:
                     return self.reply(409, {"error": "Could not create an account. If you already have one, log in."})
             else:
-                row = db.execute("SELECT id,password FROM account WHERE email=?", (email,)).fetchone()
+                row = db.execute("""
+                    SELECT a.id,a.password,COALESCE(m.blocked,0),COALESCE(m.temporary_until,0)
+                    FROM account a LEFT JOIN account_moderation m ON m.account_id=a.id WHERE a.email=?
+                """, (email,)).fetchone()
                 salt, expected = row[1].split(":") if row and row[1] else ("0" * 32, "0" * 128)
-                if not hmac.compare_digest(password_hash(password, salt), expected) or not row or not row[1]:
+                if not hmac.compare_digest(password_hash(password, salt), expected) or not row or not row[1] or row[2] or (row[3] and row[3] < time.time()):
                     return self.reply(401, {"error": "Email or password is incorrect."})
                 account = row[0]
-        return self.reply(200, {"ok": True}, cookies=(self.make_session(account),))
+        try:
+            session = self.make_session(account)
+        except PermissionError:
+            return self.reply(403, {"error":"Account unavailable."})
+        return self.reply(200, {"ok": True}, cookies=(session,))
 
 
 if __name__ == "__main__":

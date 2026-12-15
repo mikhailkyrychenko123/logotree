@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Traveler community · Logo Tree</title>
+<link rel="stylesheet" href="/release-assets/community.css?v=1">
+</head><body>
+<header><a href="/">Logo Tree</a><nav><a href="/game/">Game</a><a href="/game/office/?profile=1">Traveler</a><a href="/account/">Account</a></nav></header>
+<main><h1>Traveler community</h1><div class="sections"><button id="show-messages">Messages</button><button id="show-offices">Offices</button><button id="show-support">Contact support</button></div>
+<p id="status" role="status"></p>
+<div id="inbox" class="community-grid" hidden>
+<aside><label for="find-traveler">Find a traveler</label><input id="find-traveler" type="search" maxlength="40"><div id="contacts"></div></aside>
+<section><div class="thread-head"><h2 id="thread-title">Choose a traveler</h2><button id="block" hidden>Block</button></div><p id="thread-presence"></p><ol id="thread" aria-label="Messages"></ol>
+<form id="send" hidden><label for="message">Message</label><textarea id="message" maxlength="1500" rows="3" required placeholder="Text only"></textarea><button>Send</button></form></section></div>
+<section id="offices" hidden><h2 id="office-title">Offices</h2><div id="office-list"></div></section>
+</main><script type="module" src="/release-assets/community.js?v=1"></script></body></html>

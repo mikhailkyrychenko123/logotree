@@ -244,8 +244,8 @@ function Mr(e){""", 1)
         source = source.replace("Or(s.merchantId||``)+`</small><p class=\"tooltip-price\">",
                                 "Or([s.merchantId,formatProductSku(s)].filter(Boolean).join(` · `))+`</small><p class=\"tooltip-price\">", 1)
         source = source.replace('$e(`candidateLimit`,100,1e3,50)', '$e(`candidateLimit`,10,500,10)')
-        source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=8"')
-        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=11')
+        source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=9"')
+        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=12')
         source = source.replace(
             'i.replaceChildren();for(let[t,n]of e.slice(0,jt).entries())',
             'i.replaceChildren();const listed=window.logoTreeBoot?.mode==="tree"?e.slice(-jt).reverse():e.slice(0,jt);'
@@ -336,6 +336,8 @@ shown=Math.min(shown+pageSize,t.length);
 if(shown<t.length){more.textContent="Load more · "+shown+" of "+t.length;n.append(more);}
 };more.onclick=appendPage;appendPage();Yn(`brandModal`)''', 1)
     if relative.name == "balloon-flight-workbook-v6-edge-menu.js":
+        source = source.replace('./branch-estates-workbook-v6-profile2.js',
+                                './branch-estates-workbook-v6-profile2.js?v=2', 1)
         battle_icon = re.search(r'<button data-battle[^>]*><span[^>]*>(<svg[^<]*<path[^>]*></svg>)', source)
         if not battle_icon:
             raise ValueError("Battle menu icon was not found.")
@@ -416,6 +418,14 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         source = source.replace("      window.removeEventListener('message',listener);\n      overlay.remove();",
                                 "      clearTimeout(slowLoad);\n      window.removeEventListener('message',listener);\n      overlay.remove();")
     if relative.name == "workbook-shell-v3.js":
+        source = source.replace("  workspace.after(footer);", """  workspace.after(footer);
+  const destination = {logos:'gallery',economics:'economy',statistics:'stats',help:'help'}[location.hash.slice(1)];
+  if(destination) reveal(destination);
+  const company = new URLSearchParams(location.search).get('query');
+  if(company){
+    search.value=company;
+    search.dispatchEvent(new Event('input',{bubbles:true}));
+  }""", 1)
         source = source.replace("    help: ['Help'", "    account: ['Account settings', 'info', () => location.assign('/account/')],\n    help: ['Help'")
         source = source.replace("Settings: [['Workspace'", "Settings: [['Account', 'account'], ['Workspace'")
         source = source.replace("  function sidebarOpen(open) {",
@@ -435,6 +445,32 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
     if relative.name == "branch-estates-workbook-v6-profile2.js":
         source = source.replace("if (home?.number === branch) {",
                                 "if ((home?.plotId ?? (home ? 'plot-'+home.number : null)) === 'plot-'+branch) {")
+        source = source.replace("  const list = make('div', 'branch-owned-list');",
+            """  const community = make('a', '', 'Office activity and messages');
+  community.href = '/auth/community#offices';
+  body.append(community);
+  fetch('/auth/social/offices',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{
+    if(!data||!dialog.open)return;
+    homes.forEach((home,index)=>{
+      const captured=data.items.find(office=>office.id===home.id)?.captor;
+      if(!captured)return;
+      const row=make('div','branch-owned-office captured');
+      row.style.cssText='background:#f3e8e4;border-color:#dcc2ba;display:block;padding:9px';
+      row.append(make('strong','','Estate #'+home.publicId));
+      row.append(make('p','','Captured by '+captured.name+(captured.branch?' · Branch '+captured.branch:'')));
+      for(const [label,url] of [
+        ['Reclaim your office','/auth/community#offices'],
+        ['See captor’s offices','/auth/community?rival='+encodeURIComponent(captured.id)],
+        ['Write a message','/auth/community?peer='+encodeURIComponent(captured.id)],
+      ]){
+        const link=make('a','',label);
+        link.href=url;link.style.marginRight='12px';row.append(link);
+      }
+      cards[index]=row;
+    });
+    renderPage();
+  }).catch(()=>{});
+  const list = make('div', 'branch-owned-list');""", 1)
     old_office = "/phaser2/" + OFFICE
     source = source.replace(old_office + "/battle/index.html", "/game/raid/")
     source = source.replace(old_office + "/index.html", "/game/office/")
@@ -450,6 +486,9 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
     source = source.replace("new URL('./" + OFFICE + "/index.html', location.href)",
                             "new URL('/game/office/', location.origin)")
     if relative.name == "workbook-modes-v13.js":
+        source = source.replace("    if(mode===next) return;",
+                                "    if(clicked&&next==='make'){location.assign('/free-for-your-site/');return;}\n"
+                                "    if(mode===next) return;", 1)
         source = source.replace("  function clearSteering()", """  let treeJourney, settledEndpoint;
   for(const [label,endpoint] of [['↑ Up',1],['↓ Down',0]]){
     const button=element('button','wb-inline-action',label);
@@ -502,15 +541,28 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=35"')
-        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=3"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=37"')
+        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=4"')
         source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=6"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
+    if relative.as_posix() == "tree-flight-workbook-v6.html":
+        source = source.replace('<details class="fine-tuning">',
+            """<style>.studio-fine-link{display:none}body[data-workbook-mode="tree"] .fine-tuning{display:none}
+body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</style>
+          <a class="studio-fine-link" href="/free-for-your-site/">Fine tuning in Free for Your Site</a>
+          <details class="fine-tuning">""", 1)
     if relative.as_posix() == OFFICE + "/traveler-profile-v6.css":
         source = source.replace("grid-template-columns: repeat(3, minmax(0, 1fr))",
                                 "grid-template-columns: repeat(4, minmax(0, 1fr))", 1)
     if relative.as_posix() == OFFICE + "/index.html":
+        source = source.replace('const homes=document.createElement("div");homes.className="branch-homes league-homes";',
+            """const homes=document.createElement("div");homes.className="branch-homes league-homes";
+          if(/^[0-9a-f-]{36}$/.test(entry.id)){
+            const link=document.createElement('a');link.textContent='Offices and raids';
+            link.href='/auth/community?rival='+encodeURIComponent(entry.id);link.target='_top';
+            homes.append(link);
+          }""", 1)
         source = source.replace('href="./traveler-profile-v6.css"',
                                 'href="./traveler-profile-v6.css?v=2"', 1)
         source = source.replace('<details class="profile-access"><summary>Have an access code?</summary>',
@@ -553,7 +605,9 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         source = source.replace('      document.getElementById("identityBoostButton").addEventListener("click",placeIdentityLogo);\n', '', 1)
         source = source.replace('</body>', '<script src="/release-assets/profile-logo.js?v=1"></script>\n</body>', 1)
         source = source.replace('<form id="identityNameForm">', '''<p><a class="identity-small-button" style="display:inline-flex;align-items:center;text-decoration:none" href="/account/" target="_top">ACCOUNT SETTINGS</a>
-        <button class="identity-small-button primary" id="identityLogout" type="button" hidden>LOG OUT</button></p>
+        <button class="identity-small-button primary" id="identityLogout" type="button" hidden>LOG OUT</button>
+        <a class="identity-small-button" href="/auth/community" target="_top">MESSAGES</a>
+        <a class="identity-small-button" href="/auth/community#support" target="_top">CONTACT SUPPORT</a></p>
         <form id="identityNameForm">''')
         source = source.replace("      async function loadRegistrationEmail(){", """      const logoutButton=document.getElementById("identityLogout");
       logoutButton.onclick=async ()=>{
@@ -613,6 +667,8 @@ def build(output):
     shutil.copyfile(Path(__file__).with_name("release_profile_logo.js"), output / "profile-logo.js")
     for name in ("profile-feed-sample.csv", "profile-feed-example.png"):
         shutil.copyfile(Path(__file__).with_name(name), output / name)
+    for asset in Path(__file__).with_name("site_studio").iterdir():
+        shutil.copyfile(asset, output / asset.name)
     bundle = (SOURCE / "assets/index-workbook-v6-modes-v13.js").read_text(encoding="utf-8")
     start = bundle.index(",Te=`IBM.") + 1
     end = bundle.index("var Fe=", start)

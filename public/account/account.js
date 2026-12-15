@@ -37,8 +37,8 @@ async function initialize() {
     document.querySelector('#account-heading').textContent = 'Welcome back';
     document.querySelector('#destinations').hidden = false;
     document.querySelector('#account-actions').hidden = false;
-    document.querySelector('#password-settings').hidden = !config.hasPassword;
-    document.querySelector('#google-password-note').hidden = config.hasPassword;
+    document.querySelector('#password-settings').hidden = false;
+    document.querySelector('#google-password-note').hidden = true;
     form.hidden = true;
     modeButton.hidden = true;
     return;
@@ -72,7 +72,7 @@ document.querySelector('#logout').onclick = async () => {
 document.querySelector('#change-password').onsubmit = async event => {
   event.preventDefault();
   const passwordForm = event.currentTarget;
-  const {currentPassword, newPassword, confirmPassword} = Object.fromEntries(new FormData(passwordForm));
+  const {newPassword, confirmPassword} = Object.fromEntries(new FormData(passwordForm));
   if (newPassword !== confirmPassword) return message('The new passwords do not match.');
   const button = passwordForm.querySelector('button');
   if (button.disabled) return;
@@ -81,7 +81,7 @@ document.querySelector('#change-password').onsubmit = async event => {
   try {
     const response = await fetch('/auth/change-password', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({currentPassword, newPassword})
+      body:JSON.stringify({newPassword})
     });
     if (!response.ok) {
       const data = await response.json();
