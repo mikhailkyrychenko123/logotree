@@ -23,7 +23,7 @@
   .feed-preview{margin:0 0 12px;max-width:100%}
   .feed-preview img{display:block;max-width:100%;object-fit:contain;background:#f4f7f2;border-radius:8px}
   .feed-preview figcaption{font-size:.85rem;margin-top:4px}
-  #feeds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+  #feeds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
   #feeds article{margin:0;min-width:0;overflow-wrap:anywhere}
   #feeds input,#feeds textarea,#feeds select{min-width:0;max-width:100%;box-sizing:border-box}
   #feeds .products{grid-template-columns:repeat(auto-fit,minmax(85px,1fr))}
@@ -34,12 +34,27 @@
   .feed-address button{padding:3px 6px}
   .delete-feed{background:#fff;color:#8b2727;border-color:#d8aaaa}
   .feed-card-status{display:block;min-height:1em}
+  @media(max-width:1100px){#feeds{grid-template-columns:repeat(3,minmax(0,1fr))}}
   @media(max-width:850px){#feeds{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:560px){#feeds{grid-template-columns:1fr}}
   [hidden]{display:none!important}
 </style>
 <main>
   <h1>Logo Tree administration</h1>
+  <section>
+    <h2>Traveler logo access</h2>
+    <form id="issue-logo-code">
+      <label>Traveler account email <input name="email" type="email" required></label>
+      <button type="submit">Create donation code</button>
+      <output id="issued-logo-code" aria-live="polite"></output>
+    </form>
+    <form id="attach-traveler-feed">
+      <label>Feed submission code <input name="code" required></label>
+      <label>Imported custom feed ID <input name="feedId" required></label>
+      <button type="submit">Publish traveler feed</button>
+      <output id="attached-traveler-feed" aria-live="polite"></output>
+    </form>
+  </section>
   <section>
     <h2>Import a custom feed</h2>
     <form id="import">
@@ -50,6 +65,8 @@
       <label>Logo URL <input name="logoUrl" type="url" placeholder="https://"></label>
       <label>Product CSV <input name="file" type="file" accept=".csv,text/csv" required></label>
       <small>UTF-8 CSV: product_id, title, image_url. Optional: product_url, price, currency, sku.</small>
+      <label>Traveler submission code <input name="travelerCode" autocomplete="off"></label>
+      <small>For a traveler feed, enter their submission code to publish without a top placement.</small>
       <button>Import CSV</button>
       <output id="import-status" role="status"></output>
     </form>
@@ -71,7 +88,7 @@
   const node = (tag, value) => Object.assign(document.createElement(tag), {textContent:value ?? ''});
   const byId = id => document.getElementById(id);
   let feeds = [];
-  const feedsPerPage=20;
+  const feedsPerPage=30;
   let feedPage=0;
   let demoArt;
   function previewUrl(feed, state, layer) {
@@ -320,15 +337,44 @@
       updateLogoSource();
       status.textContent = result.products + ' imported · building mosaics…';
       try {
-        await request('/adm/feeds/publish',{id:result.id});
-        status.textContent=result.products+' products imported. Feed published at the top.';
+        const code = data.get('travelerCode').trim();
+        if (code) {
+          await request('/adm/logo-access/attach',{feedId:result.id,code});
+          status.textContent=result.products+' products imported. Traveler feed published.';
+        } else {
+          await request('/adm/feeds/publish',{id:result.id});
+          status.textContent=result.products+' products imported. Feed published at the top.';
+        }
       }catch(error){
-        status.textContent='Feed imported. Publication failed: '+error.message;
+        status.textContent='Feed '+result.id+' imported. Publication failed: '+error.message;
       }
       await refresh();
     } catch(error) { status.textContent = error.message; }
     finally { button.disabled = false; }
   };
+  for (const [formId, outputId, action] of [
+    ['issue-logo-code','issued-logo-code','issue'],
+    ['attach-traveler-feed','attached-traveler-feed','attach'],
+  ]) {
+    byId(formId).addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector('button');
+      const output = byId(outputId);
+      button.disabled = true;
+      output.textContent = '';
+      try {
+        const data = Object.fromEntries(new FormData(form));
+        const result = await request('/adm/logo-access/' + action, data);
+        output.textContent = result.code || 'Feed linked to traveler.';
+        if (action === 'attach') await refresh();
+      } catch (error) {
+        output.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
   refresh().catch(error => { byId('listing-status').textContent = error.message; });
 </script>
 </html>

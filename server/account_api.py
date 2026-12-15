@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 import feed_admin
+import profile_logo
 
 ORIGIN = os.getenv("ACCOUNT_ORIGIN", "https://logotree.basturma.kiev.ua")
 DB = os.getenv("ACCOUNT_DB", "/var/lib/logotree-account/accounts.sqlite3")
@@ -93,6 +94,7 @@ def database():
 def init():
     with database() as db:
         feed_admin.init(db)
+        profile_logo.init(db)
         feed_admin.seed_demos(db, RELEASE_BUILD / "demo-feeds.json")
         db.executescript("""
             CREATE TABLE IF NOT EXISTS account (
@@ -245,6 +247,43 @@ class Handler(BaseHTTPRequestHandler):
                        (player, encoded))
         return self.reply(payload={"saved": True})
 
+    def logo_access(self, action):
+        player, _ = self.game_player()
+        if not player.startswith("account:"):
+            return self.reply(401, {"signedIn": False, "error": "Sign in to manage your logo."})
+        account_id = player.removeprefix("account:")
+        if self.command in ("GET", "HEAD"):
+            with database() as db:
+                return self.reply(payload=profile_logo.status(db, account_id))
+        if self.headers.get("Origin") != ORIGIN:
+            return self.reply(403, {"error": "Request origin is invalid."})
+        if action == "redeem" and self.rate_limited("logo-code:" + account_id, 12):
+            return self.reply(429, {"error": "Try again in a few minutes."})
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 2048:
+                raise ValueError("Invalid request size.")
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError("Invalid request.")
+            with database() as db:
+                db.execute("BEGIN IMMEDIATE")
+                placed = None
+                if action == "redeem":
+                    profile_logo.redeem(db, account_id, data.get("code"), digest)
+                elif action == "submission":
+                    profile_logo.submission_code(db, account_id)
+                elif action == "promote":
+                    placed = profile_logo.promote(db, account_id)
+                else:
+                    return self.reply(404)
+                result = profile_logo.status(db, account_id)
+                if placed is not None:
+                    result["placed"] = placed
+            return self.reply(payload=result)
+        except ValueError as exc:
+            return self.reply(400, {"error": str(exc)})
+
     def release_page(self, path, focus_logo=None):
         filename, mode = PAGES[path]
         try:
@@ -394,6 +433,26 @@ class Handler(BaseHTTPRequestHandler):
                     if not 0 < size <= 16 * 1024 * 1024:
                         return self.reply(413, {"error": "Feed request is too large."})
                     data = json.loads(self.rfile.read(size))
+                    if url.path in ("/adm/logo-access/issue", "/adm/logo-access/attach"):
+                        if url.path.endswith("/issue"):
+                            code = profile_logo.issue_code(db, data["email"], digest)
+                            db.commit()
+                            return self.reply(201, {"code": code})
+                        feed_id = data["feedId"]
+                        feed = next((entry for entry in feed_admin.list_feeds(db)
+                                     if entry["id"] == feed_id and entry["source"] == "custom"), None)
+                        if not feed or feed_id == "legacy" or feed_admin.DEMO_ID.fullmatch(feed_id):
+                            raise ValueError("Select an imported custom feed.")
+                        if not feed["enabled"] or not db.execute(
+                            "SELECT 1 FROM logo_demo_render WHERE feed_id=? AND state='published'", (feed_id,)
+                        ).fetchone():
+                            feed_admin.publish_feed(db, feed)
+                        else:
+                            db.execute("BEGIN IMMEDIATE")
+                        profile_logo.attach_feed(db, data["code"], feed_id)
+                        feed_admin.refresh_capacity(db)
+                        db.commit()
+                        return self.reply(payload={"ok": True})
                     if url.path in ("/adm/feeds/publish", "/adm/feeds/delete", "/adm/feeds/placement"):
                         feed_id = data["id"]
                         feeds = (feed_admin.rakuten_feeds(db) if feed_id.startswith("rakuten:")
@@ -416,6 +475,7 @@ class Handler(BaseHTTPRequestHandler):
                             ).fetchone():
                                 feed_admin.publish_feed(db, feed)
                             db.execute("UPDATE logo_feed SET enabled=? WHERE id=?", (placement!="inactive",feed_id))
+                            db.execute("DELETE FROM profile_logo_promotions WHERE feed_id=?", (feed_id,))
                             if placement!="inactive":
                                 db.execute("INSERT OR REPLACE INTO logo_feed_placement VALUES (?,?)", (feed_id,placement))
                             feed_admin.refresh_capacity(db)
@@ -537,6 +597,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.admin(url)
         if url.path == "/auth/progress":
             return self.game_progress()
+        if url.path == "/auth/logo-access":
+            return self.logo_access("")
         if url.path in PAGES:
             return self.release_page(url.path)
         if url.path == "/game/office/index.html":
@@ -650,6 +712,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.admin(url)
         if path == "/auth/progress":
             return self.game_progress()
+        if path.startswith("/auth/logo-access/"):
+            return self.logo_access(path.rsplit("/", 1)[-1])
         if self.headers.get("Origin") != ORIGIN:
             return self.reply(403, {"error": "Request origin is invalid."})
         if path == "/auth/logout":

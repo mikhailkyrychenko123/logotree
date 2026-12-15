@@ -1,3 +1,23 @@
+.branch-occupied-pin .branch-battle-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid #d5ad66;
+  border-radius: 50%;
+  background: #fff4dc;
+  color: #70511f;
+  pointer-events: none;
+}
+
+.branch-occupied-pin .branch-battle-badge svg {
+  width: 10px;
+  height: 10px;
+}
+
 .balloon-flight-layer .flight-landing-pin {
   min-height: 23px;
   padding: 1px 4px;
@@ -5,6 +25,10 @@
 }
 
 @media (max-width: 800px), (max-width: 960px) and (pointer: coarse) {
+  .lo-workbook::before {
+    content: none;
+  }
+
   body.lo-workbook:not([data-workbook-mode="make"]) {
     display: flex;
     flex-direction: column;
@@ -73,8 +97,27 @@
     min-height: 0;
   }
 
-  .lo-workbook:not([data-workbook-mode="make"]) > .wb-book {
+  .lo-workbook > .wb-book {
+    padding-inline: 6px;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .lo-workbook .wb-pages {
+    width: 100%;
+  }
+
+  .lo-workbook .wb-pages button {
+    flex: 1 0 auto;
+    min-height: 40px;
+    padding-inline: 6px;
+  }
+
+  .lo-workbook .wb-book .top-status {
     display: none;
+  }
+
+  .lo-workbook .wb-save-progress {
+    bottom: calc(50px + env(safe-area-inset-bottom, 0px));
   }
 
   .lo-workbook:not([data-workbook-mode="make"]) #productLoadStatus:not([hidden]) {

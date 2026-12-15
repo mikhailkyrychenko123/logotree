@@ -17,6 +17,30 @@ def rewrite(source, relative):
                          "balloon-flight-workbook-v6-edge-menu.js"}:
         source = source.replace("new URLSearchParams(location.search)", "new URLSearchParams(window.logoTreeOptions)")
     if relative.name == "index-workbook-v6-modes-v13.js":
+        resize_observer = (
+            "if(t&&typeof ResizeObserver<`u`){let e=t.clientWidth,n=t.clientHeight,r=new ResizeObserver(t=>"
+            "{let r=t[0]?.contentRect;if(!r)return;let i=Math.round(r.width),a=Math.round(r.height);"
+            "(i!==e||a!==n)&&(e=i,n=a,this.drawTree(!1))});r.observe(t),"
+            "this.events.once(J.Scenes.Events.SHUTDOWN,()=>r.disconnect())}"
+        )
+        if resize_observer not in source:
+            raise ValueError("Workbook viewport resize handler changed.")
+        source = source.replace(resize_observer, """if(t&&typeof ResizeObserver!=='undefined'){
+  const syncViewport=()=>{
+    const width=t.clientWidth,height=t.clientHeight;
+    if(!width||!height)return;
+    if(Math.abs(this.scale.width-width)<1&&Math.abs(this.scale.height-height)<1)return;
+    this.scale.setParentSize(width,height);
+    if(Math.abs(this.scale.width-width)>=1||Math.abs(this.scale.height-height)>=1){
+      this.scale.resize(width,height);
+    }
+    this.drawTree(false);
+  };
+  const observer=new ResizeObserver(syncViewport);
+  observer.observe(t);
+  syncViewport();
+  this.events.once(J.Scenes.Events.SHUTDOWN,()=>observer.disconnect());
+}""", 1)
         source = source.replace("return[...e,...t]}var Fe=", """
 const all=[...e,...t],active=window.logoTreeBoot?.demoFeeds;
 const registry=window.logoTreeBoot?.treeFeeds;
@@ -147,6 +171,17 @@ let c=plotGeometry.map(({logo:e,index:t,side:n,attach:r,width:i,height:a,x:o,y:s
                                 "t=window.logoTreeBoot?.focusLogo||e.searchParams.get(`l`)||e.searchParams.get(`logo`);return t?Zn", 1)
         source = source.replace("fetch(workbookMosaicVersion(n.mappingUrl),{cache:`force-cache`})",
                                 "fetch(workbookMosaicVersion(n.detailMappingUrl||n.mappingUrl),{cache:`force-cache`})", 1)
+        detail_grid = Path(__file__).with_name("release_detail_grid.js").read_text(encoding="utf-8")
+        source = source.replace("function Hn(e){", detail_grid + "\nfunction Hn(e){", 1)
+        source = source.replace("if(!t.retained)return;if(t.mapping=i,dn()",
+                                "if(!t.retained)return;i=makeLargerProductTiles(i);if(t.mapping=i,dn()", 1)
+        source = source.replace("e.tree={...e.tree,cellSize:t.cellSize,productsByCell:i",
+                                "e.tree={...e.tree,galleryProducts:t.galleryProducts,cellSize:t.cellSize,productsByCell:i", 1)
+        source = source.replace("let t=[...new Map([...e.tree.productsByCell.values()].map(e=>[e.key,e])).values()]",
+                                "let t=[...new Map((e.tree.galleryProducts||[...e.tree.productsByCell.values()]).map(e=>[e.key,e])).values()]", 1)
+        source = source.replace("tileTintColors:Nn(t.tileTintColors),tileTintAlpha:Nn(t.tileTintAlpha)",
+                                "tileTintColors:t.tileTintColors instanceof Uint8Array?t.tileTintColors:Nn(t.tileTintColors),"
+                                "tileTintAlpha:t.tileTintAlpha instanceof Uint8Array?t.tileTintAlpha:Nn(t.tileTintAlpha)", 1)
         # Inspecting a tile opens a modal while keeping its detailed logo focused.
         # Clearing focus here also evicts the detailed thumbnails at the same zoom.
         tile_click = "this.clearFocusForClick(t.id);let n=this.cameras.main.getWorldPoint(e.x,e.y);this.callbacks.activate(t,n.x,n.y,this.cameras.main.zoom,`tile`)"
@@ -210,7 +245,15 @@ function Mr(e){""", 1)
                                 "Or([s.merchantId,formatProductSku(s)].filter(Boolean).join(` · `))+`</small><p class=\"tooltip-price\">", 1)
         source = source.replace('$e(`candidateLimit`,100,1e3,50)', '$e(`candidateLimit`,10,500,10)')
         source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=8"')
-        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=9')
+        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=11')
+        source = source.replace(
+            "getLogos(){return $.logos.slice(0,20).map(logo=>({id:logo.id,name:logo.name,thumb:logo.galleryPreview||=En(logo.canvas,72)}));},",
+            """getLogos(){
+   return $.logos.slice(-20).reverse().map(logo=>{
+     const published=window.logoTreeBoot?.feedMosaics?.[logo.id]?.layers.overview.url;
+     return {id:logo.id,name:logo.name,thumb:published||(logo.galleryPreview||=En(logo.canvas,72))};
+   });
+ },""", 1)
         original = 'n.replaceChildren();for(let e of t.slice(0,80)){'
         replacement = '''n.replaceChildren();const pageSize=24, more=document.createElement("button");
 more.type="button";more.className="search-more";let shown=0;
@@ -281,6 +324,30 @@ shown=Math.min(shown+pageSize,t.length);
 if(shown<t.length){more.textContent="Load more · "+shown+" of "+t.length;n.append(more);}
 };more.onclick=appendPage;appendPage();Yn(`brandModal`)''', 1)
     if relative.name == "balloon-flight-workbook-v6-edge-menu.js":
+        battle_icon = re.search(r'<button data-battle[^>]*><span[^>]*>(<svg[^<]*<path[^>]*></svg>)', source)
+        if not battle_icon:
+            raise ValueError("Battle menu icon was not found.")
+        source = source.replace(
+            "pin.title='Moor at occupied branch '+anchor.number;",
+            "pin.title='Moor at occupied branch '+anchor.number+' · Battle';", 1)
+        source = source.replace(
+            "      pin.addEventListener('click',()=>this.stopAndMoor(anchors.find",
+            f"""      pin.insertAdjacentHTML('beforeend','<span class="branch-battle-badge" aria-hidden="true">{battle_icon[1]}</span>');
+      pin.addEventListener('click',()=>this.stopAndMoor(anchors.find""", 1)
+        source = source.replace(
+            "crowEnabled=new URLSearchParams(window.logoTreeOptions).get('crows')==='1';",
+            """crowEnabled=window.logoTreeBoot?.mode==='game';
+setFlightObjectsVisible(visible){
+  this.giftsRoot.hidden=!visible;
+  if(this.flyingCrow)this.flyingCrow.node.hidden=!visible;
+}""", 1)
+        source = source.replace("  this.stage='choosing';",
+                                "  this.stage='choosing';\n  this.setFlightObjectsVisible(false);", 1)
+        source = source.replace("    this.stage='flying';",
+                                "    this.stage='flying';\n    this.setFlightObjectsVisible(true);", 1)
+        source = source.replace("  this.stage='flying';\n  this.lastAnchorScreen",
+                                "  this.stage='flying';\n  this.setFlightObjectsVisible(true);\n  this.lastAnchorScreen", 1)
+        source = source.replace("(Math.random()-.5)*92", "(Math.random()-.5)*56", 1)
         source = source.replace('<button class="flight-exit" type="button">Exit flight</button>',
                                 '<button class="flight-control flight-step-up" type="button">↑ Up</button>'
                                 '<button class="flight-control flight-step-down" type="button">↓ Down</button>', 1)
@@ -423,12 +490,56 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=30"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=34"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=3"')
-        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=4"')
+        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=6"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
+    if relative.as_posix() == OFFICE + "/traveler-profile-v6.css":
+        source = source.replace("grid-template-columns: repeat(3, minmax(0, 1fr))",
+                                "grid-template-columns: repeat(4, minmax(0, 1fr))", 1)
     if relative.as_posix() == OFFICE + "/index.html":
+        source = source.replace('href="./traveler-profile-v6.css"',
+                                'href="./traveler-profile-v6.css?v=2"', 1)
+        source = source.replace('<details class="profile-access"><summary>Have an access code?</summary>',
+                                '<details class="profile-access" id="profileCodeEntry"><summary>Have an access code?</summary>', 1)
+        source = source.replace('Use a personal access code to unlock avatar uploads and manage an approved logo.',
+                                'Enter the code you received by email to unlock logo submissions and top placements.', 1)
+        source = source.replace('</nav>\n      <section id="identityPanelName"', '''  <button class="identity-tab" id="identityTabSupport" type="button" role="tab" aria-controls="identityPanelSupport" aria-selected="false" data-panel="identityPanelSupport">DONATE</button>
+      </nav>
+      <section id="identityPanelSupport" class="identity-panel" role="tabpanel" aria-labelledby="identityTabSupport" hidden>
+        <h3>Support Logo Tree and unlock your logo</h3>
+        <p><a href="https://www.privat24.ua/send/k4hk0" target="_blank" rel="noopener noreferrer">Donate $9.89 via Privat24</a>, then email a screenshot of your receipt to
+          <a href="mailto:basturmakievua@gmail.com?subject=Logo%20Tree%20donation">basturmakievua@gmail.com</a>. Include the email address you use for Logo Tree so we can send you a code for your account.</p>
+        <p>Your code lets you submit and replace your logo and includes two moves to the top of the tree. You choose when to use them.</p>
+        <button class="identity-small-button primary" type="button" onclick="const entry=document.getElementById('profileCodeEntry');entry.open=true;document.getElementById('identityCodeInput').focus()">I have a code</button>
+      </section>
+      <section id="identityPanelName"''', 1)
+        source = source.replace('Your brand logo as a separate PNG or SVG, or a direct link to it.',
+                                'Your brand logo as a separate PNG, JPEG or WebP, or a direct link to it.', 1)
+        source = source.replace('</ul></div>\n        <div id="profileFeedRequest"', '''</ul>
+          <img src="/release-assets/profile-feed-example.png" width="920" height="166" style="width:100%;height:auto" alt="Sample CSV columns: product_id, title, image_url, product_url, price, currency, sku. The last four columns are optional.">
+          <p><a href="/release-assets/profile-feed-sample.csv" download="logo-tree-feed-sample.csv">Download the sample CSV</a></p>
+        </div>
+        <div id="profileFeedRequest"''', 1)
+        source = source.replace('mikhail.kyrychenko@gmail.com', 'basturmakievua@gmail.com')
+        source = source.replace('<button id="identityBoostButton" class="identity-small-button primary" type="button">',
+                                '<p id="profileBoostAvailability"></p><button id="identityBoostButton" class="identity-small-button primary" type="button" disabled>', 1)
+        source = source.replace('<p id="identityBoostMessage" class="identity-message" role="status"></p>',
+                                '<p id="identityBoostMessage" class="identity-message" role="status"></p>\n'
+                                '        <a id="profileViewPromotedLogo" target="_top" hidden>View your logo on the tree</a>', 1)
+        source = source.replace('Avatar changes unlock at 300 LP, or instantly with your personal access code.',
+                                'Avatar changes unlock at 300 LP.', 1)
+        source = re.sub(r'\n        const feedRequest=document\.getElementById\("profileFeedRequest"\);.*?\n        document\.getElementById\("identityNameInput"\)',
+                        '\n        document.getElementById("identityNameInput")', source, count=1, flags=re.S)
+        source = re.sub(r'\n        document\.getElementById\("identityBoostButton"\)\.disabled=.*?\n        document\.getElementById\("profileEntry"\)\.setAttribute\("title"',
+                        '\n        document.getElementById("profileEntry").setAttribute("title"', source, count=1, flags=re.S)
+        source = re.sub(r'\n      function applyIdentityCode\(event\).*?\n      function setAvatarTile',
+                        '\n      function setAvatarTile', source, count=1, flags=re.S)
+        source = re.sub(r'^.*const PROFILE_ACCESS_CODE = .*;\n', '', source, count=1, flags=re.M)
+        source = source.replace('      document.getElementById("identityCodeForm").addEventListener("submit",applyIdentityCode);\n', '', 1)
+        source = source.replace('      document.getElementById("identityBoostButton").addEventListener("click",placeIdentityLogo);\n', '', 1)
+        source = source.replace('</body>', '<script src="/release-assets/profile-logo.js?v=1"></script>\n</body>', 1)
         source = source.replace('<form id="identityNameForm">', '''<p><a class="identity-small-button" style="display:inline-flex;align-items:center;text-decoration:none" href="/account/" target="_top">ACCOUNT SETTINGS</a>
         <button class="identity-small-button primary" id="identityLogout" type="button" hidden>LOG OUT</button></p>
         <form id="identityNameForm">''')
@@ -464,6 +575,8 @@ def build(output):
         target.parent.mkdir(parents=True, exist_ok=True)
         if item.suffix in {".html", ".js"}:
             target.write_text(rewrite(item.read_text(encoding="utf-8"), relative), encoding="utf-8")
+        elif relative.as_posix() == OFFICE + "/traveler-profile-v6.css":
+            target.write_bytes(rewrite(item.read_bytes().decode("utf-8"), relative).encode("utf-8"))
         elif relative.as_posix() == "assets/workbook-modes-v15.css":
             css = item.read_text(encoding="utf-8")
             mobile_css = Path(__file__).with_name("release_mobile.css").read_text(encoding="utf-8")
@@ -485,6 +598,9 @@ def build(output):
         else:
             shutil.copyfile(item, target)
     shutil.copyfile(Path(__file__).with_name("release_progress.js"), output / "progress.js")
+    shutil.copyfile(Path(__file__).with_name("release_profile_logo.js"), output / "profile-logo.js")
+    for name in ("profile-feed-sample.csv", "profile-feed-example.png"):
+        shutil.copyfile(Path(__file__).with_name(name), output / name)
     bundle = (SOURCE / "assets/index-workbook-v6-modes-v13.js").read_text(encoding="utf-8")
     start = bundle.index(",Te=`IBM.") + 1
     end = bundle.index("var Fe=", start)

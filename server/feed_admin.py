@@ -133,6 +133,10 @@ def init(db):
             feed_id TEXT PRIMARY KEY, placement TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS logo_feed_deleted (feed_id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS profile_logo_promotions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            feed_id TEXT NOT NULL UNIQUE
+        );
         CREATE TABLE IF NOT EXISTS logo_plot_capacity (id INTEGER PRIMARY KEY, count INTEGER NOT NULL);
         INSERT OR IGNORE INTO logo_plot_capacity VALUES (1,130);
     """)
@@ -428,8 +432,10 @@ def tree_feeds(db):
     rows = db.execute("""
         SELECT f.id,f.name,COALESCE(p.placement,'active'),d.position
         FROM logo_feed f LEFT JOIN logo_feed_placement p ON p.feed_id=f.id
-        LEFT JOIN logo_demo_order d ON d.feed_id=f.id WHERE f.enabled=1
-        ORDER BY CASE p.placement WHEN 'bottom' THEN 0 WHEN 'top' THEN 2 ELSE 1 END,
+        LEFT JOIN logo_demo_order d ON d.feed_id=f.id
+        LEFT JOIN profile_logo_promotions b ON b.feed_id=f.id WHERE f.enabled=1
+        ORDER BY CASE WHEN b.id IS NOT NULL THEN 3 WHEN p.placement='bottom' THEN 0
+                      WHEN p.placement='top' THEN 2 ELSE 1 END, b.id,
                  COALESCE(d.position,999999),f.rowid
     """)
     return [{"id": key, "name": name, "demo": position is not None}
@@ -444,6 +450,7 @@ def delete_feed(db, feed_id):
     if feed_id == "legacy":
         raise ValueError("The legacy catalog cannot be removed.")
     db.execute("INSERT OR IGNORE INTO logo_feed_deleted VALUES (?)", (feed_id,))
+    db.execute("DELETE FROM profile_logo_promotions WHERE feed_id=?", (feed_id,))
     for table in ("logo_feed_product", "logo_feed_image", "logo_demo_render", "logo_demo_order", "logo_feed_placement"):
         db.execute(f"DELETE FROM {table} WHERE feed_id=?", (feed_id,))
     db.execute("DELETE FROM logo_feed WHERE id=?", (feed_id,))
