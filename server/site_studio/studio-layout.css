@@ -154,3 +154,10 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
  .studio-shell .widget-feed{padding-block:7px;border-top:1px solid #cfdfd2;border-bottom:1px solid #cfdfd2}
 }
 @media(prefers-reduced-motion:reduce){.studio-shell *{scroll-behavior:auto!important;transition:none!important}}
+
+.studio-shell .preview-viewport{height:clamp(240px,56dvh,760px);min-height:0;overflow:auto}
+.studio-shell #widget{display:flex;min-height:100%;align-items:safe center}
+.studio-shell .widget-surface{width:100%;min-height:0}
+@media(min-width:801px){
+ .studio-shell .preview{position:sticky;top:12px}
+}

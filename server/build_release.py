@@ -75,6 +75,16 @@ ensureTreeGroundArt(rootY){
                                 "e.style.transform=i,this.updateTreeGroundViewport(),this.treeLabelSvg&&", 1)
         source = source.replace("update(e,t){if(!this.logos.length||this.diagnosticMode===`empty`)return;this.cullingElapsed+=t;",
                                 "update(e,t){if(!this.logos.length||this.diagnosticMode===`empty`)return;this.ensureTreeGroundArt(this.lastTreeRootY);this.updateTreeGroundViewport();this.cullingElapsed+=t;", 1)
+        source = source.replace("getFlightPathPosition(e){", """getFlightPathPosition(e){
+  if(e<0&&Number.isFinite(this.lastTreeRootY)){
+    const root=this.getFlightPathPosition(0);
+    if(root){
+      const blend=Math.min(1,-e/.035);
+      return {...root,x:root.x+(this.lastTreeRootX-root.x)*blend,
+        y:root.y+(this.lastTreeRootY+this.treeGroundHeight()*.18-root.y)*blend};
+    }
+  }
+""", 1)
         canvas_background = "backgroundColor:`#ffffff`,transparent:Ye!==`tiles`"
         if canvas_background not in source:
             raise ValueError("Workbook canvas transparency setting changed.")
@@ -444,13 +454,14 @@ setFlightObjectsVisible(visible){
     this.controls.querySelector('.flight-step-'+name).addEventListener('click',()=>{
       if(this.stage==='parked'||this.stage==='choosing')this.resumeFlight();
       if(this.stage!=='flying')return;
-      this.treeJourney={from:this.progress,to:endpoint,started:performance.now()};
+      this.treeJourney={from:this.progress,to:endpoint===0?-.035:1,started:performance.now()};
       this.lateral=this.verticalOffset=0;
     });
   }
 """, 1)
         source = source.replace("resumeFlight(){\n  if(this.destroyed)return;",
                                 "resumeFlight(){\n  if(this.destroyed)return;\n  this.treeJourney=null;", 1)
+        source = source.replace("progress=.015", "progress=-.035", 1)
         source = source.replace("this.progress+=e*(this.thrustHeld?.027:.009);",
                                  """this.updateTreeTravel(e);
 """, 1)
@@ -557,16 +568,43 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
     source = source.replace("new URL('./" + OFFICE + "/index.html', location.href)",
                             "new URL('/game/office/', location.origin)")
     if relative.name == "workbook-modes-v13.js":
+        source = source.replace("  let mode;", """  const flightRequestedAtEntry=new URLSearchParams(window.logoTreeOptions).get('flight')!=='0';
+  window.logoTreeFlightStarted=false;
+  window.logoTreeFlightRequested=false;
+  const launchButton=element('button','wb-flight-launch','Start flight  →');
+  launchButton.type='button';launchButton.hidden=true;
+  const loadingMessage=document.querySelector('#loadingOverlay .loading-message');
+  loadingMessage?.append(launchButton);
+  function showFlightReady(){
+    const overlay=document.getElementById('loadingOverlay');
+    if(!overlay||!window.logoTreeFlightRequested||window.logoTreeFlightStarted)return;
+    overlay.classList.remove('hidden','inline');overlay.classList.add('ready');
+    const spinner=overlay.querySelector('.spinner');if(spinner)spinner.hidden=true;
+    const title=overlay.querySelector('strong');if(title)title.textContent='Your flight is ready';
+    const note=document.getElementById('loadingText');if(note)note.textContent='Take a moment to explore the tree, then start when you are ready.';
+    launchButton.hidden=false;
+  }
+  window.addEventListener('logo-tree-flight-ready',showFlightReady);
+  launchButton.addEventListener('click',()=>{
+    window.logoTreeFlightStarted=true;
+    document.body.classList.add('wb-flight-launched');
+    api.setGame(true);
+    document.getElementById('loadingOverlay')?.classList.add('hidden');
+  });
+  let mode;""", 1)
         source = source.replace("    if(mode===next) return;",
                                 "    if(clicked&&next==='make'){location.assign('/free-for-your-site/');return;}\n"
                                 "    if(mode===next) return;", 1)
+        source = source.replace("    mode=next;", "    mode=next;\n    window.logoTreeFlightRequested=next==='game'&&!window.logoTreeBoot?.focusLogo&&(clicked||flightRequestedAtEntry);", 1)
+        source = source.replace("    updateGame();\n  }", "    updateGame();\n    if(window.logoTreeLoadReady&&window.logoTreeFlightRequested)showFlightReady();\n  }", 1)
         source = source.replace("  function clearSteering()", """  let treeJourney, settledEndpoint;
   for(const [label,endpoint] of [['↑ Up',1],['↓ Down',0]]){
     const button=element('button','wb-inline-action',label);
     button.type='button';
     button.onclick=()=>{
       const camera=scene.cameras?.main;
-      const point=scene.getFlightPathPosition(endpoint);
+      const pathPoint=scene.getFlightPathPosition(endpoint);
+      const point=endpoint===0&&pathPoint?{x:scene.lastTreeRootX??pathPoint.x,y:(scene.lastTreeRootY??pathPoint.y)+scene.treeGroundHeight()*.24}:pathPoint;
       if(!camera||!point)return;
       takeControl();
       cursor=undefined;
@@ -612,12 +650,13 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=40"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=41"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
-        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=12"')
-        source = source.replace('href="./assets/workbook-modes-v15.css?v=11"', 'href="./assets/workbook-modes-v15.css?v=12"')
+        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=13"')
+        source = source.replace('href="./assets/workbook-modes-v15.css?v=11"', 'href="./assets/workbook-modes-v15.css?v=13"')
+        source = source.replace('href="./assets/workbook-modes-v15.css?v=12"', 'href="./assets/workbook-modes-v15.css?v=13"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == "tree-flight-workbook-v6.html":
@@ -732,16 +771,36 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = source.replace("...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player",
                                 "...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),...window.logoTreeBoot.league,player")
     if relative.name == "index-workbook-v6-modes-v13.js":
-        startup_anchor = "try{lt&&Kn(`Preparing 130 test logos…`"
-        if startup_anchor not in source:
-            raise ValueError("Workbook startup loader anchor changed.")
-        source = source.replace(startup_anchor,
-            "await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,240))));" + startup_anchor, 1)
+        source = re.sub(r'(workbook-modes-v13\.js)(?:\?v=\d+)?(?=["`])', r'\1?v=41', source)
+        source = source.replace("function ft(){Ue", "function ft(){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted)return;Ue", 1)
+        source = source.replace("function Kn(e,t,n=!1){let r", "function Kn(e,t,n=!1){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted&&window.logoTreeLoadReady)return;let r", 1)
+        source = source.replace("./balloon-flight-workbook-v6-edge-menu.js`", "./balloon-flight-workbook-v6-edge-menu.js?v=41`")
         tree_batch = "for(let e of $.logos)e.tree=vr(e);"
         if tree_batch not in source:
             raise ValueError("Workbook logo tree startup loop changed.")
         source = source.replace(tree_batch,
             "for(let i=0;i<$.logos.length;i++){$.logos[i].tree=vr($.logos[i]);if((i+1)%12===0)await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))}", 1)
+        loader_hide = "function qn(){let e=Q(`loadingOverlay`);e.classList.add(`hidden`),e.classList.remove(`inline`)}"
+        if loader_hide not in source:
+            raise ValueError("Workbook loading overlay handler changed.")
+        source = source.replace(loader_hide, """function qn(){
+  let e=Q(`loadingOverlay`);
+  window.logoTreeLoadReady=true;
+  if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted){
+    e.classList.remove(`hidden`,`inline`);e.classList.add(`ready`);
+    e.querySelector(`.spinner`)?.setAttribute(`hidden`,``);
+    e.querySelector(`strong`).textContent=`Your flight is ready`;
+    Q(`loadingText`).textContent=`Take a moment to explore the tree, then start when you are ready.`;
+    window.dispatchEvent(new Event(`logo-tree-flight-ready`));
+    return;
+  }
+  e.classList.add(`hidden`);e.classList.remove(`inline`,`ready`);
+}""", 1)
+        start_flight_api = "setGame(enabled){\n   Ue=enabled;\n   if(enabled)ft();"
+        if start_flight_api not in source:
+            raise ValueError("Workbook flight startup API changed.")
+        source = source.replace(start_flight_api,
+            "setGame(enabled){\n   Ue=enabled;\n   if(enabled&&!(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted))ft();", 1)
     return source
 
 
@@ -781,7 +840,13 @@ def build(output):
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 4%);
   mask-image:linear-gradient(to bottom,transparent 0%,#000 4%);
 }
-.game-host .loading-overlay { overflow:hidden; background:#fff; -webkit-backdrop-filter:none; backdrop-filter:none; }
+.game-host .loading-overlay { overflow:hidden; background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; }
+.game-host #loadingOverlay:not(.hidden):not(.inline), body:not(.wb-flight-launched) .game-host #loadingOverlay:not(.hidden) { opacity:1; pointer-events:auto; background:#fff; z-index:50; }
+.game-host .loading-balloon { position:absolute; z-index:1; left:55%; top:50%; width:clamp(40px,9vh,78px); transform:translate(-50%,-90%); filter:drop-shadow(0 5px 6px #183a3744); pointer-events:none; }
+.game-host .wb-flight-launch { padding:10px 18px; border:1px solid #cca444; border-radius:999px; background:#ffe28a; color:#173d2b; font-weight:800; cursor:pointer; }
+.game-host #loadingOverlay.ready .loading-message { white-space:normal; width:max-content; border-radius:18px; }
+.game-host #loadingOverlay [hidden] { display:none!important; }
+body.wb-flight-launched .game-host .loading-art, body.wb-flight-launched .game-host .loading-balloon { display:none; }
 .game-host .loading-art { position:absolute; inset:0; display:block; width:100%; height:100%; }
 .game-host .loading-art img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; }
 .game-host .loading-message { position:absolute; z-index:1; left:50%; bottom:clamp(14px,4%,38px); transform:translateX(-50%); display:flex; align-items:center; gap:10px; max-width:calc(100% - 24px); padding:8px 13px; color:#31583c; border:1px solid #d7e5d5; border-radius:999px; background:#fffffff0; box-shadow:0 4px 16px #20352b18; white-space:nowrap; }
