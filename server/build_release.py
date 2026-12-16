@@ -649,8 +649,8 @@ def build(output):
             css = item.read_text(encoding="utf-8")
             mobile_css = Path(__file__).with_name("release_mobile.css").read_text(encoding="utf-8")
             target.write_text(css + """
-.wb-mini-league li { grid-template-columns:25px 32px minmax(0,1fr) auto; }
-.wb-mini-avatar { position:relative; width:32px; background-image:none; background-color:#f4ebd6; }
+.wb-mini-league li { grid-template-columns:25px 29px minmax(0,1fr) auto; }
+.wb-mini-avatar { position:relative; width:29px; background-image:none; background-color:#f4ebd6; }
 .wb-mini-avatar:not(:has(img))::before {
   content:"";
   position:absolute;

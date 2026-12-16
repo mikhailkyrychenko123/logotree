@@ -58,12 +58,11 @@
 
 /* Workbook-style section cards shared by the tree and site studio. */
 .lo-workbook .wb-fold { overflow:hidden; border-radius:15px; border-color:#d6e1d7; background:linear-gradient(110deg,#fffefa,#f8fbf7); box-shadow:0 5px 14px #244a3210; }
-.lo-workbook .wb-fold>summary { min-height:50px; justify-content:flex-start; padding:9px 12px; border-left:6px solid var(--fold-accent,#65a84e); }
-.lo-workbook .wb-fold[open]>summary { width:80%; margin:5px auto 7px; border-radius:12px; }
-.lo-workbook .wb-fold[open]>.wb-fold-body { width:90%; margin:0 auto; padding-inline:0; }
+.lo-workbook .wb-fold>summary { min-height:45px; justify-content:flex-start; padding:8px 12px; border-left:6px solid var(--fold-accent,#65a84e); }
+.lo-workbook .wb-fold[open]>summary { min-height:45px; width:auto; margin:0; border-radius:inherit; }
 .lo-workbook .wb-fold>summary::after { margin-left:auto; }
-.wb-fold-icon { display:grid; flex:none; width:33px; height:33px; place-items:center; border-radius:10px; color:var(--fold-accent,#4d8e54); background:color-mix(in srgb,var(--fold-accent,#65a84e),white 87%); }
-.wb-fold-icon svg { width:22px; height:22px; }
+.wb-fold-icon { display:grid; flex:none; width:29px; height:29px; place-items:center; border-radius:9px; color:var(--fold-accent,#4d8e54); background:color-mix(in srgb,var(--fold-accent,#65a84e),white 87%); }
+.wb-fold-icon svg { width:19px; height:19px; }
 .wb-fold-title { min-width:0; }
 .wb-mode-game.wb-league { --fold-accent:#ed8717; border-color:#e6a34d; box-shadow:0 5px 14px #9b5a1718; }
 .wb-mode-game.wb-league>summary { min-height:56px; color:#fff; background:linear-gradient(115deg,#fb9b21,#e8780b); border-left:0; }
@@ -89,7 +88,7 @@
 .wb-fold[data-section="stats"] { --fold-accent:#8469a9; }
 .wb-fold[data-section="help"] { --fold-accent:#3984a7; }
 .lo-workbook .wb-fold-body { padding-inline:12px; }
-.wb-mini-league { list-style:none; margin:0; padding:0; display:grid; gap:5px; }
+.wb-mini-league { list-style:none; margin:0; padding:0; display:grid; gap:4px; }
 .wb-mini-league li,.wb-ranked-logo {
   display:grid; grid-template-columns:25px 27px minmax(0,1fr) auto;
   gap:5px; align-items:center; min-width:0; font: 650 11px system-ui; text-align:left;
@@ -97,10 +96,13 @@
 .wb-mini-league li span:nth-child(3),.wb-ranked-logo span { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
 .wb-mini-league strong { font-size:10px; white-space:nowrap; }
 .wb-mini-avatar {
-  display:block; width:27px; aspect-ratio:1; border-radius:50%; overflow:hidden;
+  display:block; width:29px; aspect-ratio:1; border-radius:50%; overflow:hidden;
   background: url('../flight-league-preview-20261213-homes/office-map-test/units/storyboards/traveler-office-avatars-30.png') 0 0 / 600% 500%;
 }
 .wb-mini-avatar img { display:block; width:100%; height:100%; object-fit:cover; }
+.wb-ranked-logo { gap:4px; padding:2px 4px; }
+.wb-ranked-logo img { width:25px; height:23px; }
+.wb-game-stats { gap:4px; font-size:10px; }
 .wb-game-stats { display:grid; grid-template-columns:1fr auto; gap:5px; margin:0; font-size:11px; }
 .wb-game-stats dd { margin:0; font-weight:750; }
 .wb-ranked-logo {
