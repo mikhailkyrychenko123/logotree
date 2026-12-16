@@ -51,6 +51,29 @@ occasions.forEach(([label], index) => $('occasion').add(new Option(label, index)
 
 let source = 'shared', sharedCatalog, linkedCatalog, csvCatalog, photoFile;
 let generation = 0, current, dispose, timer;
+const examples = [
+  ['photo','A portrait for a campaign','Turn a photo of friends into a shoppable banner for a gift guide.'],
+  ['text','A headline made of products','Put a short sale message above the collection it promotes.'],
+  ['sphere','A collection visitors can spin','Let people rotate a new collection from every side.'],
+  ['silhouette','A bold shape for a landing page','Turn a landmark, profile or simple photo into a recognizable cutout.'],
+  ['palette','Shop the colors in a photo','Match the tones of an outfit or room to items from the feed.'],
+  ['occasion','Recommendations for a night out','Use a compact carousel to illustrate what to bring or buy.'],
+  ['snake','A game for a sale page','Let visitors collect product cards as they play.'],
+  ['tanks','An arcade corner for a campaign','Turn product cards into playable pieces for a short challenge.'],
+  ['traveler','An interactive fitting room','Dress a traveler with different product photos on the hat, jacket and trousers.'],
+];
+let slide = 0;
+
+function showExample(index) {
+  slide = (index+examples.length)%examples.length;
+  const [,title,description] = examples[slide];
+  $('example-picture').style.setProperty('--example-position', (slide%3)*50+'% '+Math.floor(slide/3)*50+'%');
+  $('example-picture').setAttribute('aria-label',title);
+  $('example-title').textContent=title;
+  $('example-text').textContent=description;
+  $('example-count').textContent=(slide+1)+' / '+examples.length;
+}
+
 const compact = product => {
   const trim = (value, length) => String(value ?? '').slice(0,length);
   return {id:trim(product.id,160), title:trim(product.title,200), imageUrl:publicUrl(trim(product.imageUrl,2200)),
@@ -360,7 +383,7 @@ for(const id of ['density','gap','tint','count','candidates','contrast','zoom','
   $(id).oninput=()=>{
     const unit=['tint','contrast','zoom','detail','saturation','brightness'].includes(id)?'%':id==='angle'?'°':['border','corners'].includes(id)?' px':'';
     $(id+'-value').value=$(id).value+unit;
-    if(id==='zoom') {autoFit=false;updatePresentation();return;}
+    if(id==='zoom') {autoFit=false;$('widget').querySelector('.widget-content')?.style.removeProperty('width');updatePresentation();return;}
     clearTimeout(timer);
     timer=setTimeout(generate,220);
   };
@@ -370,27 +393,29 @@ const viewport=document.querySelector('.preview-viewport');
 let autoFit=true;
 function fitPreview(){
   const content=$('widget').querySelector('.widget-content');
-  if(!autoFit||!current?.cells||!content)return;
-  const bounds=content.getBoundingClientRect();
+  if(!autoFit||!current||!content||!viewport.clientHeight)return;
+  const art=content.querySelector('.mosaic')||content;
+  viewport.scrollTo(0,0);
+  content.style.removeProperty('width');
+  content.style.setProperty('--widget-zoom',1);
+  const width=content.getBoundingClientRect().width;
+  const bounds=art.getBoundingClientRect();
   const zoom=$('zoom');
-  if(!bounds.height)return;
-  zoom.value=String(Math.max(10,Math.min(100,Math.floor(Number(zoom.value)*(viewport.clientHeight-42)/bounds.height))));
+  const heightScale=(viewport.clientHeight-48)/Math.max(1,bounds.height);
+  const widthScale=(viewport.clientWidth-24)/Math.max(1,bounds.width);
+  zoom.value=String(Math.max(10,Math.min(100,Math.floor(100*Math.min(heightScale,widthScale)))));
+  if(current.cells)content.style.width=width+'px';
   $('zoom-value').value=zoom.value+'%';
   updatePresentation();
 }
 $('fit-preview').onclick=()=>{autoFit=true;fitPreview();};
 new ResizeObserver(fitPreview).observe(viewport);
-viewport.addEventListener('wheel',event=>{
-  if(!current||event.ctrlKey||event.metaKey||!event.deltaY)return;
-  const zoom=$('zoom');
-  const next=Math.max(Number(zoom.min),Math.min(Number(zoom.max),Number(zoom.value)+(event.deltaY<0?10:-10)));
-  if(next===Number(zoom.value))return;
-  event.preventDefault();
-  zoom.value=String(next);zoom.oninput();
-},{passive:false});
+$('example-prev').onclick=()=>showExample(slide-1);
+$('example-next').onclick=()=>showExample(slide+1);
+showExample(0);
 
 function setActions(enabled) {
-  for (const id of ['fit-preview','jpeg','share','embed']) $(id).disabled=!enabled;
+  for (const id of ['fit-preview','zoom','jpeg','share','embed']) $(id).disabled=!enabled;
   if (!enabled) {
     for (const id of ['used-count','tile-count','source-count','build-time']) $(id).textContent='—';
   }

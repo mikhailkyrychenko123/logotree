@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/release-assets/studio.css?v=5">
 <link rel="stylesheet" href="/release-assets/assets/workbook-shell-v3.css?v=7">
 <link rel="stylesheet" href="/release-assets/assets/workbook-modes-v15.css?v=12">
-<link rel="stylesheet" href="/release-assets/studio-layout.css?v=4">
+<link rel="stylesheet" href="/release-assets/studio-layout.css?v=5">
 </head>
 <body class="studio-shell">
 <header class="topbar">
@@ -49,7 +49,6 @@
           <label for="brightness">Brightness <output id="brightness-value">100%</output></label><input id="brightness" type="range" min="70" max="130" value="100">
           <label for="border">Image border <output id="border-value">1 px</output></label><input id="border" type="range" min="0" max="5" value="1">
           <label for="corners">Corner radius <output id="corners-value">6 px</output></label><input id="corners" type="range" min="0" max="16" value="6">
-          <label for="zoom">Zoom <output id="zoom-value">100%</output></label><input id="zoom" type="range" min="10" max="230" step="1" value="100">
           <label for="hints">Product image hover</label><select id="hints"><option value="always">Always</option><option value="zoom">At 1.6× or higher</option><option value="click">Click only</option></select>
         </div></div>
       </details>
@@ -57,6 +56,10 @@
     <section class="preview tree-panel" aria-labelledby="preview-title">
       <div class="tree-toolbar" hidden><div hidden><h2>Studio controls</h2></div><div class="tree-tools"><div class="search-wrap"><input id="searchInput" placeholder="Find a company"><div id="searchResults" class="search-results"></div></div><button id="resetView" type="button">Tree top</button><button id="uploadBox" type="button">Upload</button><input id="logoName" type="text" aria-label="Widget format"></div></div>
       <div class="preview-head"><h2 id="preview-title">Preview</h2><div class="preview-actions"><button id="fit-preview" type="button" disabled>Fit preview</button><button id="jpeg" type="button" disabled>↓ &nbsp;Download JPEG</button><button id="share" type="button" disabled>♧ &nbsp;Share</button><button id="embed" class="primary" type="button" disabled>&lt;/&gt; &nbsp;Get embed code</button></div></div>
+      <div class="preview-tools">
+        <label for="zoom">Zoom <output id="zoom-value">100%</output></label>
+        <input id="zoom" type="range" min="10" max="230" step="1" value="100" disabled>
+      </div>
       <p id="status" role="status"></p>
       <div class="preview-viewport"><div id="widget"></div></div>
       <div id="embed-box" hidden><label for="embed-code">Paste this HTML into your site</label><textarea id="embed-code" rows="5" readonly></textarea><button id="copy" type="button">Copy code</button></div>
@@ -68,8 +71,9 @@
       </div>
     </section>
   </div>
+  <section class="example-slider" aria-labelledby="examples-title"><h2 id="examples-title">Widget examples</h2><div id="example-picture" role="img"></div><div class="example-caption"><button type="button" id="example-prev" aria-label="Previous use case">‹</button><div aria-live="polite"><strong id="example-title"></strong><p id="example-text"></p></div><button type="button" id="example-next" aria-label="Next use case">›</button><small id="example-count" class="example-dots" aria-hidden="true"></small></div></section>
 </main>
 <script type="module" src="/release-assets/assets/workbook-shell-v3.js?v=7"></script>
 <script type="module" src="/release-assets/studio-shell.js?v=5"></script>
-<script type="module" src="/release-assets/studio.js?v=7"></script>
+<script type="module" src="/release-assets/studio.js?v=8"></script>
 </body></html>

@@ -155,9 +155,25 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 }
 @media(prefers-reduced-motion:reduce){.studio-shell *{scroll-behavior:auto!important;transition:none!important}}
 
-.studio-shell .preview-viewport{height:clamp(240px,56dvh,760px);min-height:0;overflow:auto}
+
+.studio-shell .preview-tools{display:flex;align-items:center;gap:12px;margin-bottom:8px;font-size:13px}
+.studio-shell .preview-tools label{display:flex;gap:8px}
+.studio-shell .preview-tools input{width:min(180px,48%);margin:0;accent-color:#17683d}
+.studio-shell .preview-viewport{height:clamp(220px,58dvh,760px);min-height:0;overflow:auto;overscroll-behavior:auto}
 .studio-shell #widget{display:flex;min-height:100%;align-items:safe center}
 .studio-shell .widget-surface{width:100%;min-height:0}
-@media(min-width:801px){
- .studio-shell .preview{position:sticky;top:12px}
+.studio-shell .widget-content{margin-inline:auto}
+.studio-shell .example-slider{overflow:hidden;margin-top:18px}
+.studio-shell .example-slider h2{padding:12px 16px;margin:0}
+.studio-shell #example-picture{aspect-ratio:1.7;max-height:420px}
+.studio-shell .studio-bottom-row{grid-template-columns:repeat(auto-fit,minmax(134px,1fr))}
+@media(min-width:801px) and (min-height:600px){
+ .studio-shell .studio{--editor-height:calc(100dvh - 145px)}
+ .studio-shell .workbench{align-items:stretch}
+ .studio-shell .settings{max-height:var(--editor-height);overflow:auto;scrollbar-gutter:stable}
+ .studio-shell .preview{display:flex;flex-direction:column;height:var(--editor-height);min-height:0;overflow:visible}
+ .studio-shell .preview-viewport{height:auto;flex:1 1 220px;min-height:100px}
+ .studio-shell .studio-bottom-row{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .studio-shell .studio-bottom-row .wb-fold-body{max-height:130px;overflow:auto}
+ .studio-shell #embed-box textarea{max-height:98px}
 }
