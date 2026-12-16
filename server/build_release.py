@@ -654,9 +654,10 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
-        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=13"')
-        source = source.replace('href="./assets/workbook-modes-v15.css?v=11"', 'href="./assets/workbook-modes-v15.css?v=13"')
-        source = source.replace('href="./assets/workbook-modes-v15.css?v=12"', 'href="./assets/workbook-modes-v15.css?v=13"')
+        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=14"')
+        source = source.replace('href="./assets/workbook-modes-v15.css?v=11"', 'href="./assets/workbook-modes-v15.css?v=14"')
+        source = source.replace('href="./assets/workbook-modes-v15.css?v=12"', 'href="./assets/workbook-modes-v15.css?v=14"')
+        source = source.replace('href="./assets/workbook-modes-v15.css?v=13"', 'href="./assets/workbook-modes-v15.css?v=14"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == "tree-flight-workbook-v6.html":

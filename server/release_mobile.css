@@ -213,7 +213,6 @@
 .loading-copy strong { font-size: 13px; }
 .loading-copy small { color: #6c8370; font-size: 10px; }
 
-.loading-overlay.inline .loading-art,
 .loading-overlay.inline::after { display: none; }
 
 .loading-overlay.inline .loading-message {
