@@ -195,6 +195,7 @@ a { color: inherit; }
 .auth-dialog::backdrop { background: #103f3090; backdrop-filter: blur(6px); }
 .account { position: relative; padding: 14px 30px 12px; }
 .auth-close { position: absolute; top: 11px; right: 12px; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; color: #4f6c57; border: 1px solid #d6e3d5; border-radius: 50%; background: #fff; font-size: 22px; line-height: 1; }
+.auth-close span { display: block; transform: translateY(-2px); }
 .auth-close:hover { background: #f0f5ea; }
 .account-heading { display: grid; justify-items: center; gap: 2px; margin: 0 36px 3px; text-align: center; }
 .account-brand { display: flex; align-items: center; gap: 6px; color: #0a6643; font-size: 17px; font-weight: 850; letter-spacing: -.04em; }

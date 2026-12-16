@@ -19,6 +19,10 @@ const icons = {
   battle: '<path d="m3 3 5 2 10 10-3 3L5 8 3 3Zm10 6 4-4 4-2-2 5-4 4M4 19l4-4m8 0 4 4m-5-4 4 4m-10-3-4 4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.4"/>',
   stats: '<path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/>',
+  league: '<path d="M12 2v11m0-7c-5-6-10-1-8 4 1 3 5 4 8 3m0-7c5-6 10-1 8 4-1 3-5 4-8 3m-3 8h6m-4-3h2"/>',
+  fleet: '<path d="m3 13 18-8-8 18-2-8-8-2Zm8 2 5-5"/>',
+  economy: '<ellipse cx="8" cy="6" rx="5" ry="2.5"/><path d="M3 6v4c0 1.4 2.2 2.5 5 2.5m-5-2.5v4c0 1.4 2.2 2.5 5 2.5m3-8c0-1.4 2.2-2.5 5-2.5s5 1.1 5 2.5-2.2 2.5-5 2.5c-1 0-1.9-.1-2.7-.4M11 10v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4m-10 4v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4Zm4 9v5m-4 2h8m-8-14H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4"/>',
   side: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/>',
   flight: '<path d="M8 17C3 12 3 3 12 3s9 9 4 14l-2 3h-4l-2-3Zm2 3v2h4v-2M12 3c-4 4-4 10 0 14 4-4 4-10 0-14Z"/>',
   search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/>'
@@ -39,8 +43,14 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   const sections = {};
   function fold(key, label, content, open = false) {
     const block = node('details', 'wb-fold');
+    block.dataset.section = key;
     block.open = open;
-    block.append(node('summary', '', label));
+    const summary = node('summary');
+    const symbol = ({ overview:'league', upload:'upload', economy:'economy', gallery:'trophy', help:'info', stats:'stats' })[key];
+    if (symbol) summary.innerHTML = '<span class="wb-fold-icon">' + icon(symbol) + '</span><span class="wb-fold-title"></span>';
+    else summary.append(node('span', 'wb-fold-title'));
+    summary.querySelector('.wb-fold-title').textContent = label;
+    block.append(summary);
     const body = node('div', 'wb-fold-body');
     body.append(...content);
     block.append(body);

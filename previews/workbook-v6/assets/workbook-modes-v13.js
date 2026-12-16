@@ -31,19 +31,31 @@ function setup(api) {
   const original = [...sidebar.querySelectorAll(':scope > .wb-fold')];
   original.find(block => block.querySelector('summary')?.textContent === 'Your tree')?.remove();
   const folds = new Map(original.filter(b => b.isConnected).map(b => [b.querySelector('summary').textContent, b]));
+  const panelPaths = {
+    league: '<path d="M12 2v11m0-7c-5-6-10-1-8 4 1 3 5 4 8 3m0-7c5-6 10-1 8 4-1 3-5 4-8 3m-3 8h6m-4-3h2"/>',
+    fleet: '<path d="m3 13 18-8-8 18-2-8-8-2Zm8 2 5-5"/>',
+    activity: '<path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4Zm4 9v5m-4 2h8m-8-14H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4"/>',
+    upload: '<path d="M7 17H5a4 4 0 0 1-1-8 6 6 0 0 1 11-2 5 5 0 0 1 2 10h-1m-4 3V10m-4 4 4-4 4 4"/>'
+  };
+  const sideIcon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + panelPaths[name] + '</svg>';
   const makeFold = (title, className, open = false) => {
     const block = element('details', 'wb-fold '+className);
-    block.append(element('summary', '', title), element('div', 'wb-fold-body'));
+    const symbol = className.includes('wb-league') ? 'league' : className.includes('wb-fleet') ? 'fleet' : className.includes('wb-activity') ? 'activity' : className.includes('wb-ranked') ? 'trophy' : className.includes('wb-maker') ? 'upload' : 'activity';
+    const summary = element('summary');
+    summary.innerHTML = '<span class="wb-fold-icon">' + sideIcon(symbol) + '</span><span class="wb-fold-title"></span>';
+    summary.querySelector('.wb-fold-title').textContent = title;
+    block.append(summary, element('div', 'wb-fold-body'));
     block.open = open;
     return block;
   };
-  const league = makeFold('Balloon League', 'wb-mode-game', true);
-  const fleet = makeFold('Your fleet', 'wb-mode-game');
-  const mapStats = makeFold('Branch activity', 'wb-mode-game');
+  const league = makeFold('Balloon League', 'wb-mode-game wb-league', true);
+  const fleet = makeFold('Your fleet', 'wb-mode-game wb-fleet');
+  const mapStats = makeFold('Branch activity', 'wb-mode-game wb-activity');
   sidebar.prepend(league, fleet, mapStats);
-  const ranked = makeFold('Top 20 logos on the tree', 'wb-mode-game');
+  const ranked = makeFold('Top 20 logos on the tree', 'wb-mode-game wb-ranked');
   (folds.get('Logos on the tree') || sidebar.lastElementChild).before(ranked);
-  const upload = makeFold('Add Your Free Image', 'wb-mode-maker', true);
+  const upload = makeFold('Add Your Free Image', 'wb-mode-maker wb-maker', true);
   sidebar.prepend(upload);
   const builder = createBuilder(upload.querySelector('.wb-fold-body'));
   builder.panel.hidden=true;
@@ -55,8 +67,15 @@ function setup(api) {
   ruler.setAttribute('role', 'tablist');
   ruler.setAttribute('aria-label', 'Workbook modes');
   const modes = [['game','Logo Game'],['tree','Logo Tree'],['make','Free for Your Site']];
+  const tabIcons = {
+    game: '<path d="M7 8h10a4 4 0 0 1 3.8 5l-.9 3a2 2 0 0 1-3.2 1l-2.2-1.7h-5L7.3 17a2 2 0 0 1-3.2-1l-.9-3A4 4 0 0 1 7 8Zm1 3v4m-2-2h4m6-1h.01M18 14h.01"/>',
+    tree: '<path d="M12 21V9m0 7C5 16 3 13 3 8c5 0 9 3 9 8Zm0 0c7 0 9-3 9-8-5 0-9 3-9 8Zm0-8c-3-2-3-5 0-7 3 2 3 5 0 7ZM8 22h8"/>',
+    make: '<path d="m8 8-5 4 5 4m8-8 5 4-5 4m-3-7-2 6"/>'
+  };
   const tabs = modes.map(([id,label]) => {
-    const tab = element('button', 'wb-mode-tab', label);
+    const tab = element('button', 'wb-mode-tab');
+    tab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + tabIcons[id] + '</svg><span></span>';
+    tab.querySelector('span').textContent = label;
     tab.type = 'button';
     tab.dataset.mode = id;
     tab.setAttribute('role','tab');

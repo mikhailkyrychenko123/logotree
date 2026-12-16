@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Free for Your Site · Logo Tree</title>
 <link rel="stylesheet" href="/release-assets/studio.css?v=4">
-<link rel="stylesheet" href="/release-assets/assets/workbook-shell-v3.css?v=5">
-<link rel="stylesheet" href="/release-assets/assets/workbook-modes-v15.css?v=6">
-<link rel="stylesheet" href="/release-assets/studio-layout.css?v=1">
+<link rel="stylesheet" href="/release-assets/assets/workbook-shell-v3.css?v=6">
+<link rel="stylesheet" href="/release-assets/assets/workbook-modes-v15.css?v=7">
+<link rel="stylesheet" href="/release-assets/studio-layout.css?v=2">
 </head>
 <body class="studio-shell">
 <header class="topbar">
@@ -18,7 +18,7 @@
   <div class="intro"><h1>Free for Your Site</h1><p>Turn product photos into artwork, a shopping guide or a game your visitors can play.</p></div>
   <div class="workbench workspace">
     <aside class="settings sidebar" id="studio-sidebar" aria-label="Widget settings">
-      <details class="wb-fold" open><summary>Build a widget</summary><div class="wb-fold-body">
+      <details class="wb-fold" open><summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 5 6-3 4 3 6-3v16l-6 3-4-3-6 3V5Zm6-3v16m4-13v16"/></svg></span><span class="wb-fold-title">Build a widget</span></summary><div class="wb-fold-body">
       <label for="mode">Format</label>
       <select id="mode">
         <optgroup label="Product artwork"><option value="photo">Photo mosaic</option><option value="text">Text mosaic</option><option value="sphere">3D product sphere</option><option value="silhouette">Photo silhouette</option><option value="palette">Photo palette shelf</option><option value="traveler">3D Outfit Trail</option></optgroup>
@@ -35,7 +35,7 @@
       <div id="photo-settings"><label for="image">Photo or logo</label><input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"><p class="hint">Up to 2 MB. The original stays in your browser.</p></div>
       <div id="text-settings" hidden><label for="text">Up to two words</label><input id="text" type="text" maxlength="26" value="HOT SALE"></div>
       </div></details>
-      <details id="fine-settings" class="wb-fold" open><summary>Fine settings</summary><div class="wb-fold-body">
+      <details id="fine-settings" class="wb-fold" open><summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg></span><span class="wb-fold-title">Fine settings</span></summary><div class="wb-fold-body">
         <div id="mosaic-settings">
         <label for="candidates">Product photo candidates <output id="candidates-value">300</output></label><input id="candidates" type="range" min="10" max="500" step="10" value="300"><label for="density">Tile size / density <output id="density-value">36</output></label><input id="density" type="range" min="20" max="64" value="36">
         <label for="gap">Tile gap <output id="gap-value">1</output></label><input id="gap" type="range" min="0" max="4" value="1">
@@ -55,7 +55,7 @@
         <label for="zoom">Zoom <output id="zoom-value">100%</output></label><input id="zoom" type="range" min="50" max="230" step="10" value="100">
         <label for="hints">Product image hover</label><select id="hints"><option value="always">Always</option><option value="zoom">At 1.6× or higher</option><option value="click">Click only</option></select>
       </div></details>
-      <details class="wb-fold"><summary>Preview statistics</summary><div class="wb-fold-body"><section class="metrics" aria-label="Preview statistics"><dl><div><dt>Frame rate</dt><dd id="fps">—</dd></div><div><dt>Products</dt><dd id="used-count">—</dd></div><div><dt>Photo tiles</dt><dd id="tile-count">—</dd></div><div><dt>Source photos</dt><dd id="source-count">—</dd></div><div><dt>Build time</dt><dd id="build-time">—</dd></div><div><dt>Zoom</dt><dd id="preview-zoom">100%</dd></div></dl></section></div></details>
+      <details class="wb-fold"><summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/></svg></span><span class="wb-fold-title">Preview statistics</span></summary><div class="wb-fold-body"><section class="metrics" aria-label="Preview statistics"><dl><div><dt>Frame rate</dt><dd id="fps">—</dd></div><div><dt>Products</dt><dd id="used-count">—</dd></div><div><dt>Photo tiles</dt><dd id="tile-count">—</dd></div><div><dt>Source photos</dt><dd id="source-count">—</dd></div><div><dt>Build time</dt><dd id="build-time">—</dd></div><div><dt>Zoom</dt><dd id="preview-zoom">100%</dd></div></dl></section></div></details>
       <button id="generate" class="primary" type="button">Build preview</button>
     </aside>
     <section class="preview tree-panel" aria-labelledby="preview-title">
@@ -70,7 +70,7 @@
     </section>
   </div>
 </main>
-<script type="module" src="/release-assets/assets/workbook-shell-v3.js?v=5"></script>
-<script type="module" src="/release-assets/studio-shell.js?v=3"></script>
+<script type="module" src="/release-assets/assets/workbook-shell-v3.js?v=6"></script>
+<script type="module" src="/release-assets/studio-shell.js?v=4"></script>
 <script type="module" src="/release-assets/studio.js?v=5"></script>
 </body></html>
