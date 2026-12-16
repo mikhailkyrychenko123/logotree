@@ -3,46 +3,125 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Logo Tree | Product Photo Mosaics and Tree Flight</title>
-  <meta name="description" content="Explore a tree of logos built from product photos. Create a Logo Tree account to start your balloon flight.">
+  <meta name="theme-color" content="#075b3b">
+  <title>Logo Tree | Turn Real Logos into a Living Game World</title>
+  <meta name="description" content="Explore real companies by their product photos, grow your logo tree and start a free guest flight in Logo Tree.">
   <link rel="canonical" href="https://logotree.basturma.kiev.ua/">
-  <link rel="stylesheet" href="/account/account.css?v=release-2">
-  <script type="module" src="/account/account.js?v=5"></script>
+  <link rel="stylesheet" href="/account/account.css?v=landing-6">
+  <script type="module" src="/account/account.js?v=landing-4"></script>
 </head>
-<body>
-  <div class="scene" aria-hidden="true"></div>
-  <header class="site-header"><a href="/" class="brand">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V8m0 8C4 16 2 13 2 8c6 0 10 3 10 8Zm0 0c8 0 10-3 10-8-6 0-10 3-10 8Zm0-7c-4-3-4-6 0-9 4 3 4 6 0 9M8 22h8"/></svg>
-    Logo Tree
-  </a>
-    <nav aria-label="Main navigation">
-      <a class="active" href="/">Home</a>
+<body class="landing-page">
+  <header class="site-header">
+    <a href="/" class="brand" aria-label="Logo Tree home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V8m0 8C4 16 2 13 2 8c6 0 10 3 10 8Zm0 0c8 0 10-3 10-8-6 0-10 3-10 8Zm0-7c-4-3-4-6 0-9 4 3 4 6 0 9M8 22h8"/></svg>
+      <span>Logo Tree</span>
+    </a>
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <a class="active" href="/" aria-current="page">Home</a>
       <a href="/logotree.html">Tree</a>
       <a href="/game/">Game</a>
-      <a href="/account/">Account</a>
+      <a href="/logotree.html#statistics">Data</a>
+      <button type="button" class="nav-link" data-open-auth="login">Settings</button>
     </nav>
-    <a class="search-link" href="/logotree.html">⌕ <span>Search Logo Tree</span></a>
+    <form class="site-search" action="/logotree.html" method="get" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+      <input aria-label="Find a company" placeholder="Find a company…" name="query" type="search">
+    </form>
+    <div class="header-actions">
+      <button type="button" class="header-signin" data-open-auth="login">Sign in</button>
+      <button type="button" class="header-create" data-open-auth="register">Create account</button>
+    </div>
+    <div class="mobile-header-actions">
+      <button type="button" id="mobile-search-open" class="icon-button" aria-label="Open company search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+      </button>
+      <button type="button" id="mobile-menu-open" class="icon-button menu-button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu"><span></span><span></span><span></span></button>
+    </div>
+    <form id="mobile-search" class="mobile-search" action="/logotree.html" method="get" role="search" hidden>
+      <input aria-label="Find a company" placeholder="Find a company…" name="query" type="search">
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
+    </form>
+    <nav id="mobile-menu" class="mobile-menu" aria-label="Mobile navigation" hidden>
+      <a href="/">Home</a><a href="/logotree.html">Tree</a><a href="/game/">Game</a><a href="/logotree.html#statistics">Data</a>
+      <button type="button" data-open-auth="login">Settings / My account</button>
+      <div><button type="button" data-open-auth="login">Sign in</button><button type="button" data-open-auth="register">Create account</button></div>
+    </nav>
   </header>
-  <main>
-    <div class="hero-content">
-    <h1 class="hero-title">Logos built from product photos</h1>
-    <section id="account" class="account" aria-labelledby="account-heading">
-      <div class="account-heading">
-        <span class="account-brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V8m0 8C4 16 2 13 2 8c6 0 10 3 10 8Zm0 0c8 0 10-3 10-8-6 0-10 3-10 8Zm0-7c-4-3-4-6 0-9 4 3 4 6 0 9M8 22h8"/></svg>Logo Tree</span>
-        <h2 id="account-heading">Create account</h2>
+
+  <main class="landing-main">
+    <section class="hero-panel" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span>The spreadsheet game for brand explorers<span></span></p>
+        <h1 id="hero-title">Turn Real Logos<br>into a <em>Living<br>Game World</em></h1>
+        <p class="hero-description">Identify companies from real product photos, expand your logo tree, grow your fleet, and build your brand empire — one logo at a time.</p>
       </div>
-      <nav id="destinations" aria-label="Logo Tree" hidden>
-        <a class="google" href="/game/">Logo Game</a>
-        <a class="google" href="/logotree.html">Logo Tree</a>
-        <a class="google" href="/game/office/">Your Office</a>
-      </nav>
-      <div id="account-actions" hidden>
-          <p><a href="/auth/community">Traveler messages</a> · <a href="/auth/community#support">Contact support</a></p>
+      <button type="button" id="play-guest" class="play-button"><span class="play-icon" aria-hidden="true">▶</span><span id="play-label">Play Now for Free</span><span aria-hidden="true">›</span></button>
+      <div class="hero-pagination" aria-label="Explore Logo Tree features">
+        <button type="button" class="slide-arrow" id="slide-prev" aria-label="Previous feature">‹</button>
+        <button type="button" class="slide-dot is-active" data-slide="0" aria-label="Feature 1" aria-current="true"></button>
+        <button type="button" class="slide-dot" data-slide="1" aria-label="Feature 2"></button>
+        <button type="button" class="slide-dot" data-slide="2" aria-label="Feature 3"></button>
+        <button type="button" class="slide-dot" data-slide="3" aria-label="Feature 4"></button>
+        <button type="button" class="slide-arrow" id="slide-next" aria-label="Next feature">›</button>
+      </div>
+    </section>
+
+    <aside class="game-preview" aria-label="Playable guest game">
+      <div class="game-frame-wrap">
+        <iframe id="guest-game" title="Logo Tree guest game" src="/game/?flight=1" allow="fullscreen" loading="eager"></iframe>
+        <div id="game-frame-status" class="game-loading" role="status" aria-live="polite">
+          <div class="loader-art" aria-hidden="true">
+            <svg viewBox="0 0 420 300" role="presentation">
+              <defs>
+                <linearGradient id="loader-sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e7f4e8"/><stop offset="1" stop-color="#fff8dd"/></linearGradient>
+                <linearGradient id="loader-trunk" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#8f4c27"/><stop offset=".45" stop-color="#d88a48"/><stop offset="1" stop-color="#78401f"/></linearGradient>
+                <linearGradient id="loader-balloon-colors" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f07069"/><stop offset=".25" stop-color="#ffbd54"/><stop offset=".5" stop-color="#69bc88"/><stop offset=".75" stop-color="#45a8c2"/><stop offset="1" stop-color="#725fbb"/></linearGradient>
+                <filter id="loader-shadow" x="-.5" y="-.5" width="2" height="2"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#214d37" flood-opacity=".2"/></filter>
+              </defs>
+              <rect x="8" y="8" width="404" height="284" rx="28" fill="url(#loader-sky)"/>
+              <circle cx="345" cy="66" r="31" fill="#ffe6a2" opacity=".7"/>
+              <path d="M38 231 C111 210 141 232 203 219 S311 217 383 198 V272 H38Z" fill="#d9ead4"/>
+              <path d="M294 288 C280 233 262 191 253 147 C246 112 255 78 278 44" fill="none" stroke="#633d2a" stroke-width="31" stroke-linecap="round"/>
+              <path d="M294 288 C280 233 262 191 253 147 C246 112 255 78 278 44" fill="none" stroke="url(#loader-trunk)" stroke-width="25" stroke-linecap="round"/>
+              <path d="M260 172 C217 154 188 134 156 106 M267 205 C310 189 337 170 374 143 M254 131 C221 113 208 92 194 73" fill="none" stroke="#a7683c" stroke-width="9" stroke-linecap="round"/>
+              <path d="M260 172 C217 154 188 134 156 106 M267 205 C310 189 337 170 374 143 M254 131 C221 113 208 92 194 73" fill="none" stroke="#d18a51" stroke-width="4" stroke-linecap="round"/>
+              <g fill="#4d9a67"><ellipse cx="148" cy="100" rx="16" ry="8" transform="rotate(28 148 100)"/><ellipse cx="171" cy="118" rx="15" ry="8" transform="rotate(-22 171 118)"/><ellipse cx="370" cy="139" rx="16" ry="8" transform="rotate(-26 370 139)"/><ellipse cx="348" cy="163" rx="15" ry="8" transform="rotate(20 348 163)"/><ellipse cx="190" cy="69" rx="14" ry="7" transform="rotate(22 190 69)"/><ellipse cx="213" cy="91" rx="13" ry="7" transform="rotate(-24 213 91)"/></g>
+              <g class="loader-product loader-product-one" filter="url(#loader-shadow)"><rect x="57" y="165" width="53" height="53" rx="13" fill="#fff"/><circle cx="83" cy="191" r="15" fill="#dcebf1" stroke="#58889a" stroke-width="3"/><path d="M83 179v12l9 5" fill="none" stroke="#377386" stroke-width="3" stroke-linecap="round"/></g>
+              <g class="loader-product loader-product-two" filter="url(#loader-shadow)"><rect x="319" y="69" width="50" height="50" rx="12" fill="#fff"/><path d="M331 89h26v19h-26z" fill="#deaa68"/><path d="M335 86h18v4h-18z" fill="#8b5737"/><path d="M337 94h14m-14 5h10" stroke="#fff2d7" stroke-width="2" stroke-linecap="round"/></g>
+              <g class="loader-product loader-product-three" filter="url(#loader-shadow)"><rect x="92" y="50" width="46" height="46" rx="12" fill="#fff"/><path d="M104 65h22l-2 19h-18z" fill="#b5d89d" stroke="#5a8b55" stroke-width="2"/><path d="M108 62h14" stroke="#5a8b55" stroke-width="3" stroke-linecap="round"/></g>
+              <g class="loader-balloon" filter="url(#loader-shadow)"><path d="M184 117 C169 96 171 65 194 53 C213 43 236 51 242 73 C248 94 233 112 220 122 L216 145 H195Z" fill="url(#loader-balloon-colors)" stroke="#fff" stroke-width="3"/><path d="M207 53v75m-17-68 14 70m25-66-14 66" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="2"/><path d="M194 126h25l-4 10h-17z" fill="#9b6334" stroke="#68431f" stroke-width="2"/><path d="M198 138h17l-2 10h-13z" fill="#bd8450" stroke="#68431f" stroke-width="2"/><path d="M206 79v23m-7-12h14" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/></g>
+              <g fill="#f2c44e"><circle cx="126" cy="144" r="3"/><circle cx="304" cy="118" r="3"/><circle cx="329" cy="231" r="4"/><circle cx="118" cy="249" r="3"/></g>
+            </svg>
+          </div>
+          <div class="loader-copy"><div class="loader-spinner" aria-hidden="true"><span></span></div><p class="loader-kicker">PREPARING YOUR FLIGHT</p><strong id="loader-title">Growing your game tree</strong><small id="loader-detail">Connecting the catalog and arranging the first branches…</small></div>
+          <a class="loader-fallback" href="/game/?flight=1">Taking longer? Open the full game ↗</a>
+        </div>
+      </div>
+      <div class="game-preview-foot"><span class="online-dot"></span><span>Guest flight · progress saves in this browser</span><a href="/game/?flight=1">Open full game ↗</a></div>
+    </aside>
+  </main>
+
+  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="account-heading">
+    <section id="account" class="account">
+      <button type="button" id="auth-close" class="auth-close" aria-label="Close sign in">×</button>
+      <div class="account-heading">
+        <span class="account-brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V8m0 8C4 16 2 13 2 8c6 0 10 3 10 8Zm0 0c8 0 10-3 10-8-6 0-10 3-10 8Zm0-7c-4-3-4-6 0-9 4 3 4 6 0 9M8 22h8"/></svg><span>Logo Tree</span></span>
+        <h2 id="account-heading">Welcome to Logo Tree</h2>
+      </div>
+      <p class="auth-intro">Sign in to continue your flight, or create an account to save your progress.</p>
+      <div id="auth-tabs" class="auth-tabs" role="tablist" aria-label="Account access">
+        <button type="button" id="tab-login" class="auth-tab" role="tab" aria-selected="false" data-mode="login">Sign in</button>
+        <button type="button" id="tab-register" class="auth-tab" role="tab" aria-selected="true" data-mode="register">Create account</button>
+      </div>
+      <div id="destinations" class="destinations" hidden>
+        <a href="/game/">Continue game</a><a href="/logotree.html">Explore the tree</a><a href="/game/office/">Your office</a>
+      </div>
+      <div id="account-actions" class="account-actions" hidden>
+        <p><a href="/auth/community">Traveler messages</a> · <a href="/auth/community#support">Contact support</a></p>
         <details id="password-settings" hidden>
           <summary>Change password</summary>
           <form id="change-password">
             <p>You can set a password after signing in recently, including with Google.</p>
-
             <label>New password <input name="newPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
             <label>Confirm new password <input name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
             <button class="account-action" type="submit">Save new password</button>
@@ -51,24 +130,20 @@
         <p id="google-password-note" hidden>This account signs in with Google. Manage your password in your Google Account.</p>
         <button type="button" id="logout" class="account-action">Log out</button>
       </div>
-      <a id="google" class="google" href="/auth/google" hidden>Continue with Google</a>
+      <a id="google" class="google" href="/auth/google" hidden><span class="google-mark" aria-hidden="true">G</span>Continue with Google</a>
+      <div id="auth-divider" class="auth-divider"><span>or use email</span></div>
       <form id="credentials">
         <div class="fields">
-          <label>Email <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
-          <label>Password <input name="password" type="password" autocomplete="new-password" required maxlength="128"></label>
+          <label>Email <input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label>
+          <label>Password <span class="password-wrap"><input name="password" type="password" autocomplete="new-password" required maxlength="128" placeholder="Enter your password"><button type="button" id="toggle-password" aria-label="Show password">◉</button></span></label>
         </div>
         <div id="captcha"></div>
-        <button id="submit" disabled>Sign up</button>
+        <button id="submit" class="auth-submit" disabled>Create account</button>
       </form>
-      <button type="button" id="switch" class="text-button">Log in</button>
       <p id="status" role="status" hidden></p>
-      <nav class="public-destinations" aria-label="Explore without signing in">
-        <a class="text-button" href="/game/">Play as Guest</a>
-        <a class="text-button" href="/logotree.html">Explore the Tree</a>
-        <a class="text-button" href="/free-for-your-site/">Free for Your Site</a>
-      </nav>
+      <p class="secure-note"><span aria-hidden="true">♧</span> Your account is secure and private.</p>
     </section>
-    </div>
-  </main>
+  </dialog>
+  <script type="module" src="/account/landing.js?v=2"></script>
 </body>
 </html>

@@ -71,6 +71,8 @@
       stress: '1', tree: 'svg', labels: '1', layer3: 'products',
       productsFromZoom: '1.7', mosaics: 'server', mode, flight: mode === 'game' && !focusLogo ? '1' : '0'
     };
+    const query = url.searchParams.get('query');
+    if (query) window.logoTreeOptions.query = query;
     if (url.search) history.replaceState(history.state, '', url.pathname + url.hash);
   }
 
