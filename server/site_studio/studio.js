@@ -1,3 +1,4 @@
+import {mountOutfit} from './studio-outfit.js?v=1';
 import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=4';
 import {exportJPEG} from './studio-jpeg.js?v=1';
 
@@ -106,7 +107,9 @@ async function initAccess() {
 function visibleSettings() {
   const mode = $('mode').value;
   const isMosaic = ['photo','text','silhouette'].includes(mode);
-  $('mode-help').textContent=modes[mode];
+  const isOutfit=mode==='outfit';
+  document.body.classList.toggle('outfit-mode',isOutfit);
+  $('mode-help').textContent=isOutfit?'Design a top and bottom and try them on an interactive avatar.':modes[mode];
   $('photo-settings').hidden=!['photo','silhouette','palette'].includes(mode);
   $('text-settings').hidden=mode!=='text';
   $('occasion-settings').hidden=mode!=='occasion';
@@ -311,6 +314,12 @@ async function generate() {
   current=undefined;
   setActions(false);
   $('embed-box').hidden=true;
+  if(mode==='outfit') {
+    dispose?.();
+    dispose=mountOutfit($('widget'),catalog);
+    $('status').textContent='';
+    return;
+  }
   if (wantsPhoto&&!photoFile) {
     dispose?.();
     $('widget').replaceChildren();
@@ -362,7 +371,7 @@ $('occasion').onchange=()=>void generate();
 $('generate').onclick=()=>void generate();
 $('image').onchange=event=>{photoFile=event.target.files[0];void generate();};
 for(const radio of document.querySelectorAll('[name=source]')) {
-  radio.onchange=()=>{source=radio.value;visibleSettings();void generate();};
+  radio.onchange=()=>{source=radio.value;visibleSettings();if($('mode').value!=='outfit')void generate();};
 }
 $('feed-file').onchange=async event=>{
   const file=event.target.files[0];
@@ -374,7 +383,8 @@ $('feed-file').onchange=async event=>{
     const data=await request(api,{method:'POST',headers:{'Content-Type':'text/csv; charset=utf-8'},body:file});
     if (token!==generation) return;
     csvCatalog=data.items;
-    await generate();
+    if($('mode').value==='outfit')$('status').textContent='Product feed ready.';
+    else await generate();
   } catch(error) {
     if (token===generation) $('status').textContent=error.message;
   }
