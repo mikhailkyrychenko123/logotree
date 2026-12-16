@@ -287,7 +287,7 @@ a { color: inherit; }
   .mobile-menu>div button:last-child { color: #18482f; background: #ffeb9a; }
   .landing-main { height: calc(100svh - var(--header-height)); grid-template-columns: minmax(0,1fr) minmax(112px,31vw); }
   .hero-panel { background-image: url('/account/landing-hero-mobile.png'); background-size: cover; background-position: 47% center; }
-  .hero-slide-image { object-fit: cover; object-position: 62% center; }
+  .hero-slide-image { object-fit: cover; object-position: 80% center; }
   .hero-panel::before { background: linear-gradient(180deg,#092e4d58 0%,#0b34511c 54%,#0a2c4070 100%),linear-gradient(90deg,#0b365358,transparent 87%); }
   .hero-copy { top: clamp(24px,5vh,48px); left: 15px; width: calc(100% - 25px); }
   .eyebrow { align-items: flex-start; gap: 6px; margin-bottom: 11px; font-size: clamp(7px,1.8vw,10px); letter-spacing: .12em; line-height: 1.4; white-space: normal; }

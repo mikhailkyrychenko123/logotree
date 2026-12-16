@@ -172,6 +172,13 @@ document.querySelector('#slide-prev').addEventListener('click', () => selectSlid
 document.querySelector('#slide-next').addEventListener('click', () => selectSlide(activeSlide + 1));
 window.addEventListener('resize', () => selectSlide(activeSlide));
 selectSlide(0);
+if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  window.setInterval(() => {
+    if (!document.hidden && !heroPanel.matches(':hover') && !playButton.matches(':focus')) {
+      selectSlide(activeSlide + 1);
+    }
+  }, 7200);
+}
 
 function adaptGameFrame() {
   try {

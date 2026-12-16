@@ -45,12 +45,9 @@ updateTreeGroundViewport(){
   if(image.style.transform!==transform)image.style.transform=transform;
 }
 ensureTreeGroundArt(rootY){
-  if(rootY===null||this.diagnosticMode!=='full'||!this.treeGroundArt||!this.cameras?.main)return;
-  const camera=this.cameras.main;
-  const cameraBottom=camera.getWorldPoint(0,this.scale.height).y;
-  if(cameraBottom<rootY-(this.scale.height/camera.zoom)*.5)return;
+  if(rootY===null||this.diagnosticMode==='empty'||!this.treeGroundArt||!this.cameras?.main)return;
   const mobile=this.scale.width<=640,mode=mobile?'mobile':'desktop';
-  const source=mobile?'/release-assets/assets/year-end-mobile.jpg':'/release-assets/assets/year-end-desktop.jpg';
+  const source=mobile?'/release-assets/assets/year-end-mobile.jpg?v=20261216':'/release-assets/assets/year-end-desktop.jpg?v=20261216';
   const image=this.treeGroundArt;
   this.treeGroundArtWorldY=rootY;
   this.treeGroundArtWidth=this.worldWidth;
@@ -79,7 +76,7 @@ ensureTreeGroundArt(rootY){
         source = source.replace(canvas_background,
                                 "backgroundColor:`#ffffff`,transparent:!0", 1)
         world_height = "Math.max(d,this.scale.height/this.fitZoom)"
-        extended_height = "Math.max(d,this.scale.height/this.fitZoom,this.diagnosticMode===`full`?u+this.treeGroundHeight()+48:0)"
+        extended_height = "Math.max(d,this.scale.height/this.fitZoom,this.diagnosticMode!==`empty`?u+this.treeGroundHeight()+48:0)"
         if source.count(world_height) < 2:
             raise ValueError("Workbook tree world height anchor changed.")
         source = source.replace(world_height, extended_height, 2)
@@ -610,11 +607,11 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=37"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=38"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
-        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=6"')
+        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=7"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == "tree-flight-workbook-v6.html":

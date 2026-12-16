@@ -146,3 +146,92 @@
 
   .balloon-flight-layer .flight-landing-pin { min-height: 29px; }
 }
+
+/* Full-bleed year-end artwork while the first Logo Tree scene is prepared. */
+.loading-overlay:not(.inline) {
+  overflow: hidden;
+  background: #edf4e8;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.loading-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: #edf4e8;
+}
+
+.loading-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.loading-overlay:not(.inline)::after {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(180deg, transparent, #edf4e8d9);
+  pointer-events: none;
+}
+
+.loading-message {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  max-width: min(380px, calc(100% - 24px));
+  padding: 13px 21px 14px;
+  border: 1px solid #d1e2d0;
+  border-radius: 18px;
+  background: #fffffff0;
+  color: #315d3d;
+  box-shadow: 0 9px 28px #22432e24;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.loading-message .spinner {
+  width: 38px;
+  height: 38px;
+  border-width: 4px;
+  border-color: #dcebd9;
+  border-top-color: #138246;
+  border-right-color: #f1bf46;
+}
+
+.loading-copy {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.loading-copy strong { font-size: 13px; }
+.loading-copy small { color: #6c8370; font-size: 10px; }
+
+.loading-overlay.inline .loading-art,
+.loading-overlay.inline::after { display: none; }
+
+.loading-overlay.inline .loading-message {
+  display: flex;
+  justify-items: initial;
+  gap: 8px;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (max-width: 700px) {
+  .loading-message { gap: 7px; padding: 10px 15px 11px; }
+  .loading-message .spinner { width: 34px; height: 34px; }
+  .loading-copy strong { font-size: 12px; }
+  .loading-copy small { font-size: 9px; }
+}
