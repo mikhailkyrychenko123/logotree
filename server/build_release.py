@@ -47,7 +47,7 @@ updateTreeGroundViewport(){
 ensureTreeGroundArt(rootY){
   if(rootY===null||this.diagnosticMode==='empty'||!this.treeGroundArt||!this.cameras?.main)return;
   const mobile=this.scale.width<=640,mode=mobile?'mobile':'desktop';
-  const source=mobile?'/release-assets/assets/year-end-mobile.jpg?v=20261216':'/release-assets/assets/year-end-desktop.jpg?v=20261216';
+  const source=mobile?'/release-assets/assets/year-end-mobile.jpg?v=20261216b':'/release-assets/assets/year-end-desktop.jpg?v=20261216b';
   const image=this.treeGroundArt;
   this.treeGroundArtWorldY=rootY;
   this.treeGroundArtWidth=this.worldWidth;
