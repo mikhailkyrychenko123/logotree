@@ -11,6 +11,9 @@ ROUTES = {"game": "/game/", "tree": "/logotree.html", "make": "/free-for-your-si
 
 
 def rewrite(source, relative):
+    if relative.name == "tree-flight-workbook-v6.html":
+        source = source.replace("year-end-desktop.jpg?v=20261216", "year-end-desktop.jpg?v=20261216b")
+        source = source.replace("year-end-mobile.jpg?v=20261216", "year-end-mobile.jpg?v=20261216b")
     source = re.sub(r"(?<![\w.])(?:window\.)?localStorage(?=\.(?:getItem|setItem|removeItem)\b)",
                     "window.logoTreeStorage", source)
     if relative.name in {"index-workbook-v6-modes-v13.js", "workbook-modes-v13.js",
