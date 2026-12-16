@@ -71,6 +71,7 @@ function showExample(index) {
   $('example-picture').setAttribute('aria-label',title);
   $('example-title').textContent=title;
   $('example-text').textContent=description;
+  document.querySelectorAll('.example-dots i').forEach((dot,dotIndex)=>dot.classList.toggle('is-active',dotIndex===slide%3));
 }
 
 const compact = product => {

@@ -503,12 +503,11 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
                                 "  function sidebarOpen(open) {", 1)
         source = source.replace("    toggle.textContent = open ? '‹' : '›';",
                                 "    toggle.textContent = mobile.matches ? (open ? '×' : '☰') : (open ? '‹' : '›');", 1)
-        source = source.replace("  sidebarOpen(!matchMedia('(max-width: 800px)').matches);\n", "", 1)
         source = source.replace("  header.append(brand, tabs, upper, collapsedSearch);", """  header.append(brand, tabs, upper, collapsedSearch);
   function positionSidebarToggle() {
     if (mobile.matches) header.insertBefore(toggle,tabs);
     else workspace.append(toggle);
-    sidebarOpen(!mobile.matches);
+    sidebarOpen(studioMode || !mobile.matches);
   }
   positionSidebarToggle();
   mobile.addEventListener('change',positionSidebarToggle);""", 1)

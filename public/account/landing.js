@@ -1,6 +1,13 @@
 const gameFrame = document.querySelector('#guest-game');
 const gameFrameStatus = document.querySelector('#game-frame-status');
 const frameWrap = document.querySelector('.game-frame-wrap');
+const heroPanel = document.querySelector('.hero-panel');
+const heroSlideImage = document.querySelector('#hero-slide-image');
+const heroSlideBackdrop = document.querySelector('#hero-slide-backdrop');
+const heroTitle = document.querySelector('#hero-title');
+const heroDescription = document.querySelector('.hero-description');
+const playButton = document.querySelector('#play-guest');
+const playLabel = document.querySelector('#play-label');
 const loaderTreeSheet = document.querySelector('#loader-tree-sheet');
 const menuButton = document.querySelector('#mobile-menu-open');
 const mobileMenu = document.querySelector('#mobile-menu');
@@ -33,12 +40,17 @@ function startLoaderTreeAnimation() {
 startLoaderTreeAnimation();
 
 function focusGuestGame() {
+  const slide = slides[activeSlide];
+  if (slide.href !== 'guest') {
+    window.location.assign(slide.href);
+    return;
+  }
   gameFrame.focus({preventScroll: true});
   frameWrap.classList.add('is-focused');
   window.setTimeout(() => frameWrap.classList.remove('is-focused'), 1200);
 }
 
-document.querySelector('#play-guest').addEventListener('click', focusGuestGame);
+playButton.addEventListener('click', focusGuestGame);
 
 menuButton.addEventListener('click', () => {
   const open = menuButton.getAttribute('aria-expanded') !== 'true';
@@ -64,28 +76,88 @@ mobileMenu.addEventListener('click', event => {
 
 const slides = [
   {
+    image: '/account/landing-slide-01.jpg',
+    imageCopy: false,
+    href: 'guest',
+    button: 'Play Now for Free',
+    buttonLabel: 'Play the free guest game',
     title: 'Turn Real Logos<br>into a <em>Living<br>Game World</em>',
     copy: 'Identify companies from real product photos, expand your logo tree, grow your fleet, and build your brand empire — one logo at a time.'
   },
   {
-    title: 'Explore the <em>World<br>Behind Every Logo</em>',
-    copy: 'Zoom into product photo mosaics, discover familiar brands, and see how the branches of the Logo Tree connect.'
+    image: '/account/landing-slide-02.jpg',
+    imageCopy: true,
+    href: '/free-for-your-site/',
+    button: 'Explore Free for Your Site',
+    buttonLabel: 'Explore Free for Your Site',
+    cta: {x:.022,y:.73,w:.336,h:.10},
+    title: 'Turn Product Feeds<br>Into <em>Play</em>',
+    copy: 'Build shoppable art and game-ready brand worlds from the products you already sell.'
   },
   {
-    title: 'Build Your Fleet.<br><em>Grow Your Reach.</em>',
-    copy: 'Take a balloon flight, collect supplies, choose a branch, and make a place for your brand on the tree.'
+    image: '/account/landing-slide-03.jpg',
+    imageCopy: true,
+    href: '/logotree.html',
+    button: 'Explore the Tree',
+    buttonLabel: 'Explore the Logo Tree',
+    cta: {x:.02,y:.475,w:.20,h:.08},
+    title: 'Every Logo Opens<br>a <em>New Branch</em>',
+    copy: 'Explore real brands, climb the tree, and grow your place in a living game world.'
   },
   {
-    title: 'Every Product Photo<br>Can Become <em>Art</em>',
-    copy: 'Create mosaics, text artwork, 3D product spheres and interactive shopping experiences for your own site.'
+    image: '/account/landing-slide-04.jpg',
+    imageCopy: true,
+    href: '/game/?flight=1',
+    button: 'Enter the Winter World',
+    buttonLabel: 'Enter the Winter World',
+    cta: {x:.018,y:.577,w:.258,h:.096},
+    title: 'Make Winter a<br>Season <em>to Play</em>',
+    copy: 'Bring your brand into a bright winter game world and turn every visit into a discovery.'
   }
 ];
 let activeSlide = 0;
 
+function positionArtButton(slide) {
+  if (!slide.imageCopy || window.matchMedia('(max-width: 760px)').matches || !heroSlideImage.naturalWidth) {
+    for (const property of ['--art-cta-left','--art-cta-top','--art-cta-width','--art-cta-height']) playButton.style.removeProperty(property);
+    return;
+  }
+  const bounds = heroPanel.getBoundingClientRect();
+  const scale = Math.min(bounds.width / heroSlideImage.naturalWidth, bounds.height / heroSlideImage.naturalHeight);
+  const imageWidth = heroSlideImage.naturalWidth * scale;
+  const imageHeight = heroSlideImage.naturalHeight * scale;
+  const imageLeft = (bounds.width - imageWidth) / 2;
+  const imageTop = (bounds.height - imageHeight) / 2;
+  playButton.style.setProperty('--art-cta-left', `${imageLeft + imageWidth * slide.cta.x}px`);
+  playButton.style.setProperty('--art-cta-top', `${imageTop + imageHeight * slide.cta.y}px`);
+  playButton.style.setProperty('--art-cta-width', `${imageWidth * slide.cta.w}px`);
+  playButton.style.setProperty('--art-cta-height', `${imageHeight * slide.cta.h}px`);
+}
+
 function selectSlide(index) {
   activeSlide = (index + slides.length) % slides.length;
-  document.querySelector('#hero-title').innerHTML = slides[activeSlide].title;
-  document.querySelector('.hero-description').textContent = slides[activeSlide].copy;
+  const slide = slides[activeSlide];
+  const bakedCopy = slide.imageCopy && !window.matchMedia('(max-width: 760px)').matches;
+  heroTitle.innerHTML = slide.title;
+  heroDescription.textContent = slide.copy;
+  playLabel.textContent = slide.button;
+  playButton.setAttribute('aria-label', slide.buttonLabel);
+  playButton.classList.toggle('image-cta', bakedCopy);
+  heroPanel.dataset.artCopy = String(bakedCopy);
+  heroPanel.dataset.activeImage = slide.image;
+  heroPanel.classList.remove('has-slide-art');
+  heroSlideImage.onload = () => {
+    if (heroSlideImage.getAttribute('src') !== heroPanel.dataset.activeImage) return;
+    heroPanel.classList.add('has-slide-art');
+    positionArtButton(slide);
+  };
+  heroSlideImage.onerror = () => heroPanel.classList.remove('has-slide-art');
+  heroSlideImage.setAttribute('src', slide.image);
+  heroSlideBackdrop.setAttribute('src', slide.image);
+  if (heroSlideImage.complete && heroSlideImage.naturalWidth) {
+    heroPanel.classList.add('has-slide-art');
+    positionArtButton(slide);
+  }
   document.querySelectorAll('.slide-dot').forEach((dot, dotIndex) => {
     const active = dotIndex === activeSlide;
     dot.classList.toggle('is-active', active);
@@ -98,6 +170,8 @@ document.querySelectorAll('.slide-dot').forEach(button => {
 });
 document.querySelector('#slide-prev').addEventListener('click', () => selectSlide(activeSlide - 1));
 document.querySelector('#slide-next').addEventListener('click', () => selectSlide(activeSlide + 1));
+window.addEventListener('resize', () => selectSlide(activeSlide));
+selectSlide(0);
 
 function adaptGameFrame() {
   try {

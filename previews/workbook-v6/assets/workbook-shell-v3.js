@@ -68,11 +68,13 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   if (upload) fold('upload', 'Add a logo', [upload]);
   if (economy) fold('economy', 'Tree economics', [economy]);
   if (gallery) fold('gallery', 'Logos on the tree', [gallery]);
-  const help = node('div', 'wb-help');
-  help.append(node('p', '', 'Drag to explore the tree. Zoom in to reveal product images and select a company name to open its showcase.'),
-    node('p', '', 'In flight, steer the balloon, collect supplies and use Land to choose a branch.'));
-  fold('help', 'Project & help', [help]);
-  fold('stats', 'Statistics', [metrics, $('.tree-status'), $('.tree-help'), $('#diagStats')].filter(Boolean));
+  if (!studioMode) {
+    const help = node('div', 'wb-help');
+    help.append(node('p', '', 'Drag to explore the tree. Zoom in to reveal product images and select a company name to open its showcase.'),
+      node('p', '', 'In flight, steer the balloon, collect supplies and use Land to choose a branch.'));
+    fold('help', 'Project & help', [help]);
+    fold('stats', 'Statistics', [metrics, $('.tree-status'), $('.tree-help'), $('#diagStats')].filter(Boolean));
+  }
   toolbar.hidden = true;
 
   const toggle = node('button', 'wb-side-toggle');
@@ -85,7 +87,7 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     toggle.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
     toggle.textContent = open ? '‹' : '›';
   }
-  sidebarOpen(!matchMedia('(max-width: 800px)').matches);
+  sidebarOpen(studioMode || !matchMedia('(max-width: 800px)').matches);
   toggle.onclick = () => sidebarOpen(workspace.classList.contains('wb-sidebar-closed'));
   workspace.append(toggle);
   function reveal(key) {
