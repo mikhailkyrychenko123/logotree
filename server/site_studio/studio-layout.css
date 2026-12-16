@@ -1,11 +1,4 @@
 body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background:#edf4ee}
-.studio-shell .wb-header{min-height:62px;padding-inline:max(18px,calc((100vw - 1760px)/2));gap:18px}
-.studio-shell .wb-brand{font-size:22px;padding-right:20px}
-.studio-shell .wb-brand svg{width:30px;height:30px}
-.studio-shell .wb-tabs{gap:4px}
-.studio-shell .wb-tabs button{padding-inline:18px;font-size:16px}
-.studio-shell .wb-ribbon,.studio-shell .wb-formula{display:none!important}
-.studio-shell .wb-header-search{width:clamp(190px,26vw,390px);margin-left:auto}
 .studio-shell .studio{width:100%;max-width:1760px;flex:1;margin:0 auto;padding:14px 18px 26px}
 .studio-shell .intro{margin:0 0 12px}
 .studio-shell .intro h1{font:800 clamp(24px,2vw,34px)/1.15 system-ui,sans-serif;color:#174d32;letter-spacing:-.035em}
@@ -60,7 +53,6 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell .widget-surface{min-height:190px;border:0;border-radius:14px;padding:12px;background:#fff}
 .studio-shell .mosaic{max-width:100%}
 .studio-shell .example-slider{margin:14px 0 0;border:1px solid #cadccb;border-radius:16px;background:#eaf3e8;box-shadow:0 4px 12px #244b3210}
-.studio-shell #example-picture{aspect-ratio:2.35;background-color:#dce9da}
 .studio-shell .example-caption{position:relative;min-height:58px;grid-template-columns:38px minmax(0,1fr) 38px;gap:8px;padding:8px 12px 14px;align-items:center}
 .studio-shell .example-caption>button{width:36px;height:36px;padding:0;border:0;border-radius:50%;background:#fff;color:#17683d;font-size:27px;line-height:1;box-shadow:0 2px 8px #254d3218}
 .studio-shell .example-caption strong{font-size:16px;color:#174c32}
@@ -85,10 +77,6 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell .example-dots i.is-active{background:#17683d}
 .studio-shell .example-dots i:first-child:not(.is-active){background:#a4c5a7}
 @media(max-width:800px){
- .studio-shell .wb-header{min-height:54px;padding-inline:12px;gap:7px}
- .studio-shell .wb-brand{font-size:18px;padding-right:10px}.studio-shell .wb-brand svg{width:23px;height:23px}
- .studio-shell .wb-tabs{flex:1}.studio-shell .wb-tabs button{padding-inline:clamp(7px,2.6vw,16px);font-size:clamp(11px,2.8vw,15px)}
- .studio-shell .wb-header-search{width:38px;height:38px;padding:8px;overflow:hidden;margin-left:0}.studio-shell .wb-header-search input{display:none}
  .studio-shell .studio{padding:10px 12px 24px}
  .studio-shell .intro{margin-bottom:9px}.studio-shell .intro h1{font-size:25px}.studio-shell .intro p{margin:3px 0 9px;font-size:14px;line-height:1.35}
  .studio-shell .workbench{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
@@ -120,7 +108,6 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
  .studio-shell .preview-viewport,.studio-shell #widget,.studio-shell .widget-surface{min-height:150px}
  .studio-shell .widget-surface{padding:8px}
  .studio-shell .example-slider{margin-top:10px}
- .studio-shell #example-picture{aspect-ratio:1.72}
  .studio-shell .example-caption{grid-template-columns:32px minmax(0,1fr) 32px;gap:5px;padding:7px 8px 16px}
  .studio-shell .example-caption>button{width:30px;height:30px;font-size:23px}
  .studio-shell .example-caption strong{font-size:14px}.studio-shell .example-caption p{font-size:11px;line-height:1.35}
@@ -129,10 +116,6 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
  .studio-shell .utility-fold{order:2}
 }
 @media(max-width:520px){
- .studio-shell .wb-header{padding-inline:8px}
- .studio-shell .wb-brand{gap:6px;font-size:15px;padding-right:7px}.studio-shell .wb-brand svg{width:20px;height:20px}
- .studio-shell .wb-tabs{gap:0}.studio-shell .wb-tabs button{padding-inline:6px;font-size:11px}
- .studio-shell .wb-header-search{width:34px;height:34px}
  .studio-shell .studio{padding-inline:9px}
  .studio-shell .widget-build-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-inline:8px}
  .studio-shell .widget-format{padding-right:6px;border-right:1px solid #cfdfd2}
@@ -164,11 +147,12 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell .widget-surface{width:100%;min-height:0}
 .studio-shell .widget-content{margin-inline:auto}
 .studio-shell .example-slider{overflow:hidden;margin-top:18px}
+.studio-shell #example-picture{display:block;width:100%;aspect-ratio:1.7;max-height:none}
 .studio-shell .example-slider h2{padding:12px 16px;margin:0}
-.studio-shell #example-picture{aspect-ratio:1.7;max-height:420px}
 .studio-shell .studio-bottom-row{grid-template-columns:repeat(auto-fit,minmax(134px,1fr))}
 @media(min-width:801px) and (min-height:600px){
- .studio-shell .studio{--editor-height:calc(100dvh - 145px)}
+ .studio-shell .studio{--editor-height:max(320px,calc(100dvh - 188px))}
+ .studio-shell:has(.wb-ribbon:not([hidden])) .studio{--editor-height:max(320px,calc(100dvh - 282px))}
  .studio-shell .workbench{align-items:stretch}
  .studio-shell .settings{max-height:var(--editor-height);overflow:auto;scrollbar-gutter:stable}
  .studio-shell .preview{display:flex;flex-direction:column;height:var(--editor-height);min-height:0;overflow:visible}
