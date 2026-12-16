@@ -2,7 +2,7 @@ const gameFrame = document.querySelector('#guest-game');
 const gameFrameStatus = document.querySelector('#game-frame-status');
 const frameWrap = document.querySelector('.game-frame-wrap');
 const heroPanel = document.querySelector('.hero-panel');
-const heroSlideImage = document.querySelector('#hero-slide-image');
+let heroSlideImage = document.querySelector('#hero-slide-image');
 const heroSlideBackdrop = document.querySelector('#hero-slide-backdrop');
 const heroTitle = document.querySelector('#hero-title');
 const heroDescription = document.querySelector('.hero-description');
@@ -134,9 +134,25 @@ function positionArtButton(slide) {
   playButton.style.setProperty('--art-cta-height', `${imageHeight * slide.cta.h}px`);
 }
 
-function selectSlide(index) {
-  activeSlide = (index + slides.length) % slides.length;
-  const slide = slides[activeSlide];
+let pendingSlide = 0;
+async function selectSlide(index) {
+  const next = (index + slides.length) % slides.length;
+  const slide = slides[next];
+  const request = ++pendingSlide;
+  if (heroSlideImage.getAttribute('src') !== slide.image) {
+    const image = heroSlideImage.cloneNode(false);
+    image.src = slide.image;
+    try {
+      await image.decode();
+    } catch {
+      return;
+    }
+    if (request !== pendingSlide) return;
+    heroSlideImage.replaceWith(image);
+    heroSlideImage = image;
+  }
+  activeSlide = next;
+  autoplayOffset = 1;
   const bakedCopy = slide.imageCopy && !window.matchMedia('(max-width: 760px)').matches;
   heroTitle.innerHTML = slide.title;
   heroDescription.textContent = slide.copy;
@@ -145,19 +161,7 @@ function selectSlide(index) {
   playButton.classList.toggle('image-cta', bakedCopy);
   heroPanel.dataset.artCopy = String(bakedCopy);
   heroPanel.dataset.activeImage = slide.image;
-  heroPanel.classList.remove('has-slide-art');
-  heroSlideImage.onload = () => {
-    if (heroSlideImage.getAttribute('src') !== heroPanel.dataset.activeImage) return;
-    heroPanel.classList.add('has-slide-art');
-    positionArtButton(slide);
-  };
-  heroSlideImage.onerror = () => heroPanel.classList.remove('has-slide-art');
-  heroSlideImage.setAttribute('src', slide.image);
-  heroSlideBackdrop.setAttribute('src', slide.image);
-  if (heroSlideImage.complete && heroSlideImage.naturalWidth) {
-    heroPanel.classList.add('has-slide-art');
-    positionArtButton(slide);
-  }
+  positionArtButton(slide);
   document.querySelectorAll('.slide-dot').forEach((dot, dotIndex) => {
     const active = dotIndex === activeSlide;
     dot.classList.toggle('is-active', active);
@@ -171,11 +175,16 @@ document.querySelectorAll('.slide-dot').forEach(button => {
 document.querySelector('#slide-prev').addEventListener('click', () => selectSlide(activeSlide - 1));
 document.querySelector('#slide-next').addEventListener('click', () => selectSlide(activeSlide + 1));
 window.addEventListener('resize', () => selectSlide(activeSlide));
+heroSlideImage.addEventListener('load', () => positionArtButton(slides[activeSlide]));
+let autoplayOffset = 1;
+function nextAvailableSlide() {
+  return activeSlide + autoplayOffset++;
+}
 selectSlide(0);
 if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   window.setInterval(() => {
     if (!document.hidden && !heroPanel.matches(':hover') && !playButton.matches(':focus')) {
-      selectSlide(activeSlide + 1);
+      selectSlide(nextAvailableSlide());
     }
   }, 7200);
 }
@@ -225,8 +234,8 @@ function waitForGameReady(frameDocument) {
     const connection = frameDocument.querySelector('#connectionText')?.textContent || '';
     const catalogLoaded = connection.includes('Catalog connected');
     const initialOverlay = frameDocument.querySelector('#loadingOverlay');
-    const startupComplete = !initialOverlay || initialOverlay.classList.contains('hidden');
-    if (catalogLoaded && startupComplete) reveal();
+    const startupComplete = !initialOverlay || initialOverlay.matches('.hidden, .ready');
+    if (initialOverlay?.classList.contains('ready') || (catalogLoaded && startupComplete)) reveal();
   };
   if (readinessObserver) readinessObserver.disconnect();
   readinessObserver = new MutationObserver(check);
