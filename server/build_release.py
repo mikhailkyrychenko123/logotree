@@ -447,7 +447,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
                                 "if ((home?.plotId ?? (home ? 'plot-'+home.number : null)) === 'plot-'+branch) {")
         source = source.replace("  const list = make('div', 'branch-owned-list');",
             """  const community = make('a', '', 'Office activity and messages');
-  community.href = '/auth/community#offices';
+  community.href = '/game/office/?profile=1&profileTab=messages&view=offices';
   body.append(community);
   fetch('/auth/social/offices',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{
     if(!data||!dialog.open)return;
@@ -459,9 +459,9 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
       row.append(make('strong','','Estate #'+home.publicId));
       row.append(make('p','','Captured by '+captured.name+(captured.branch?' · Branch '+captured.branch:'')));
       for(const [label,url] of [
-        ['Reclaim your office','/auth/community#offices'],
-        ['See captor’s offices','/auth/community?rival='+encodeURIComponent(captured.id)],
-        ['Write a message','/auth/community?peer='+encodeURIComponent(captured.id)],
+        ['Reclaim your office','/game/office/?profile=1&profileTab=messages&view=offices'],
+        ['See captor’s offices','/game/office/?profile=1&profileTab=messages&view=offices&rival='+encodeURIComponent(captured.id)],
+        ['Write a message','/game/office/?profile=1&profileTab=messages&peer='+encodeURIComponent(captured.id)],
       ]){
         const link=make('a','',label);
         link.href=url;link.style.marginRight='12px';row.append(link);
@@ -556,22 +556,30 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
           <details class="fine-tuning">""", 1)
     if relative.as_posix() == OFFICE + "/traveler-profile-v6.css":
         source = source.replace("grid-template-columns: repeat(3, minmax(0, 1fr))",
-                                "grid-template-columns: repeat(4, minmax(0, 1fr))", 1)
+                                "grid-template-columns: repeat(5, minmax(0, 1fr))", 1)
     if relative.as_posix() == OFFICE + "/index.html":
+        source = source.replace('grid-template-columns:repeat(4,minmax(0,1fr))',
+                                'grid-template-columns:repeat(5,minmax(0,1fr))', 1)
+        source = source.replace('const embeddedProfile=document.documentElement.classList.contains("embedded-traveler");',
+                                'const embeddedProfile=document.documentElement.classList.contains("embedded-traveler")||new URLSearchParams(location.search).get("profile")==="1";', 1)
+        source = source.replace('openIdentity(panel==="logo"?"identityPanelLogo":"identityPanelName");',
+                                'openIdentity(panel==="logo"?"identityPanelLogo":panel==="messages"?"identityPanelMessages":"identityPanelName");', 1)
         source = source.replace('const homes=document.createElement("div");homes.className="branch-homes league-homes";',
             """const homes=document.createElement("div");homes.className="branch-homes league-homes";
           if(/^[0-9a-f-]{36}$/.test(entry.id)){
             const link=document.createElement('a');link.textContent='Offices and raids';
-            link.href='/auth/community?rival='+encodeURIComponent(entry.id);link.target='_top';
+            link.href='/game/office/?profile=1&profileTab=messages&view=offices&rival='+encodeURIComponent(entry.id);link.target='_top';
             homes.append(link);
           }""", 1)
         source = source.replace('href="./traveler-profile-v6.css"',
                                 'href="./traveler-profile-v6.css?v=2"', 1)
+        source = source.replace('</head>', '<link rel="stylesheet" href="/release-assets/profile-community.css?v=1">\n</head>', 1)
         source = source.replace('<details class="profile-access"><summary>Have an access code?</summary>',
                                 '<details class="profile-access" id="profileCodeEntry"><summary>Have an access code?</summary>', 1)
         source = source.replace('Use a personal access code to unlock avatar uploads and manage an approved logo.',
                                 'Enter the code you received by email to unlock logo submissions and top placements.', 1)
         source = source.replace('</nav>\n      <section id="identityPanelName"', '''  <button class="identity-tab" id="identityTabSupport" type="button" role="tab" aria-controls="identityPanelSupport" aria-selected="false" data-panel="identityPanelSupport">DONATE</button>
+      <button class="identity-tab" id="identityTabMessages" type="button" role="tab" aria-controls="identityPanelMessages" aria-selected="false" data-panel="identityPanelMessages"><span>MESSAGES</span><span id="identityMessagesUnread" hidden></span></button>
       </nav>
       <section id="identityPanelSupport" class="identity-panel" role="tabpanel" aria-labelledby="identityTabSupport" hidden>
         <h3>Support Logo Tree and unlock your logo</h3>
@@ -579,6 +587,24 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
           <a href="mailto:basturmakievua@gmail.com?subject=Logo%20Tree%20donation">basturmakievua@gmail.com</a>. Include the email address you use for Logo Tree so we can send you a code for your account.</p>
         <p>Your code lets you submit and replace your logo and includes two moves to the top of the tree. You choose when to use them.</p>
         <button class="identity-small-button primary" type="button" onclick="const entry=document.getElementById('profileCodeEntry');entry.open=true;document.getElementById('identityCodeInput').focus()">I have a code</button>
+      </section>
+      <section id="identityPanelMessages" class="identity-panel" role="tabpanel" aria-labelledby="identityTabMessages" hidden>
+        <h3>Traveler messages</h3>
+        <p>Keep up with travelers and contact Logo Tree support here.</p>
+        <nav class="profile-social-nav" aria-label="Messages and support">
+          <button type="button" data-social-view="messages" aria-pressed="true">Messages</button>
+          <button type="button" data-social-view="offices" aria-pressed="false">Offices</button>
+          <button type="button" data-social-view="support" aria-pressed="false">Contact support</button>
+        </nav>
+        <p id="socialStatus" role="status" aria-live="polite"></p>
+        <div id="socialInbox" class="profile-social-layout">
+          <aside id="socialContactList"><h4>Travelers</h4><input id="socialFindTraveler" class="identity-input" type="search" maxlength="40" placeholder="Find a traveler"><div id="socialContacts" class="profile-social-contacts"></div></aside>
+          <section><div class="profile-social-thread-head"><h4 id="socialThreadTitle">Choose a traveler</h4><button id="socialBlock" class="identity-small-button" type="button" hidden>Block</button></div>
+            <p id="socialPresence" class="profile-social-presence"></p><ol id="socialThread" class="profile-social-thread" aria-label="Messages"></ol>
+            <form id="socialSend" class="profile-social-send" hidden><label class="identity-label" for="socialMessage">Message</label><textarea id="socialMessage" maxlength="1500" required placeholder="Text only. No images or emoji."></textarea><button class="identity-small-button primary" type="submit">SEND MESSAGE</button></form>
+          </section>
+        </div>
+        <section id="socialOffices" hidden><h4 id="socialOfficeTitle">Your offices</h4><div id="socialOfficeList"></div></section>
       </section>
       <section id="identityPanelName"''', 1)
         source = source.replace('Your brand logo as a separate PNG or SVG, or a direct link to it.',
@@ -605,11 +631,13 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = re.sub(r'^.*const PROFILE_ACCESS_CODE = .*;\n', '', source, count=1, flags=re.M)
         source = source.replace('      document.getElementById("identityCodeForm").addEventListener("submit",applyIdentityCode);\n', '', 1)
         source = source.replace('      document.getElementById("identityBoostButton").addEventListener("click",placeIdentityLogo);\n', '', 1)
-        source = source.replace('</body>', '<script src="/release-assets/profile-logo.js?v=1"></script>\n</body>', 1)
-        source = source.replace('<form id="identityNameForm">', '''<p><a class="identity-small-button" style="display:inline-flex;align-items:center;text-decoration:none" href="/account/" target="_top">ACCOUNT SETTINGS</a>
+        source = source.replace('</body>', '<script src="/release-assets/profile-logo.js?v=1"></script>\n<script src="/release-assets/profile-community.js?v=1"></script>\n</body>', 1)
+        source = source.replace('<form id="identityNameForm">', '''<div class="identity-account-links">
+        <a class="identity-small-button" href="/account/" target="_top">ACCOUNT SETTINGS</a>
+        <button class="identity-small-button" id="identityOpenMessages" type="button">MESSAGES</button>
+        <button class="identity-small-button" id="identityOpenSupport" type="button">CONTACT SUPPORT</button>
         <button class="identity-small-button primary" id="identityLogout" type="button" hidden>LOG OUT</button>
-        <a class="identity-small-button" href="/auth/community" target="_top">MESSAGES</a>
-        <a class="identity-small-button" href="/auth/community#support" target="_top">CONTACT SUPPORT</a></p>
+        </div>
         <form id="identityNameForm">''')
         source = source.replace("      async function loadRegistrationEmail(){", """      const logoutButton=document.getElementById("identityLogout");
       logoutButton.onclick=async ()=>{

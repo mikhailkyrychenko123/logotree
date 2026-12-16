@@ -1,0 +1,31 @@
+#identityTabMessages{position:relative}
+#identityMessagesUnread{position:absolute;top:2px;right:5px;min-width:14px;height:14px;padding:0 4px;border-radius:8px;background:#e2a33c;color:#fff;font:800 8px/14px "Trebuchet MS","Segoe UI",sans-serif;text-align:center}
+#identityMessagesUnread[hidden]{display:none}
+.identity-account-links{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.identity-account-links>.identity-small-button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;box-sizing:border-box;margin:0;text-decoration:none;white-space:nowrap}
+.profile-social-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 9px}
+.profile-social-nav button,.profile-social-actions button,.profile-social-actions a,.profile-social-contact{display:flex;align-items:center;justify-content:center;min-height:34px;padding:6px 9px;border:1px solid #d6e2d1;border-radius:9px;background:#f3f7ee;color:#315b42;font:800 10px "Trebuchet MS","Segoe UI",sans-serif;text-decoration:none;cursor:pointer}
+.profile-social-nav button[aria-pressed="true"],.profile-social-contact.selected{border-color:#9ebd9d;background:#e4f0df}
+.profile-social-layout{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:8px;min-width:0}
+.profile-social-layout aside,.profile-social-layout section{min-width:0;padding:8px;border:1px solid #e0e7da;border-radius:10px;background:#fffef9}
+.profile-social-layout h4{margin:0 0 7px;color:#365c43;font:700 12px Georgia,serif}
+.profile-social-contacts{display:grid;gap:5px;max-height:220px;overflow:auto}
+.profile-social-contact{position:relative;display:block;width:100%;min-height:39px;text-align:left;font-size:10px}
+.profile-social-contact small{display:block;margin-top:3px;color:#728174;font-size:8px;font-weight:500}
+.profile-social-count{position:absolute;right:5px;top:5px;min-width:14px;height:14px;padding:0 4px;border-radius:8px;background:#df9f35;color:white;font:800 8px/14px "Trebuchet MS","Segoe UI",sans-serif;text-align:center}
+.profile-social-thread-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.profile-social-thread{display:grid;gap:5px;align-content:start;min-height:50px;max-height:175px;overflow:auto;padding:4px 2px;list-style:none}
+.profile-social-thread li{width:fit-content;max-width:90%;padding:6px 8px;border-radius:9px;background:#eaf3e8;color:#365444;white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
+.profile-social-thread li.mine{justify-self:end;background:#d6e8dc}
+.profile-social-thread li small{display:block;margin-top:3px;color:#728174;font-size:8px}
+.profile-social-presence,#socialStatus{margin:4px 0 7px;color:#708072;font-size:9px}
+.profile-social-send{display:grid;gap:5px}
+.profile-social-send textarea{width:100%;min-height:43px;resize:vertical;border:1px solid #d9e1d3;border-radius:8px;padding:7px;color:#2e513c;font:10px "Trebuchet MS","Segoe UI",sans-serif}
+.profile-social-send button,.profile-social-actions button{min-height:34px}
+.profile-social-office{padding:8px;border:1px solid #dbe4d8;border-radius:9px;background:#f5f8f2}
+.profile-social-office.captured{background:#f5eae7;border-color:#e2c5bd}
+.profile-social-office p{margin:4px 0;color:#67786a;font-size:9px}
+.profile-social-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.profile-social-actions button,.profile-social-actions a{flex:1}
+@media(max-width:560px){.profile-social-layout{grid-template-columns:1fr}.profile-social-contacts{grid-template-columns:repeat(2,minmax(0,1fr));max-height:125px}.profile-social-nav button{padding-inline:3px;font-size:9px}}
+@media(max-width:560px){.identity-account-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.identity-account-links>.identity-small-button{width:100%;white-space:normal}}

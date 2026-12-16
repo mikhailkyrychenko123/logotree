@@ -289,12 +289,16 @@ class Handler(BaseHTTPRequestHandler):
                 if is_write and action == "presence":
                     result = {"ok":True}
                 elif not is_write and action == "contacts":
-                    result = {"me":account, "items":player_social.contacts(db,account,query.get("q",[""])[0])}
+                    result = {"me":account, "items":player_social.contacts(db,account,query.get("q",[""])[0]),
+                              "supportUnread":player_social.unread_count(db,account,"support"),
+                              "unreadTotal":player_social.unread_total(db,account)}
                 elif not is_write and action == "messages":
                     support = peer == "support"
                     if not support and (not peer or not player_social.profile(db,peer)):
                         raise ValueError("Traveler not found.")
-                    result = {"me":account, "items":player_social.messages(db,account,peer,support),
+                    items=player_social.messages(db,account,peer,support)
+                    player_social.mark_read(db,account,peer,items)
+                    result = {"me":account, "items":items,
                               "blocked":False if support else player_social.blocked(db,account,peer)}
                 elif not is_write and action == "offices":
                     owner = peer or account
@@ -765,7 +769,14 @@ class Handler(BaseHTTPRequestHandler):
         if url.path.startswith("/auth/social/"):
             return self.social(url)
         if url.path == "/auth/community":
-            return self.release_page("/auth/community")
+            query=parse_qs(url.query)
+            params={"profile":"1","profileTab":"messages"}
+            for key in ("peer","rival"):
+                value=query.get(key,[""])[0]
+                if value:params[key]=value
+            view=query.get("view",["offices" if params.get("rival") else "messages"])[0]
+            if view in {"messages","offices","support"}:params["view"]=view
+            return self.reply(303,location="/game/office/?"+urlencode(params))
         if url.path == "/feed-mosaic/studio-catalog":
             return self.studio_products()
         if url.path == "/feed-mosaic/studio-widget":

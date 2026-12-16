@@ -23,6 +23,9 @@ def init(db):
         CREATE INDEX IF NOT EXISTS support_thread ON player_message(support_owner,id);
         CREATE TABLE IF NOT EXISTS player_block (
             owner TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(owner,target));
+        CREATE TABLE IF NOT EXISTS player_message_read (
+            owner TEXT NOT NULL, peer TEXT NOT NULL, last_read_id INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(owner,peer));
         CREATE TABLE IF NOT EXISTS office_capture (
             owner TEXT NOT NULL, office TEXT NOT NULL, holder TEXT NOT NULL, captured_at INTEGER NOT NULL,
             PRIMARY KEY(owner,office));
@@ -83,10 +86,30 @@ def contacts(db, owner, query=""):
     for (account,) in seen:
         item = profile(db, account)
         if item and (not query or query in item["name"].casefold() or query == account):
+            last_read = db.execute("SELECT last_read_id FROM player_message_read WHERE owner=? AND peer=?", (owner, account)).fetchone()
+            item["unread"] = db.execute("""SELECT COUNT(*) FROM player_message
+                WHERE support_owner IS NULL AND sender=? AND recipient=? AND id>?""",
+                (account,owner,last_read[0] if last_read else 0)).fetchone()[0]
             people.append(item)
             if len(people) == 80:
                 break
     return people
+
+
+def unread_count(db, owner, peer):
+    last_read = db.execute("SELECT last_read_id FROM player_message_read WHERE owner=? AND peer=?", (owner,peer)).fetchone()
+    marker = last_read[0] if last_read else 0
+    if peer == "support":
+        return db.execute("SELECT COUNT(*) FROM player_message WHERE support_owner=? AND sender='support' AND id>?", (owner,marker)).fetchone()[0]
+    return db.execute("SELECT COUNT(*) FROM player_message WHERE support_owner IS NULL AND sender=? AND recipient=? AND id>?", (peer,owner,marker)).fetchone()[0]
+
+
+def unread_total(db, owner):
+    direct=db.execute("""SELECT COUNT(*) FROM player_message m
+        LEFT JOIN player_message_read r ON r.owner=? AND r.peer=m.sender
+        WHERE m.support_owner IS NULL AND m.recipient=? AND m.id>COALESCE(r.last_read_id,0)""",
+        (owner,owner)).fetchone()[0]
+    return direct+unread_count(db,owner,"support")
 
 
 def message_text(value):
@@ -115,6 +138,13 @@ def messages(db, owner, peer, support=False):
             ORDER BY id DESC LIMIT 100
         """, (owner,peer,peer,owner))
     return [dict(zip(("id","sender","body","sentAt"), row)) for row in reversed(rows.fetchall())]
+
+
+def mark_read(db, owner, peer, items):
+    if items:
+        db.execute("""INSERT INTO player_message_read(owner,peer,last_read_id) VALUES (?,?,?)
+            ON CONFLICT(owner,peer) DO UPDATE SET last_read_id=MAX(last_read_id,excluded.last_read_id)""",
+            (owner,peer,max(item["id"] for item in items)))
 
 
 def send(db, sender, peer, text, support_owner=None):
