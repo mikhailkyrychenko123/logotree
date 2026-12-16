@@ -21,7 +21,7 @@ def rewrite(source, relative):
         source = source.replace("new URLSearchParams(location.search)", "new URLSearchParams(window.logoTreeOptions)")
     if relative.name == "index-workbook-v6-modes-v13.js":
         source = source.replace("treeSvgWorker;treeSvgImage;treeLabelSvg;",
-                                "treeSvgWorker;treeSvgImage;treeLabelSvg;treeGroundArt;treeGroundArtMode=``;treeGroundArtWorldY=0;treeGroundArtWidth=0;treeGroundArtHeight=0;", 1)
+                                "treeSvgWorker;treeSvgImage;treeLabelSvg;treeGroundArt;treeGroundArtMode=``;treeGroundArtWorldX=0;treeGroundArtWorldY=0;treeGroundArtWidth=0;treeGroundArtHeight=0;", 1)
         create_anchor = "this.input.mouse?.disableContextMenu()"
         if create_anchor not in source:
             raise ValueError("Workbook scene creation anchor changed.")
@@ -38,13 +38,13 @@ if(host){
 }
 }
 this.input.mouse?.disableContextMenu()""", 1)
-        ground_art_methods = """treeGroundAspect(){return this.scale.width<=640?1672/941:724/2172}
+        ground_art_methods = """treeGroundAspect(){return this.scale.width<=640?1672/941:640/1900}
 treeGroundHeight(){return this.worldWidth*this.treeGroundAspect()}
 updateTreeGroundViewport(){
   const image=this.treeGroundArt,camera=this.cameras?.main;
   if(!image||!camera||image.style.display==='none')return;
   const top=camera.getWorldPoint(0,0),zoom=camera.zoom;
-  const transform=`translate3d(${-top.x*zoom}px,${(this.treeGroundArtWorldY-top.y)*zoom}px,0) scale(${zoom})`;
+  const transform=`translate3d(${(this.treeGroundArtWorldX-top.x)*zoom}px,${(this.treeGroundArtWorldY-top.y)*zoom}px,0) scale(${zoom})`;
   if(image.style.transform!==transform)image.style.transform=transform;
 }
 ensureTreeGroundArt(rootY){
@@ -52,9 +52,11 @@ ensureTreeGroundArt(rootY){
   const mobile=this.scale.width<=640,mode=mobile?'mobile':'desktop';
   const source=mobile?'/release-assets/assets/year-end-mobile.jpg?v=20261216b':'/release-assets/assets/year-end-desktop.jpg?v=20261216b';
   const image=this.treeGroundArt;
-  this.treeGroundArtWorldY=rootY;
   this.treeGroundArtWidth=this.worldWidth;
   this.treeGroundArtHeight=this.treeGroundHeight();
+  const rootsY=mobile ? 0.51 : 0.52,rootsX=mobile ? 0.57 : 0.56;
+  this.treeGroundArtWorldX=this.lastTreeRootX-this.treeGroundArtWidth*rootsX;
+  this.treeGroundArtWorldY=rootY-this.treeGroundArtHeight*rootsY;
   const width=`${this.treeGroundArtWidth}px`,height=`${this.treeGroundArtHeight}px`;
   if(image.style.width!==width)image.style.width=width;
   if(image.style.height!==height)image.style.height=height;
@@ -79,7 +81,7 @@ ensureTreeGroundArt(rootY){
         source = source.replace(canvas_background,
                                 "backgroundColor:`#ffffff`,transparent:!0", 1)
         world_height = "Math.max(d,this.scale.height/this.fitZoom)"
-        extended_height = "Math.max(d,this.scale.height/this.fitZoom,this.diagnosticMode!==`empty`?u+this.treeGroundHeight()+48:0)"
+        extended_height = "Math.max(d,this.scale.height/this.fitZoom,this.diagnosticMode!==`empty`?u+this.treeGroundHeight()*.49+48:0)"
         if source.count(world_height) < 2:
             raise ValueError("Workbook tree world height anchor changed.")
         source = source.replace(world_height, extended_height, 2)
@@ -614,7 +616,8 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
-        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=7"')
+        source = source.replace('href="./assets/workbook-modes-v15.css"', 'href="./assets/workbook-modes-v15.css?v=12"')
+        source = source.replace('href="./assets/workbook-modes-v15.css?v=11"', 'href="./assets/workbook-modes-v15.css?v=12"')
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == "tree-flight-workbook-v6.html":
@@ -728,6 +731,17 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = source.replace("const gameSessionId=getGameSessionId();", 'const gameSessionId="";')
         source = source.replace("...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player",
                                 "...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),...window.logoTreeBoot.league,player")
+    if relative.name == "index-workbook-v6-modes-v13.js":
+        startup_anchor = "try{lt&&Kn(`Preparing 130 test logos…`"
+        if startup_anchor not in source:
+            raise ValueError("Workbook startup loader anchor changed.")
+        source = source.replace(startup_anchor,
+            "await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,240))));" + startup_anchor, 1)
+        tree_batch = "for(let e of $.logos)e.tree=vr(e);"
+        if tree_batch not in source:
+            raise ValueError("Workbook logo tree startup loop changed.")
+        source = source.replace(tree_batch,
+            "for(let i=0;i<$.logos.length;i++){$.logos[i].tree=vr($.logos[i]);if((i+1)%12===0)await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))}", 1)
     return source
 
 
@@ -764,7 +778,13 @@ def build(output):
   position:absolute;top:0;left:0;z-index:0;display:block;max-width:none;max-height:none;
   transform-origin:0 0;pointer-events:none;user-select:none;-webkit-user-select:none;
   will-change:transform;object-fit:fill;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 4%);
+  mask-image:linear-gradient(to bottom,transparent 0%,#000 4%);
 }
+.game-host .loading-overlay { overflow:hidden; background:#fff; -webkit-backdrop-filter:none; backdrop-filter:none; }
+.game-host .loading-art { position:absolute; inset:0; display:block; width:100%; height:100%; }
+.game-host .loading-art img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; }
+.game-host .loading-message { position:absolute; z-index:1; left:50%; bottom:clamp(14px,4%,38px); transform:translateX(-50%); display:flex; align-items:center; gap:10px; max-width:calc(100% - 24px); padding:8px 13px; color:#31583c; border:1px solid #d7e5d5; border-radius:999px; background:#fffffff0; box-shadow:0 4px 16px #20352b18; white-space:nowrap; }
 .game-host { background:#fff; }
 """ + mobile_css, encoding="utf-8")
         else:
