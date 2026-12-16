@@ -1,9 +1,36 @@
 const gameFrame = document.querySelector('#guest-game');
 const gameFrameStatus = document.querySelector('#game-frame-status');
 const frameWrap = document.querySelector('.game-frame-wrap');
+const loaderTreeSheet = document.querySelector('#loader-tree-sheet');
 const menuButton = document.querySelector('#mobile-menu-open');
 const mobileMenu = document.querySelector('#mobile-menu');
 const mobileSearch = document.querySelector('#mobile-search');
+let loaderTreeFrame = 0;
+let loaderTreeFrameRequest = 0;
+let loaderTreeLastFrameAt = 0;
+
+function animateLoaderTree(timestamp) {
+  if (gameFrameStatus.classList.contains('is-hidden')) {
+    loaderTreeFrameRequest = 0;
+    return;
+  }
+  if (!loaderTreeLastFrameAt) loaderTreeLastFrameAt = timestamp;
+  if (timestamp - loaderTreeLastFrameAt >= 90) {
+    loaderTreeFrame = (loaderTreeFrame + 1) % 70;
+    loaderTreeLastFrameAt = timestamp;
+    loaderTreeSheet.setAttribute('x', String(107 - (loaderTreeFrame % 10) * 200));
+    loaderTreeSheet.setAttribute('y', String(40 - Math.floor(loaderTreeFrame / 10) * 200));
+  }
+  loaderTreeFrameRequest = window.requestAnimationFrame(animateLoaderTree);
+}
+
+function startLoaderTreeAnimation() {
+  if (!loaderTreeSheet || loaderTreeFrameRequest || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  loaderTreeLastFrameAt = 0;
+  loaderTreeFrameRequest = window.requestAnimationFrame(animateLoaderTree);
+}
+
+startLoaderTreeAnimation();
 
 function focusGuestGame() {
   gameFrame.focus({preventScroll: true});
@@ -75,6 +102,7 @@ document.querySelector('#slide-next').addEventListener('click', () => selectSlid
 function adaptGameFrame() {
   try {
     gameFrameStatus.classList.remove('is-hidden');
+    startLoaderTreeAnimation();
     const frameDocument = gameFrame.contentDocument;
     if (!frameDocument?.head || !frameDocument.body) return;
     if (!frameDocument.querySelector('#landing-guest-frame-style')) {

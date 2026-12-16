@@ -74,22 +74,17 @@
             <svg viewBox="0 0 420 300" role="presentation">
               <defs>
                 <linearGradient id="loader-sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e7f4e8"/><stop offset="1" stop-color="#fff8dd"/></linearGradient>
-                <linearGradient id="loader-trunk" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#8f4c27"/><stop offset=".45" stop-color="#d88a48"/><stop offset="1" stop-color="#78401f"/></linearGradient>
                 <linearGradient id="loader-balloon-colors" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f07069"/><stop offset=".25" stop-color="#ffbd54"/><stop offset=".5" stop-color="#69bc88"/><stop offset=".75" stop-color="#45a8c2"/><stop offset="1" stop-color="#725fbb"/></linearGradient>
                 <filter id="loader-shadow" x="-.5" y="-.5" width="2" height="2"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#214d37" flood-opacity=".2"/></filter>
+                <clipPath id="loader-tree-window"><rect x="107" y="40" width="200" height="200" rx="25"/></clipPath>
               </defs>
               <rect x="8" y="8" width="404" height="284" rx="28" fill="url(#loader-sky)"/>
               <circle cx="345" cy="66" r="31" fill="#ffe6a2" opacity=".7"/>
               <path d="M38 231 C111 210 141 232 203 219 S311 217 383 198 V272 H38Z" fill="#d9ead4"/>
-              <path d="M294 288 C280 233 262 191 253 147 C246 112 255 78 278 44" fill="none" stroke="#633d2a" stroke-width="31" stroke-linecap="round"/>
-              <path d="M294 288 C280 233 262 191 253 147 C246 112 255 78 278 44" fill="none" stroke="url(#loader-trunk)" stroke-width="25" stroke-linecap="round"/>
-              <path d="M260 172 C217 154 188 134 156 106 M267 205 C310 189 337 170 374 143 M254 131 C221 113 208 92 194 73" fill="none" stroke="#a7683c" stroke-width="9" stroke-linecap="round"/>
-              <path d="M260 172 C217 154 188 134 156 106 M267 205 C310 189 337 170 374 143 M254 131 C221 113 208 92 194 73" fill="none" stroke="#d18a51" stroke-width="4" stroke-linecap="round"/>
-              <g fill="#4d9a67"><ellipse cx="148" cy="100" rx="16" ry="8" transform="rotate(28 148 100)"/><ellipse cx="171" cy="118" rx="15" ry="8" transform="rotate(-22 171 118)"/><ellipse cx="370" cy="139" rx="16" ry="8" transform="rotate(-26 370 139)"/><ellipse cx="348" cy="163" rx="15" ry="8" transform="rotate(20 348 163)"/><ellipse cx="190" cy="69" rx="14" ry="7" transform="rotate(22 190 69)"/><ellipse cx="213" cy="91" rx="13" ry="7" transform="rotate(-24 213 91)"/></g>
+              <image id="loader-tree-sheet" x="107" y="40" width="2000" height="1400" href="/account/tree-loading-sprite.jpg" clip-path="url(#loader-tree-window)" preserveAspectRatio="none"/>
               <g class="loader-product loader-product-one" filter="url(#loader-shadow)"><rect x="57" y="165" width="53" height="53" rx="13" fill="#fff"/><circle cx="83" cy="191" r="15" fill="#dcebf1" stroke="#58889a" stroke-width="3"/><path d="M83 179v12l9 5" fill="none" stroke="#377386" stroke-width="3" stroke-linecap="round"/></g>
               <g class="loader-product loader-product-two" filter="url(#loader-shadow)"><rect x="319" y="69" width="50" height="50" rx="12" fill="#fff"/><path d="M331 89h26v19h-26z" fill="#deaa68"/><path d="M335 86h18v4h-18z" fill="#8b5737"/><path d="M337 94h14m-14 5h10" stroke="#fff2d7" stroke-width="2" stroke-linecap="round"/></g>
               <g class="loader-product loader-product-three" filter="url(#loader-shadow)"><rect x="92" y="50" width="46" height="46" rx="12" fill="#fff"/><path d="M104 65h22l-2 19h-18z" fill="#b5d89d" stroke="#5a8b55" stroke-width="2"/><path d="M108 62h14" stroke="#5a8b55" stroke-width="3" stroke-linecap="round"/></g>
-              <g class="loader-balloon" filter="url(#loader-shadow)"><path d="M184 117 C169 96 171 65 194 53 C213 43 236 51 242 73 C248 94 233 112 220 122 L216 145 H195Z" fill="url(#loader-balloon-colors)" stroke="#fff" stroke-width="3"/><path d="M207 53v75m-17-68 14 70m25-66-14 66" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="2"/><path d="M194 126h25l-4 10h-17z" fill="#9b6334" stroke="#68431f" stroke-width="2"/><path d="M198 138h17l-2 10h-13z" fill="#bd8450" stroke="#68431f" stroke-width="2"/><path d="M206 79v23m-7-12h14" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/></g>
               <g fill="#f2c44e"><circle cx="126" cy="144" r="3"/><circle cx="304" cy="118" r="3"/><circle cx="329" cy="231" r="4"/><circle cx="118" cy="249" r="3"/></g>
             </svg>
           </div>
@@ -144,6 +139,6 @@
       <p class="secure-note"><span aria-hidden="true">♧</span> Your account is secure and private.</p>
     </section>
   </dialog>
-  <script type="module" src="/account/landing.js?v=2"></script>
+  <script type="module" src="/account/landing.js?v=3"></script>
 </body>
 </html>

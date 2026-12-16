@@ -17,6 +17,76 @@ def rewrite(source, relative):
                          "balloon-flight-workbook-v6-edge-menu.js"}:
         source = source.replace("new URLSearchParams(location.search)", "new URLSearchParams(window.logoTreeOptions)")
     if relative.name == "index-workbook-v6-modes-v13.js":
+        source = source.replace("treeSvgWorker;treeSvgImage;treeLabelSvg;",
+                                "treeSvgWorker;treeSvgImage;treeLabelSvg;treeGroundArt;treeGroundArtMode=``;treeGroundArtWorldY=0;treeGroundArtWidth=0;treeGroundArtHeight=0;", 1)
+        create_anchor = "this.input.mouse?.disableContextMenu()"
+        if create_anchor not in source:
+            raise ValueError("Workbook scene creation anchor changed.")
+        source = source.replace(create_anchor, """{
+const host=document.getElementById('gameHost');
+if(host){
+  const art=document.createElement('img');
+  art.className='tree-ground-art';
+  art.alt='';art.draggable=false;art.decoding='async';art.loading='lazy';
+  art.style.display='none';
+  const anchor=host.querySelector('.tree-svg-layer')||host.querySelector('canvas');
+  anchor?host.insertBefore(art,anchor):host.prepend(art);
+  this.treeGroundArt=art;
+}
+}
+this.input.mouse?.disableContextMenu()""", 1)
+        ground_art_methods = """treeGroundAspect(){return this.scale.width<=640?1672/941:724/2172}
+treeGroundHeight(){return this.worldWidth*this.treeGroundAspect()}
+updateTreeGroundViewport(){
+  const image=this.treeGroundArt,camera=this.cameras?.main;
+  if(!image||!camera||image.style.display==='none')return;
+  const top=camera.getWorldPoint(0,0),zoom=camera.zoom;
+  const transform=`translate3d(${-top.x*zoom}px,${(this.treeGroundArtWorldY-top.y)*zoom}px,0) scale(${zoom})`;
+  if(image.style.transform!==transform)image.style.transform=transform;
+}
+ensureTreeGroundArt(rootY){
+  if(rootY===null||this.diagnosticMode!=='full'||!this.treeGroundArt||!this.cameras?.main)return;
+  const camera=this.cameras.main;
+  const cameraBottom=camera.getWorldPoint(0,this.scale.height).y;
+  if(cameraBottom<rootY-(this.scale.height/camera.zoom)*.5)return;
+  const mobile=this.scale.width<=640,mode=mobile?'mobile':'desktop';
+  const source=mobile?'/release-assets/assets/year-end-mobile.jpg':'/release-assets/assets/year-end-desktop.jpg';
+  const image=this.treeGroundArt;
+  this.treeGroundArtWorldY=rootY;
+  this.treeGroundArtWidth=this.worldWidth;
+  this.treeGroundArtHeight=this.treeGroundHeight();
+  const width=`${this.treeGroundArtWidth}px`,height=`${this.treeGroundArtHeight}px`;
+  if(image.style.width!==width)image.style.width=width;
+  if(image.style.height!==height)image.style.height=height;
+  if(image.style.display==='none')image.style.display='block';
+  if(this.treeGroundArtMode!==mode){
+    this.treeGroundArtMode=mode;
+    image.onload=()=>this.updateTreeGroundViewport();
+    image.src=source;
+  }
+  this.updateTreeGroundViewport();
+}
+"""
+        source = source.replace("showTreeSvg(e,t,n,r,i=0,a=0){let o=",
+                                ground_art_methods+"showTreeSvg(e,t,n,r,i=0,a=0){let o=", 1)
+        source = source.replace("e.style.transform=i,this.treeLabelSvg&&",
+                                "e.style.transform=i,this.updateTreeGroundViewport(),this.treeLabelSvg&&", 1)
+        source = source.replace("update(e,t){if(!this.logos.length||this.diagnosticMode===`empty`)return;this.cullingElapsed+=t;",
+                                "update(e,t){if(!this.logos.length||this.diagnosticMode===`empty`)return;this.ensureTreeGroundArt(this.lastTreeRootY);this.updateTreeGroundViewport();this.cullingElapsed+=t;", 1)
+        canvas_background = "backgroundColor:`#ffffff`,transparent:Ye!==`tiles`"
+        if canvas_background not in source:
+            raise ValueError("Workbook canvas transparency setting changed.")
+        source = source.replace(canvas_background,
+                                "backgroundColor:`#ffffff`,transparent:!0", 1)
+        world_height = "Math.max(d,this.scale.height/this.fitZoom)"
+        extended_height = "Math.max(d,this.scale.height/this.fitZoom,this.diagnosticMode===`full`?u+this.treeGroundHeight()+48:0)"
+        if source.count(world_height) < 2:
+            raise ValueError("Workbook tree world height anchor changed.")
+        source = source.replace(world_height, extended_height, 2)
+        root_anchor = "this.lastTreeRootY=b.y,this.lastTreeRootX=b.x;"
+        if root_anchor not in source:
+            raise ValueError("Workbook tree root anchor changed.")
+        source = source.replace(root_anchor, root_anchor+"this.ensureTreeGroundArt(b.y);", 1)
         resize_observer = (
             "if(t&&typeof ResizeObserver<`u`){let e=t.clientWidth,n=t.clientHeight,r=new ResizeObserver(t=>"
             "{let r=t[0]?.contentRect;if(!r)return;let i=Math.round(r.width),a=Math.round(r.height);"
@@ -690,6 +760,13 @@ def build(output):
   transform:translateY(11%) scale(1.55);
   transform-origin:45% 33%;
 }
+""" + """
+.game-host>.tree-ground-art {
+  position:absolute;top:0;left:0;z-index:0;display:block;max-width:none;max-height:none;
+  transform-origin:0 0;pointer-events:none;user-select:none;-webkit-user-select:none;
+  will-change:transform;object-fit:fill;
+}
+.game-host { background:#fff; }
 """ + mobile_css, encoding="utf-8")
         else:
             shutil.copyfile(item, target)
