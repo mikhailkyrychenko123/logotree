@@ -1,6 +1,7 @@
 #identityTabMessages{position:relative}
 #identityMessagesUnread{position:absolute;top:2px;right:5px;min-width:14px;height:14px;padding:0 4px;border-radius:8px;background:#e2a33c;color:#fff;font:800 8px/14px "Trebuchet MS","Segoe UI",sans-serif;text-align:center}
 #identityMessagesUnread[hidden]{display:none}
+#identityDialog #socialSend[hidden],#identityDialog #socialBlock[hidden],#identityDialog #socialOffices[hidden],#identityDialog #identityPanelMessages[hidden]{display:none!important}
 .identity-account-links{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .identity-account-links>.identity-small-button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;box-sizing:border-box;margin:0;text-decoration:none;white-space:nowrap}
 .profile-social-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 9px}

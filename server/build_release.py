@@ -573,7 +573,7 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
           }""", 1)
         source = source.replace('href="./traveler-profile-v6.css"',
                                 'href="./traveler-profile-v6.css?v=2"', 1)
-        source = source.replace('</head>', '<link rel="stylesheet" href="/release-assets/profile-community.css?v=1">\n</head>', 1)
+        source = source.replace('</head>', '<link rel="stylesheet" href="/release-assets/profile-community.css?v=2">\n</head>', 1)
         source = source.replace('<details class="profile-access"><summary>Have an access code?</summary>',
                                 '<details class="profile-access" id="profileCodeEntry"><summary>Have an access code?</summary>', 1)
         source = source.replace('Use a personal access code to unlock avatar uploads and manage an approved logo.',
@@ -631,7 +631,7 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = re.sub(r'^.*const PROFILE_ACCESS_CODE = .*;\n', '', source, count=1, flags=re.M)
         source = source.replace('      document.getElementById("identityCodeForm").addEventListener("submit",applyIdentityCode);\n', '', 1)
         source = source.replace('      document.getElementById("identityBoostButton").addEventListener("click",placeIdentityLogo);\n', '', 1)
-        source = source.replace('</body>', '<script src="/release-assets/profile-logo.js?v=1"></script>\n<script src="/release-assets/profile-community.js?v=1"></script>\n</body>', 1)
+        source = source.replace('</body>', '<script src="/release-assets/profile-logo.js?v=1"></script>\n<script src="/release-assets/profile-community.js?v=2"></script>\n</body>', 1)
         source = source.replace('<form id="identityNameForm">', '''<div class="identity-account-links">
         <a class="identity-small-button" href="/account/" target="_top">ACCOUNT SETTINGS</a>
         <button class="identity-small-button" id="identityOpenMessages" type="button">MESSAGES</button>

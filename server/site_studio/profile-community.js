@@ -17,10 +17,17 @@
   const when=stamp=>stamp?new Date(stamp*1000).toLocaleString():'No activity yet';
   const button=(text,action,cls='')=>{const node=make('button',text,cls);node.type='button';node.addEventListener('click',action);return node;};
   function unreadBadge(count){const badge=document.getElementById('identityMessagesUnread');badge.textContent=count?String(count):'';badge.hidden=!count;document.getElementById('identityTabMessages')?.setAttribute('aria-label',count?`Messages, ${count} unread`:'Messages');}
+  function signedOut(message='Sign in to use messages and support.'){
+    $('Contacts').replaceChildren();$('Thread').replaceChildren();$('ThreadTitle').textContent='Sign in to message';$('Presence').textContent='Sign in to find travelers, send messages and contact support.';
+    $('Send').hidden=true;$('Block').hidden=true;unreadBadge(0);setStatus(message);
+  }
   async function refreshContacts(){
     if(view!=='messages'||!dialog.open)return;
-    const result=await request('contacts?'+new URLSearchParams({q:$('FindTraveler').value}));me=result.me;
     const list=$('Contacts');list.replaceChildren();
+    let result;
+    try{result=await request('contacts?'+new URLSearchParams({q:$('FindTraveler').value}));}
+    catch(error){if(/sign in/i.test(error.message)){signedOut(error.message);return;}throw error;}
+    me=result.me;
     for(const person of result.items){
       const row=button(person.name,()=>{peer=person.id;void thread(peer);},'profile-social-contact'+(peer===person.id?' selected':''));
       row.dataset.peer=person.id;
@@ -43,7 +50,7 @@
       if(target!=='support')await refreshContacts();
       else unreadBadge((await request('contacts')).unreadTotal);
       setStatus('');
-    }catch(error){setStatus(error.message+' Sign in to use messages and support.');$('Thread').replaceChildren();$('Send').hidden=true;}
+    }catch(error){if(/sign in/i.test(error.message))signedOut(error.message);else{setStatus(error.message);$('Thread').replaceChildren();$('Send').hidden=true;}}
   }
   function showView(next){
     view=next;owner='';$('Inbox').hidden=next==='offices';$('Offices').hidden=next!=='offices';
@@ -72,7 +79,7 @@
       }
       if(!own)list.prepend(button('Message '+data.owner.name,()=>{showView('messages');peer=data.owner.id;void thread(data.owner.id);}));
       setStatus('');
-    }catch(error){$('OfficeList').replaceChildren();setStatus(error.message+' Sign in to view offices.');}
+    }catch(error){$('OfficeList').replaceChildren();if(/sign in/i.test(error.message))signedOut(error.message);else setStatus(error.message);}
   }
   $('Send').addEventListener('submit',async event=>{
     event.preventDefault();const input=$('Message');const send=$('Send').querySelector('button');if(!peer||busy)return;
@@ -96,9 +103,9 @@
   new MutationObserver(activateFromRoute).observe(panel,{attributes:true,attributeFilter:['hidden']});
   const updateUnread=()=>{
     if(!dialog.open||document.hidden)return;
-    request('contacts').then(result=>unreadBadge(result.unreadTotal)).catch(()=>{});
+    request('contacts').then(result=>unreadBadge(result.unreadTotal)).catch(error=>{if(/sign in/i.test(error.message)&&!panel.hidden)signedOut(error.message);});
   };
   new MutationObserver(updateUnread).observe(dialog,{attributes:true,attributeFilter:['open']});
   updateUnread();
-  setInterval(()=>{if(!document.hidden&&dialog.open){request('contacts').then(result=>unreadBadge(result.supportUnread+result.items.reduce((sum,item)=>sum+item.unread,0))).catch(()=>{});if(view==='messages')void refreshContacts();if(peer&&(view==='messages'||view==='support'))void thread(peer);}},15000);
+  setInterval(()=>{if(!document.hidden&&dialog.open){request('contacts').then(result=>unreadBadge(result.unreadTotal)).catch(error=>{if(/sign in/i.test(error.message)&&!panel.hidden)signedOut(error.message);});if(view==='messages')void refreshContacts();if(peer&&(view==='messages'||view==='support'))void thread(peer);}},15000);
 })();
