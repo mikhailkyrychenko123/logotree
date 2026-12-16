@@ -5,22 +5,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Free for Your Site · Logo Tree</title>
 <link rel="stylesheet" href="/release-assets/studio.css?v=4">
-<link rel="stylesheet" href="/release-assets/studio-shell.css?v=1">
+<link rel="stylesheet" href="/release-assets/assets/workbook-shell-v3.css?v=5">
+<link rel="stylesheet" href="/release-assets/assets/workbook-modes-v15.css?v=6">
+<link rel="stylesheet" href="/release-assets/studio-layout.css?v=1">
 </head>
 <body class="studio-shell">
-<header class="game-header">
-  <a class="game-brand" href="/" aria-label="Logo Tree home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V8m0 8C4 16 2 13 2 8c6 0 10 3 10 8Zm0 0c8 0 10-3 10-8-6 0-10 3-10 8Zm0-7c-4-3-4-6 0-9 4 3 4 6 0 9M8 22h8"/></svg><strong>Logo Tree</strong></a>
-  <button class="game-mobile-toggle" type="button" aria-controls="studio-sidebar" aria-expanded="false" aria-label="Open widget settings">☰</button>
-  <nav aria-label="Main navigation"><a href="/">Home</a><a href="/logotree.html">Tree</a><a href="/game/">Game</a><a href="/logotree.html#statistics">Data</a><a href="/account/">Settings</a></nav>
-  <form action="/logotree.html" method="get" class="game-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input aria-label="Find a company" placeholder="Find a company" name="query" type="search"></form>
+<header class="topbar">
+  <div class="brand-mark">✦</div><div><strong>Logo Tree</strong></div>
+  <div class="top-status"><i aria-hidden="true"></i><span>Site studio ready</span></div>
 </header>
 <main class="studio">
   <div class="intro"><h1>Free for Your Site</h1><p>Turn product photos into artwork, a shopping guide or a game your visitors can play.</p></div>
-  <div class="workbench">
-    <button class="game-side-toggle" type="button" aria-controls="studio-sidebar" aria-expanded="true" aria-label="Collapse widget settings">‹</button>
-    <button class="game-side-backdrop" type="button" aria-label="Close widget settings" hidden></button>
-    <aside class="settings" id="studio-sidebar" aria-label="Widget settings">
-      <details class="game-fold" open><summary>Build a widget</summary><div class="game-fold-body">
+  <div class="workbench workspace">
+    <aside class="settings sidebar" id="studio-sidebar" aria-label="Widget settings">
+      <details class="wb-fold" open><summary>Build a widget</summary><div class="wb-fold-body">
       <label for="mode">Format</label>
       <select id="mode">
         <optgroup label="Product artwork"><option value="photo">Photo mosaic</option><option value="text">Text mosaic</option><option value="sphere">3D product sphere</option><option value="silhouette">Photo silhouette</option><option value="palette">Photo palette shelf</option><option value="traveler">3D Outfit Trail</option></optgroup>
@@ -37,7 +35,7 @@
       <div id="photo-settings"><label for="image">Photo or logo</label><input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"><p class="hint">Up to 2 MB. The original stays in your browser.</p></div>
       <div id="text-settings" hidden><label for="text">Up to two words</label><input id="text" type="text" maxlength="26" value="HOT SALE"></div>
       </div></details>
-      <details id="fine-settings" class="game-fold" open><summary>Fine settings</summary><div class="game-fold-body">
+      <details id="fine-settings" class="wb-fold" open><summary>Fine settings</summary><div class="wb-fold-body">
         <div id="mosaic-settings">
         <label for="candidates">Product photo candidates <output id="candidates-value">300</output></label><input id="candidates" type="range" min="10" max="500" step="10" value="300"><label for="density">Tile size / density <output id="density-value">36</output></label><input id="density" type="range" min="20" max="64" value="36">
         <label for="gap">Tile gap <output id="gap-value">1</output></label><input id="gap" type="range" min="0" max="4" value="1">
@@ -57,10 +55,11 @@
         <label for="zoom">Zoom <output id="zoom-value">100%</output></label><input id="zoom" type="range" min="50" max="230" step="10" value="100">
         <label for="hints">Product image hover</label><select id="hints"><option value="always">Always</option><option value="zoom">At 1.6× or higher</option><option value="click">Click only</option></select>
       </div></details>
-      <details class="game-fold"><summary>Preview statistics</summary><div class="game-fold-body"><section class="metrics" aria-label="Preview statistics"><dl><div><dt>Frame rate</dt><dd id="fps">—</dd></div><div><dt>Products</dt><dd id="used-count">—</dd></div><div><dt>Photo tiles</dt><dd id="tile-count">—</dd></div><div><dt>Source photos</dt><dd id="source-count">—</dd></div><div><dt>Build time</dt><dd id="build-time">—</dd></div><div><dt>Zoom</dt><dd id="preview-zoom">100%</dd></div></dl></section></div></details>
+      <details class="wb-fold"><summary>Preview statistics</summary><div class="wb-fold-body"><section class="metrics" aria-label="Preview statistics"><dl><div><dt>Frame rate</dt><dd id="fps">—</dd></div><div><dt>Products</dt><dd id="used-count">—</dd></div><div><dt>Photo tiles</dt><dd id="tile-count">—</dd></div><div><dt>Source photos</dt><dd id="source-count">—</dd></div><div><dt>Build time</dt><dd id="build-time">—</dd></div><div><dt>Zoom</dt><dd id="preview-zoom">100%</dd></div></dl></section></div></details>
       <button id="generate" class="primary" type="button">Build preview</button>
     </aside>
-    <section class="preview" aria-labelledby="preview-title">
+    <section class="preview tree-panel" aria-labelledby="preview-title">
+      <div class="tree-toolbar" hidden><div hidden><h2>Studio controls</h2></div><div class="tree-tools"><div class="search-wrap"><input id="searchInput" placeholder="Find a company"><div id="searchResults" class="search-results"></div></div><button id="resetView" type="button">Tree top</button><button id="uploadBox" type="button">Upload</button><input id="logoName" type="text" aria-label="Widget format"></div></div>
       <div class="preview-head"><h2 id="preview-title">Preview</h2><div class="preview-actions"><button id="jpeg" type="button" disabled>Download JPEG</button><button id="share" type="button" disabled>Share</button><button id="embed" class="primary" type="button" disabled>Get embed code</button></div></div>
       <p id="status" role="status"></p>
       <div class="preview-viewport"><div id="widget"></div></div>
@@ -71,7 +70,7 @@
     </section>
   </div>
 </main>
-<footer class="wb-book"><nav aria-label="Tree shortcuts"><a href="/logotree.html">Tree</a><a href="/logotree.html#logos">Logos</a><a href="/logotree.html#economics">Economics</a><a href="/logotree.html#statistics">Statistics</a><a href="/logotree.html#help">Help</a></nav><span>Logo Tree</span></footer>
-<script src="/release-assets/studio-shell.js?v=2" defer></script>
+<script type="module" src="/release-assets/assets/workbook-shell-v3.js?v=5"></script>
+<script type="module" src="/release-assets/studio-shell.js?v=3"></script>
 <script type="module" src="/release-assets/studio.js?v=5"></script>
 </body></html>

@@ -1,0 +1,37 @@
+body.studio-shell{min-height:100vh;display:flex;flex-direction:column}
+.studio-shell .studio{width:100%;max-width:none;flex:1;margin:0;padding:12px 0 26px}
+.studio-shell .intro{width:min(1760px,calc(100% - 38px));margin:0 auto 10px}
+.studio-shell .intro h1{font:750 clamp(22px,1.8vw,32px)/1.2 system-ui,sans-serif;color:#214b36}
+.studio-shell .intro p{margin:3px 0 10px}
+.studio-shell .workbench{width:auto;max-width:none;margin:0;grid-template-columns:minmax(212px,272px) minmax(0,1fr);align-items:start}
+.studio-shell .sidebar{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;gap:8px}
+.studio-shell .wb-fold{min-width:0;background:#fffefbf2;border:1px solid #d1e1d2;border-radius:15px;box-shadow:0 4px 12px #2348350d}
+.studio-shell .wb-fold>summary{padding:11px 13px;color:#274c37;font-weight:750;list-style:none}
+.studio-shell .wb-fold>summary::-webkit-details-marker{display:none}
+.studio-shell .wb-fold>summary::after{content:'+';font-size:16px;color:#5c8266}
+.studio-shell .wb-fold[open]>summary::after{content:'−'}
+.studio-shell .wb-fold-body{padding:0 12px 11px;color:#4c6657}
+.studio-shell .wb-fold-body label,.studio-shell .wb-fold-body legend{font-weight:650}
+.studio-shell .settings select,.studio-shell .settings input:not([type=radio]){width:100%;min-width:0;margin:4px 0 10px;accent-color:#17683d}
+.studio-shell .settings fieldset{border:1px solid #d5e0d2;border-radius:10px;margin:10px 0;padding:8px}
+.studio-shell .settings .choice{display:flex;align-items:center;gap:6px}
+.studio-shell .settings input[type=radio]{width:auto;margin:0}
+.studio-shell #generate{width:100%;font-weight:700}
+.studio-shell .preview{min-width:0;margin:0;border-color:#d1e1d2;border-radius:18px;background:#fffefbf2}
+.studio-shell .preview-viewport{max-height:75vh;overscroll-behavior:auto}
+.studio-shell .metrics{margin:0;padding:0;border:0;background:transparent}
+.studio-shell .metrics dl{display:grid;grid-template-columns:1fr 1fr;gap:5px 9px}
+.studio-shell .metrics dt{font-size:.76rem;color:#546b5f}
+.studio-shell .metrics dd{margin:0;font-weight:700}
+.studio-shell .tree-toolbar[hidden]{display:none!important}
+.studio-shell .wb-sheet-ruler[role=tablist] span{align-self:stretch;display:grid;place-items:center}
+.studio-shell .wb-sheet-ruler .wb-mode-tab{min-width:0}
+@media(max-width:800px){
+ .studio-shell .studio{padding-top:8px}
+ .studio-shell .intro,.studio-shell .workbench{width:calc(100% - 20px)}
+ .studio-shell .workbench{display:grid;grid-template-columns:minmax(0,1fr)}
+ .studio-shell .workbench:not(.wb-sidebar-closed){padding-inline-start:20px}
+ .studio-shell .workbench .sidebar{grid-row:1}
+ .studio-shell .workbench .tree-panel{grid-row:2}
+ .studio-shell .preview-head{align-items:flex-start;flex-wrap:wrap}
+}

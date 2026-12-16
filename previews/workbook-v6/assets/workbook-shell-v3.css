@@ -84,6 +84,7 @@
 @media(max-width:800px){
   .wb-header{gap:7px;padding:0 8px;min-height:46px}
   .wb-brand{font-size:15px;padding-right:8px}.wb-brand svg{width:18px;height:18px}
+  .wb-header>.wb-side-toggle{position:static;left:auto;top:auto;align-self:center;order:1;flex:none}
   .wb-tabs button{padding:0 8px;font-size:12px}.wb-header-search{display:none}
   .wb-ribbon{padding-inline:4px}.wb-group{padding-inline:5px}.wb-command{min-width:54px;font-size:11px;padding-inline:4px}
   .wb-formula{padding-inline:9px}.wb-book{padding-inline:9px}.wb-book .top-status{display:none}

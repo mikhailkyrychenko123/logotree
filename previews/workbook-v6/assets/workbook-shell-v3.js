@@ -32,6 +32,7 @@ const tree = $('.tree-panel');
 const toolbar = $('.tree-toolbar');
 const search = $('#searchInput');
 const searchWrap = search?.closest('.search-wrap');
+const studioMode = document.body.classList.contains('studio-shell');
 if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   document.body.classList.add('lo-workbook');
   sidebar.id ||= 'workbook-sidebar';
@@ -82,6 +83,12 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     if (sections[key]) {
       sections[key].open = true;
       sections[key].scrollIntoView({ block: 'nearest' });
+    } else if (studioMode) {
+      const target=key==='stats'?$('.metrics')?.closest('details'):key==='upload'?'#mode':'#fine-settings';
+      const details=typeof target==='string'?$(target)?.closest('details'):target;
+      if(details)details.open=true;
+      const field=key==='upload'?$('#mode'):key==='help'?$('#hints'):$('.metrics')?.closest('details')?.querySelector('summary');
+      field?.focus({preventScroll:true});
     }
   }
 
@@ -128,13 +135,14 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   });
   search.addEventListener('input', () => { upperSearch.value = search.value; });
 
-  const office = new URL('./flight-league-preview-20261213-homes/office-map-test/index.html', location.href);
+  const office = new URL('/game/office/', location.origin);
   function officeCommand(query = '') {
     const url = new URL(office);
     url.search = query;
     location.assign(url);
   }
   function flight() {
+    if(studioMode){location.assign('/game/?flight=1');return;}
     const url = new URL(location.href);
     url.searchParams.set('flight', '1');
     location.assign(url);
@@ -146,12 +154,18 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: direction * 170, clientX: box.left + box.width / 2,
       clientY: box.top + box.height / 2, bubbles: true, cancelable: true }));
   }
+  function studioZoom(direction) {
+    const input=$('#zoom');
+    if(!input)return;
+    input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),Number(input.value)+direction*10)));
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
   const commands = {
-    upload: ['Upload', 'upload', () => { reveal('upload'); $('#uploadBox').click(); }],
-    add: ['Add', 'add', () => { reveal('upload'); $('#logoName').focus({ preventScroll: true }); }],
-    find: ['Find company', 'find', () => search.focus()],
-    top: ['Tree top', 'top', () => reset.click()],
-    zoom: ['Zoom', 'zoom', [['Zoom in', () => zoom(-1)], ['Zoom out', () => zoom(1)], ['Tree top', () => reset.click()]]],
+    upload: ['Upload', 'upload', () => { if(studioMode){reveal('upload');$('#image').click();}else{reveal('upload');$('#uploadBox').click();} }],
+    add: ['Add', 'add', () => { if(studioMode){reveal('upload');$('#mode').focus({preventScroll:true});}else{reveal('upload');$('#logoName').focus({ preventScroll: true });} }],
+    find: ['Find company', 'find', () => {if(studioMode)location.assign('/logotree.html');else search.focus();}],
+    top: ['Tree top', 'top', () => {if(studioMode)window.scrollTo({top:0,behavior:'smooth'});else reset.click();}],
+    zoom: ['Zoom', 'zoom', [['Zoom in', () => studioMode?studioZoom(1):zoom(-1)], ['Zoom out', () => studioMode?studioZoom(-1):zoom(1)], ['Tree top', () => studioMode?window.scrollTo({top:0,behavior:'smooth'}):reset.click()]]],
     grid: ['Grid', 'grid', button => { const hidden = document.body.classList.toggle('wb-grid-off'); button.setAttribute('aria-pressed', String(!hidden)); }],
     office: ['Office', 'office', () => officeCommand()],
     training: ['Training', 'training', () => officeCommand('training=1')],
@@ -160,7 +174,7 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     help: ['Help', 'info', () => reveal('help')],
     stats: ['Statistics', 'stats', () => reveal('stats')],
     economy: ['Economy', 'stats', () => reveal('economy')],
-    gallery: ['Logos', 'find', () => reveal('gallery')],
+    gallery: ['Logos', 'find', () => studioMode?reveal('upload'):reveal('gallery')],
     side: ['Sidebar', 'side', () => toggle.click()]
   };
   const groupSets = {
@@ -233,17 +247,18 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     tab.onclick = () => selectTab(name);
     tabs.append(tab);
   }
-  collapseRibbon();
+  if(studioMode)selectTab('Home');
+  else collapseRibbon();
 
   const footer = node('footer', 'wb-book');
   const pages = node('nav', 'wb-pages');
   pages.setAttribute('aria-label', 'Workbook pages');
   for (const [name, action] of [
-    ['Tree', () => tree.scrollIntoView({ block: 'nearest' })],
-    ['Logos', () => reveal('gallery')],
-    ['Economics', () => reveal('economy')],
+    ['Tree', () => studioMode?tree.scrollIntoView({block:'nearest',behavior:'smooth'}):tree.scrollIntoView({ block: 'nearest' })],
+    ['Logos', () => studioMode?reveal('upload'):reveal('gallery')],
+    ['Economics', () => studioMode?reveal('stats'):reveal('economy')],
     ['Statistics', () => reveal('stats')],
-    ['Help', () => reveal('help')]
+    ['Help', () => studioMode?reveal('help'):reveal('help')]
   ]) {
     const tab = node('button', '', name);
     tab.type = 'button';
@@ -258,4 +273,13 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   footer.append(pages);
   if (connection) footer.append(connection);
   workspace.after(footer);
+  if(studioMode){
+    $('#uploadBox').onclick=()=>$('#image').click();
+    search.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&search.value.trim()){
+        event.preventDefault();
+        location.assign('/logotree.html?query='+encodeURIComponent(search.value.trim()));
+      }
+    });
+  }
 }
