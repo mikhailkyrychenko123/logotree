@@ -28,8 +28,12 @@ export function mountOutfit(host, getCatalog) {
         <small class="outfit-status" role="status"></small><a class="outfit-credit" hidden target="_blank" rel="noopener">Image sources ↗</a>
       </div>
     </section>`;
-  const find = selector => host.querySelector(selector);
-  const root = find('.outfit-editor');
+  const viewport=host.closest('.preview-viewport');
+  const root=host.querySelector('.outfit-editor');
+  const toolbar=root.querySelector('.outfit-toolbar');
+  toolbar.classList.add('outfit-controls');
+  viewport.before(toolbar);
+  const find=selector=>toolbar.querySelector(selector)||root.querySelector(selector);
   const canvas = find('canvas');
   const ctx = canvas.getContext('2d');
   const color = find('[type=color]');
@@ -237,7 +241,7 @@ export function mountOutfit(host, getCatalog) {
     const imageCredit=state.pattern==='Image search'?state.credit:null;
     credit.hidden=!imageCredit;
     if(imageCredit)credit.href=imageCredit.url;
-    for(const button of root.querySelectorAll('[data-avatar],[data-layer]')) {
+    for(const button of toolbar.querySelectorAll('[data-avatar],[data-layer]')) {
       button.setAttribute('aria-pressed',String(button.dataset.avatar===avatar||button.dataset.layer===layer));
     }
     const options=find('.outfit-styles');
@@ -439,7 +443,11 @@ export function mountOutfit(host, getCatalog) {
     if(event.ctrlKey||event.metaKey)return;
     event.preventDefault();changeZoom(event.deltaY>0?-.1:.1);
   },{passive:false});
-  canvas.onkeydown=event=>{
+  function handleKeyDown(event){
+    if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||
+      event.target?.closest?.('input,textarea,select,button,[contenteditable]'))return;
+    const bounds=canvas.getBoundingClientRect();
+    if(bounds.bottom<=0||bounds.top>=window.innerHeight)return;
     const actions={
       q:()=>{yaw-=.12;},e:()=>{yaw+=.12;},'+':()=>changeZoom(.1),'-':()=>changeZoom(-.1)
     };
@@ -450,12 +458,14 @@ export function mountOutfit(host, getCatalog) {
     if(action){event.preventDefault();action();draw();}
   };
 
-  canvas.onkeyup=event=>{
+  function handleKeyUp(event){
     const key=event.key.toLowerCase();
     const direction=directions[key]||key;
-    if(movement.includes(direction)){event.preventDefault();stopWalk(direction);}
+    if(held.has(direction)){event.preventDefault();stopWalk(direction);}
   };
-  canvas.onblur=()=>stopWalk();
+  window.addEventListener('keydown',handleKeyDown);
+  window.addEventListener('keyup',handleKeyUp);
+  toolbar.addEventListener('focusin',()=>stopWalk());
   const onWindowBlur=()=>stopWalk();
   window.addEventListener('blur',onWindowBlur);
   for(const button of root.querySelectorAll('[data-walk]')){
@@ -477,7 +487,7 @@ export function mountOutfit(host, getCatalog) {
     link.href=url;link.download=file.name;link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  root.onclick=event=>{
+  function handleClick(event){
     const button=event.target.closest('button');
     if(!button)return;
     const {avatar:person,layer:part,camera,export:format}=button.dataset;
@@ -497,6 +507,8 @@ export function mountOutfit(host, getCatalog) {
       if(format==='share')status.textContent='Picture downloaded. Attach it wherever you want to share it.';
     });
   };
+  root.addEventListener('click',handleClick);
+  toolbar.addEventListener('click',handleClick);
   const resize=new ResizeObserver(()=>{
     const density=Math.min(2,window.devicePixelRatio||1);
     canvas.width=Math.max(1,Math.round(canvas.clientWidth*density));
@@ -509,6 +521,9 @@ export function mountOutfit(host, getCatalog) {
     active=false;
     cancelAnimationFrame(frame);
     window.removeEventListener('blur',onWindowBlur);
+    window.removeEventListener('keydown',handleKeyDown);
+    window.removeEventListener('keyup',handleKeyUp);
+    toolbar.remove();
     resize.disconnect();
   };
 }

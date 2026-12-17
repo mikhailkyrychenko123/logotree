@@ -176,3 +176,7 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .outfit-editor canvas{display:block;width:100%;height:clamp(260px,42dvh,560px);touch-action:none;cursor:grab}
 .outfit-editor canvas:active{cursor:grabbing}
 .outfit-status:empty{display:none}
+
+.studio-shell.outfit-mode .preview{height:auto}
+.studio-shell.outfit-mode .preview-viewport{height:auto;flex:none;overflow:hidden}
+.studio-shell .outfit-controls{margin-bottom:8px;border:1px solid #d1e2d1;border-radius:12px}
