@@ -529,6 +529,8 @@ $('example-create').onclick=event=>{
   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
   if(!applyExample(new URL(event.currentTarget.href).searchParams))return;
   event.preventDefault();
+  const toggle=document.querySelector('.workbench > .wb-side-toggle');
+  if(toggle?.getAttribute('aria-expanded')==='false')toggle.click();
   $('mode').closest('details').open=true;
   visibleSettings();
   void generate();
