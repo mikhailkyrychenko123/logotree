@@ -334,3 +334,6 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 @media(max-width:520px){
   .studio-shell .studio-scene-bar .preview-actions{width:auto;justify-content:flex-start;margin-left:0}
 }
+
+.studio-shell .studio-scene-bar{justify-content:flex-start}
+.studio-shell .studio-scene-bar .studio-preview-switch{flex:none;margin:0}
