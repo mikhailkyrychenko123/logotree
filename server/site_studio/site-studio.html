@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/release-assets/studio.css?v=5">
 <link rel="stylesheet" href="/release-assets/assets/workbook-shell-v3.css?v=7">
 <link rel="stylesheet" href="/release-assets/assets/workbook-modes-v15.css?v=12">
-<link rel="stylesheet" href="/release-assets/studio-layout.css?v=15">
+<link rel="stylesheet" href="/release-assets/studio-layout.css?v=16">
 </head>
 <body class="studio-shell">
 <header class="topbar">
@@ -17,19 +17,7 @@
 </header>
 <main class="studio">
   <div class="workbench workspace">
-    <aside class="settings sidebar" id="studio-sidebar" aria-label="Widget settings">
-      <details class="wb-fold widget-build-fold" open>
-        <summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 5 6-3 4 3 6-3v16l-6 3-4-3-6 3V5Zm6-3v16m4-13v16"/></svg></span><span class="wb-fold-title">Build a widget</span></summary>
-        <div class="wb-fold-body widget-build-grid">
-          <section class="widget-format"><label for="mode">Format</label>
-            <select id="mode"><optgroup label="Product artwork"><option value="photo">Photo mosaic</option><option value="text" selected>Text mosaic</option><option value="sphere">3D product sphere</option><option value="silhouette">Photo silhouette</option><option value="palette">Photo palette shelf</option><option value="outfit">3D Outfit Designer</option><option value="traveler">3D Outfit Trail</option></optgroup><optgroup label="Shopping and games"><option value="occasion">Shop by occasion</option><option value="snake">Sale Snake</option><option value="tanks">Market Tanks</option></optgroup></select>
-            <div id="occasion-settings" hidden><label for="occasion">Occasion</label><select id="occasion"></select></div><div id="text-settings" hidden><label for="text">Up to two words</label><div class="studio-text-entry"><input id="text" type="text" maxlength="26" value="SALE"><button id="apply-text" type="button">Apply</button></div></div><p id="mode-help" class="hint">Turn a photo or brand mark into a shoppable image. Use it as a homepage banner or a campaign visual.</p>
-          </section>
-          <fieldset class="widget-feed"><legend>Product feed</legend><label class="choice"><input name="source" type="radio" value="shared" checked> Random selection</label><label class="choice"><input name="source" type="radio" value="mine" disabled> Use my feed</label><p id="access-hint" class="hint">Checking access…</p><div id="custom-feed" hidden><label for="feed-file">Upload a new CSV or use your linked feed</label><input id="feed-file" type="file" accept=".csv,text/csv"><a href="/release-assets/profile-feed-sample.csv" download>Sample CSV</a></div></fieldset>
-          <section id="photo-settings" class="widget-photo"><label for="image">Photo or logo</label><input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"><p id="photo-example" class="hint">Previewing with the Logo Tree sample. Upload an image to replace it.</p><p class="hint">Up to 2 MB. The original stays in your browser.</p></section>
-        </div>
-      </details>
-    </aside>
+    <aside class="sidebar" id="studio-sidebar" hidden aria-hidden="true"></aside>
     <section class="preview tree-panel" aria-labelledby="preview-title">
       <div class="tree-toolbar" hidden><div hidden><h2>Studio controls</h2></div><div class="tree-tools"><div class="search-wrap"><input id="searchInput" placeholder="Find a company"><div id="searchResults" class="search-results"></div></div><button id="resetView" type="button">Tree top</button><button id="uploadBox" type="button">Upload</button><input id="logoName" type="text" aria-label="Widget format"></div></div>
       <div class="preview-head"><h2 id="preview-title">Preview</h2><div class="preview-actions"><button id="fit-preview" type="button" disabled>Fit whole image</button><button id="jpeg" type="button" disabled>↓ &nbsp;Download JPEG</button><button id="share" type="button" disabled>♧ &nbsp;Share</button><button id="embed" class="primary" type="button" disabled>&lt;/&gt; &nbsp;Get embed code</button></div></div>
@@ -44,7 +32,19 @@
       <p id="status" role="status"></p>
       <div class="studio-stage">
         <div class="preview-viewport"><div id="widget"></div></div>
-        <details id="fine-settings" class="wb-fold fine-settings-fold"><summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg></span><span class="wb-fold-title">Fine settings</span></summary>
+        <div class="studio-stage-controls">
+          <details id="studio-build-settings" class="wb-fold widget-build-fold" name="studio-stage-settings">
+        <summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 5 6-3 4 3 6-3v16l-6 3-4-3-6 3V5Zm6-3v16m4-13v16"/></svg></span><span class="wb-fold-title">Build a widget</span></summary>
+        <div class="wb-fold-body widget-build-grid">
+          <section class="widget-format"><label for="mode">Format</label>
+            <select id="mode"><optgroup label="Product artwork"><option value="photo">Photo mosaic</option><option value="text" selected>Text mosaic</option><option value="sphere">3D product sphere</option><option value="silhouette">Photo silhouette</option><option value="palette">Photo palette shelf</option><option value="outfit">3D Outfit Designer</option><option value="traveler">3D Outfit Trail</option></optgroup><optgroup label="Shopping and games"><option value="occasion">Shop by occasion</option><option value="snake">Sale Snake</option><option value="tanks">Market Tanks</option></optgroup></select>
+            <div id="occasion-settings" hidden><label for="occasion">Occasion</label><select id="occasion"></select></div><div id="text-settings" hidden><label for="text">Up to two words</label><div class="studio-text-entry"><input id="text" type="text" maxlength="26" value="SALE"><button id="apply-text" type="button">Apply</button></div></div><p id="mode-help" class="hint">Turn a photo or brand mark into a shoppable image. Use it as a homepage banner or a campaign visual.</p>
+          </section>
+          <fieldset class="widget-feed"><legend>Product feed</legend><label class="choice"><input name="source" type="radio" value="shared" checked> Random selection</label><label class="choice"><input name="source" type="radio" value="mine" disabled> Use my feed</label><p id="access-hint" class="hint">Checking access…</p><div id="custom-feed" hidden><label for="feed-file">Upload a new CSV or use your linked feed</label><input id="feed-file" type="file" accept=".csv,text/csv"><a href="/release-assets/profile-feed-sample.csv" download>Sample CSV</a></div></fieldset>
+          <section id="photo-settings" class="widget-photo"><label for="image">Photo or logo</label><input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"><p id="photo-example" class="hint">Previewing with the Logo Tree sample. Upload an image to replace it.</p><p class="hint">Up to 2 MB. The original stays in your browser.</p></section>
+        </div>
+      </details>
+        <details id="fine-settings" class="wb-fold fine-settings-fold" name="studio-stage-settings"><summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg></span><span class="wb-fold-title">Fine settings</span></summary>
         <div class="wb-fold-body fine-settings-grid"><details id="mosaic-settings" class="fine-section" name="studio-fine"><summary>Mosaic layout</summary><div class="fine-control-group">
           <div id="text-stroke-settings" hidden><label for="text-stroke">Letter strokes</label>
             <select id="text-stroke"><option value="single" selected>One product card thick</option><option value="filled">Filled with multiple cards</option></select>
@@ -73,6 +73,7 @@
           <label for="hints">Product image hover</label><select id="hints"><option value="always">Always</option><option value="zoom">At 1.6× or higher</option><option value="click">Click only</option></select>
         </div></details></div>
       </details>
+        </div>
       </div>
       <section id="studio-site-preview" hidden aria-label="Embedded widget preview">
         <iframe id="studio-site-frame" title="Widget as it appears on a website"></iframe>
@@ -86,7 +87,7 @@
       </div>
     </section>
   </div>
-  <details class="example-slider" open><summary>Widget examples</summary><img id="example-picture" src="/release-assets/studio-example-text.jpg" alt="Sale headline built from product cards" loading="lazy"><div class="example-caption"><button type="button" id="example-prev" aria-label="Previous use case">‹</button><div aria-live="polite"><strong id="example-title"></strong><p id="example-text"></p><a id="example-create" href="#studio-sidebar">Try this format ↑</a></div><button type="button" id="example-next" aria-label="Next use case">›</button><small id="example-count" class="example-dots" aria-hidden="true"></small></div></details>
+  <details class="example-slider" open><summary>Widget examples</summary><img id="example-picture" src="/release-assets/studio-example-text.jpg" alt="Sale headline built from product cards" loading="lazy"><div class="example-caption"><button type="button" id="example-prev" aria-label="Previous use case">‹</button><div aria-live="polite"><strong id="example-title"></strong><p id="example-text"></p><a id="example-create" href="#studio-build-settings">Try this format ↑</a></div><button type="button" id="example-next" aria-label="Next use case">›</button><small id="example-count" class="example-dots" aria-hidden="true"></small></div></details>
   <dialog id="studio-product-dialog" class="studio-product-dialog" aria-labelledby="studio-product-title">
     <form method="dialog"><button type="submit" aria-label="Close product details">×</button></form>
     <div id="studio-product-content"></div>
@@ -94,5 +95,5 @@
 </main>
 <script type="module" src="/release-assets/assets/workbook-shell-v3.js?v=8"></script>
 <script type="module" src="/release-assets/studio-shell.js?v=5"></script>
-<script type="module" src="/release-assets/studio.js?v=26"></script>
+<script type="module" src="/release-assets/studio.js?v=27"></script>
 </body></html>
