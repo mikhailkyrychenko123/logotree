@@ -38,9 +38,21 @@ if(host){
 }
 }
 this.input.mouse?.disableContextMenu()""", 1)
-        ground_art_methods = """treeGroundAspect(){return this.scale.width<=640?1510/850:633/1900}
-treeGroundRootFraction(){return this.scale.width<=640?.56:.08}
+        ground_art_methods = """treeGroundAspect(){return this.scale.width<=640?770/850:633/1900}
+treeGroundRootFraction(){return this.scale.width<=640?.10:.08}
 treeGroundHeight(){return this.worldWidth*this.treeGroundAspect()}
+frameTreeGround(){
+  const camera=this.cameras?.main;
+  const width=this.treeGroundArtWidth,height=this.treeGroundArtHeight;
+  if(!camera||!width||!height||camera.width<=24||camera.height<=24)return false;
+  const zoom=Math.min((camera.width-24)/width,(camera.height-24)/height);
+  const x=this.treeGroundArtWorldX+width/2,y=this.treeGroundArtWorldY+height/2;
+  const halfWidth=camera.width/(2*zoom),halfHeight=camera.height/(2*zoom);
+  const left=Math.min(0,x-halfWidth),top=Math.min(0,y-halfHeight);
+  camera.setBounds(left,top,Math.max(this.worldWidth,x+halfWidth)-left,Math.max(this.worldHeight,y+halfHeight)-top);
+  camera.setZoom(zoom).centerOn(x,y);
+  return true;
+}
 updateTreeGroundViewport(){
   const image=this.treeGroundArt,camera=this.cameras?.main;
   if(!image||!camera||image.style.display==='none')return;
@@ -332,7 +344,7 @@ function Mr(e){""", 1)
                                 "Or([s.merchantId,formatProductSku(s)].filter(Boolean).join(` · `))+`</small><p class=\"tooltip-price\">", 1)
         source = source.replace('$e(`candidateLimit`,100,1e3,50)', '$e(`candidateLimit`,10,500,10)')
         source = source.replace('"./workbook-modes-v13.js"', '"./workbook-modes-v13.js?v=9"')
-        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=12')
+        source = source.replace('./balloon-flight-workbook-v6-edge-menu.js', './balloon-flight-workbook-v6-edge-menu.js?v=44')
         source = source.replace(
             'i.replaceChildren();for(let[t,n]of e.slice(0,jt).entries())',
             'i.replaceChildren();const listed=window.logoTreeBoot?.mode==="tree"?e.slice(-jt).reverse():e.slice(0,jt);'
@@ -482,6 +494,8 @@ updateTreeTravel(seconds){
   this.progress=from+(to-from)*(t*t*(3-2*t));
 }
 upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
+        source = source.replace("this.scene.setFlightCamera(a.x,a.y,.68);",
+            "if(!(this.treeJourney?.to<0&&this.progress<=this.treeJourney.to&&this.scene.frameTreeGround?.()))this.scene.setFlightCamera(a.x,a.y,.68);", 1)
         source = source.replace("if(this.progress>=1){", "if(this.progress>=1&&!this.treeJourney){", 1)
         source = source.replace(
             "JSON.parse(localStorage.getItem('logotree.treehouseBuilt.v1')||'null')?.number",
@@ -677,12 +691,12 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=43"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=44"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
         source = re.sub(r'href="\./assets/workbook-modes-v15\.css(?:\?v=\d+)?"',
-                        'href="./assets/workbook-modes-v15.css?v=16"', source)
+                        'href="./assets/workbook-modes-v15.css?v=17"', source)
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == "tree-flight-workbook-v6.html":
@@ -800,7 +814,7 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = re.sub(r'(workbook-modes-v13\.js)(?:\?v=\d+)?(?=["`])', r'\1?v=42', source)
         source = source.replace("function ft(){Ue", "function ft(){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted)return;Ue", 1)
         source = source.replace("function Kn(e,t,n=!1){let r", "function Kn(e,t,n=!1){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted&&window.logoTreeLoadReady)return;let r", 1)
-        source = source.replace("./balloon-flight-workbook-v6-edge-menu.js`", "./balloon-flight-workbook-v6-edge-menu.js?v=41`")
+        source = source.replace("./balloon-flight-workbook-v6-edge-menu.js`", "./balloon-flight-workbook-v6-edge-menu.js?v=44`")
         tree_batch = "for(let e of $.logos)e.tree=vr(e);"
         if tree_batch not in source:
             raise ValueError("Workbook logo tree startup loop changed.")
@@ -862,7 +876,7 @@ def build(output):
 .game-host>.tree-ground-art {
   position:absolute;top:0;left:0;z-index:0;display:block;max-width:none;max-height:none;
   transform-origin:0 0;pointer-events:none;user-select:none;-webkit-user-select:none;
-  will-change:transform;object-fit:fill;
+  will-change:transform;object-fit:cover;object-position:center bottom;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 4%);
   mask-image:linear-gradient(to bottom,transparent 0%,#000 4%);
 }

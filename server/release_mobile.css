@@ -278,6 +278,10 @@ body:not(.wb-flight-launched) #gameHost #loadingOverlay.ready .loading-message {
 }
 @media (max-width:700px) {
   body:not(.wb-flight-launched) #gameHost:has(#loadingOverlay:not(.hidden)) {
-    aspect-ratio:850 / 1510;
+    aspect-ratio:850 / 770;
+  }
+  body:not(.wb-flight-launched) #gameHost #loadingOverlay .loading-art img {
+    object-fit:cover;
+    object-position:center bottom;
   }
 }
