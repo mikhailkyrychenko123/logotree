@@ -136,7 +136,7 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   top.replaceWith(header, ribbon, formula);
   const ruler = node('div', 'wb-sheet-ruler');
   ruler.setAttribute('aria-hidden', 'true');
-  tree.prepend(ruler);
+  workspace.prepend(ruler);
   const connection = top.querySelector('.top-status');
 
   upperSearch.addEventListener('input', () => {

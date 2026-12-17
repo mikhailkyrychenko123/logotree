@@ -694,9 +694,9 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
                                 'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=44"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
-        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=6"')
+        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=7"')
         source = re.sub(r'href="\./assets/workbook-modes-v15\.css(?:\?v=\d+)?"',
-                        'href="./assets/workbook-modes-v15.css?v=18"', source)
+                        'href="./assets/workbook-modes-v15.css?v=19"', source)
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == "tree-flight-workbook-v6.html":
