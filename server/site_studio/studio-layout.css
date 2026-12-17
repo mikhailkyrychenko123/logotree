@@ -195,3 +195,22 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell .outfit-controls [role=group] svg{
   flex:none;width:23px;height:23px;color:#246247;
 }
+
+.studio-shell .outfit-stage{position:relative;min-width:0}
+.studio-shell .outfit-search-progress{
+  position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);
+  display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 28px);
+  padding:10px 16px;border:1px solid #8cbda6;border-radius:999px;
+  background:#f7fffadf;color:#174b35;box-shadow:0 4px 22px #244b3238;
+  text-align:center;font-size:13px;font-weight:650;pointer-events:none;
+}
+.studio-shell .outfit-search-spinner{display:none}
+.studio-shell .outfit-search-progress.is-loading .outfit-search-spinner{
+  display:block;flex:0 0 21px;width:21px;height:21px;border:2px solid #c9e3d5;
+  border-top-color:#267d55;border-right-color:#cf9b3b;border-radius:50%;
+  animation:outfit-search-spin .8s linear infinite;
+}
+@keyframes outfit-search-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){
+  .studio-shell .outfit-search-progress.is-loading .outfit-search-spinner{animation:none}
+}

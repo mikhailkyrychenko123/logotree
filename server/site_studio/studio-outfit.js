@@ -32,7 +32,12 @@ export function mountOutfit(host, getCatalog) {
           <button type="submit">Find and apply</button>
         </form>
       </div>
-      <canvas tabindex="0" aria-label="3D outfit preview. Arrow keys or WASD to walk, Q and E to orbit, plus and minus to zoom."></canvas>
+      <div class="outfit-stage">
+        <canvas tabindex="0" aria-label="3D outfit preview. Arrow keys or WASD to walk, Q and E to orbit, plus and minus to zoom."></canvas>
+        <div class="outfit-search-progress" hidden aria-hidden="true">
+          <span class="outfit-search-spinner"></span><span class="outfit-search-message"></span>
+        </div>
+      </div>
       <div class="outfit-toolbar">
         <button type="button" data-camera="out" aria-label="Zoom out">−</button><button type="button" data-camera="in" aria-label="Zoom in">+</button><button type="button" data-camera="reset">Reset view</button>
         <button type="button" data-export="download">Download PNG</button><button type="button" data-export="share">Share picture</button>
@@ -59,6 +64,22 @@ export function mountOutfit(host, getCatalog) {
   const preset = find('.outfit-preset');
   const upload = find('[type=file]');
   const status = find('.outfit-status');
+  const progress=find('.outfit-search-progress');
+  const progressMessage=find('.outfit-search-message');
+  let progressTimer;
+  function hideSearchProgress(){
+    clearTimeout(progressTimer);
+    progress.hidden=true;
+  }
+  function showSearchProgress(message,loading=false){
+    clearTimeout(progressTimer);
+    status.textContent=message;
+    progressMessage.textContent=message;
+    progress.classList.toggle('is-loading',loading);
+    progress.hidden=false;
+    if(!loading)progressTimer=setTimeout(hideSearchProgress,3800);
+  }
+
   const patterns = {
     Bananas:'🍌', Burritos:'🌯', Pizza:'🍕', Donuts:'🍩', Cats:'🐱',
     Frogs:'🐸', Rockets:'🚀', Rainbows:'🌈', Strawberries:'🍓', Dinosaurs:'🦖'
@@ -79,6 +100,7 @@ export function mountOutfit(host, getCatalog) {
   preset.onchange=()=>{
     const state=outfit[layer];
     state.searchToken=null;
+    hideSearchProgress();
     state.pattern=preset.value;
     state.images=[];
     status.textContent='';
@@ -315,6 +337,7 @@ export function mountOutfit(host, getCatalog) {
     const state=outfit[layer];
     const token=Symbol();
     state.searchToken=token;
+    hideSearchProgress();
     if(source.value==='Image search'){
       refreshControls();
       find('.outfit-search input').focus();
@@ -344,6 +367,7 @@ export function mountOutfit(host, getCatalog) {
     upload.value='';
     const token=Symbol();
     state.searchToken=token;
+    hideSearchProgress();
     const url=URL.createObjectURL(file);
     const picture=await readImage(url);
     URL.revokeObjectURL(url);
@@ -366,7 +390,7 @@ export function mountOutfit(host, getCatalog) {
     const state=outfit[layer];
     const token=Symbol();
     state.searchToken=token;
-    status.textContent='Searching Openverse…';
+    showSearchProgress('Searching Openverse…',true);
     const params=new URLSearchParams({
       action:'query',generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:String(Math.min(50,limit)),
       prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'320',format:'json',formatversion:'2',origin:'*'
@@ -390,7 +414,7 @@ export function mountOutfit(host, getCatalog) {
           pictures.forEach((picture,index)=>{
             if(picture){images.push(picture);credits.push(batch[index].descriptionurl);}
           });
-          status.textContent='Loaded '+images.length+' of '+limit+' requested images…';
+          showSearchProgress('Loaded '+images.length+' of '+limit+' requested images…',true);
         }
       }
 
@@ -420,7 +444,7 @@ export function mountOutfit(host, getCatalog) {
       }
       if(!isCurrent())return;
       if(images.length<limit){
-        status.textContent='Looking for more images on Wikimedia Commons…';
+        showSearchProgress('Looking for more images on Wikimedia Commons…',true);
         try {
           const candidates=[];
           let continuation;
@@ -462,12 +486,12 @@ export function mountOutfit(host, getCatalog) {
         state.credit={url:credits.length===1?credits[0]:results.href};
         refreshControls();
         draw();
-        status.textContent='Applied '+images.length+' of '+limit+' requested images.';
+        showSearchProgress('Applied '+images.length+' of '+limit+' requested images.');
       } else {
-        status.textContent=sourceAvailable?'No loadable public domain or CC0 images. Try another term or upload a picture.':'Image search is unavailable. Try again or upload a picture.';
+        showSearchProgress(sourceAvailable?'No loadable public domain or CC0 images. Try another term or upload a picture.':'Image search is unavailable. Try again or upload a picture.');
       }
     } catch {
-      if(active&&state.searchToken===token)status.textContent='Image search is unavailable. Try again or upload a picture.';
+      if(active&&state.searchToken===token)showSearchProgress('Image search is unavailable. Try again or upload a picture.');
     }
   };
   color.oninput=()=>{outfit[layer].color=color.value;draw();};
@@ -569,6 +593,7 @@ export function mountOutfit(host, getCatalog) {
     searchForm.reset();
     searchForm.elements.limit.oninput();
     upload.value='';
+    hideSearchProgress();
     status.textContent='Outfit cleared.';
     refreshControls();
     draw();
@@ -583,6 +608,7 @@ export function mountOutfit(host, getCatalog) {
   refreshControls();
   return ()=>{
     active=false;
+    hideSearchProgress();
     cancelAnimationFrame(frame);
     window.removeEventListener('blur',onWindowBlur);
     window.removeEventListener('keydown',handleKeyDown);
