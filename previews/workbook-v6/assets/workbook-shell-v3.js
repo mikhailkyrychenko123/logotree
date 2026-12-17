@@ -122,7 +122,22 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   accountLink.href='/account/?open=login';
   accountLink.setAttribute('aria-label','Account');
   accountLink.title='Account';
-  accountLink.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg>';
+  const accountFace=node('span','site-account-avatar');
+  let accountAvatar=0,identity={};
+  try{
+    accountAvatar=Number.parseInt(localStorage.getItem('logotree.travelerOfficeAvatar.v1')||'0',10);
+    if(!Number.isInteger(accountAvatar)||accountAvatar<0||accountAvatar>=30)accountAvatar=0;
+    identity=JSON.parse(localStorage.getItem('logotree.identitySettings.homesPreview.v1')||'{}');
+  }catch{}
+  if(/^data:image\/(?:png|jpeg|webp);base64,/.test(identity.avatarData||'')){
+    const face=node('img','site-account-avatar-image');face.alt='';face.src=identity.avatarData;accountFace.append(face);
+  }else{
+    accountFace.classList.add('site-account-avatar-sprite');
+    accountFace.style.backgroundImage='url("/release-assets/flight-league-preview-20261213-homes/office-map-test/units/storyboards/traveler-office-avatars-30.png")';
+    accountFace.style.backgroundPosition=`${(accountAvatar%6)*20}% ${Math.floor(accountAvatar/6)*25}%`;
+  }
+  accountFace.setAttribute('aria-hidden','true');
+  accountLink.append(accountFace);
   header.append(brand, tabs, upper, collapsedSearch, accountLink);
 
   const ribbon = node('nav', 'wb-ribbon');

@@ -229,12 +229,10 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell .studio-text-entry{display:flex;align-items:center;gap:6px}
 .studio-shell .studio-text-entry button{flex:none;padding:5px 8px;font-size:12px}
 
-.studio-shell.lo-workbook .workbench,
-.studio-shell.lo-workbook .workbench.wb-sidebar-closed,
 .studio-shell.lo-workbook .workbench:not(.wb-sidebar-closed){
   grid-template-columns:minmax(270px,25%) minmax(0,1fr);gap:16px;padding-inline:0;
 }
-.studio-shell .wb-side-toggle[aria-controls=studio-sidebar]{display:none!important}
+.studio-shell.lo-workbook .workbench.wb-sidebar-closed{grid-template-columns:minmax(0,1fr);padding-inline-start:0}
 .studio-shell .studio-stage{position:relative;min-height:0;display:flex;flex-direction:column}
 .studio-shell #fine-settings{
   position:static;width:auto;max-height:none;overflow:visible;margin:0;
@@ -399,10 +397,10 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 
 @media(max-width:800px){
   .studio-shell.lo-workbook .workbench,
-  .studio-shell.lo-workbook .workbench.wb-sidebar-closed,
   .studio-shell.lo-workbook .workbench:not(.wb-sidebar-closed){
     grid-template-columns:minmax(0,1fr);gap:10px;padding-inline:0;
   }
+  .studio-shell.lo-workbook .workbench.wb-sidebar-closed{grid-template-columns:minmax(0,1fr);padding-inline-start:0}
 }
 
 /* Keep the builder controls quiet and readable in the light site skin. */

@@ -23,15 +23,24 @@
 .wb-tabs button { flex:none; border:0; border-radius:10px 10px 0 0; margin-top:8px; padding:0 17px; color:inherit; background:transparent; font-weight:650; }
 .wb-tabs button:hover { background:#ffffff20; }
 .wb-tabs button[aria-expanded=true] { color:#17412c; background:#f8faf7; }
-.wb-header-search { align-self:center; margin-left:auto; display:flex; gap:7px; align-items:center; border:1px solid #a5c9a3; border-radius:9px; padding:3px 9px; width:clamp(150px,24vw,280px); }
+.wb-header-search { align-self:center; margin-left:auto; display:flex; gap:8px; align-items:center; border:1px solid #d9e5dc; border-radius:12px; padding:4px 11px; width:clamp(180px,24vw,310px); min-height:42px; color:#3e5d4b; background:#fbfdfb; transition:border-color .16s ease,box-shadow .16s ease,background .16s ease; }
 .wb-header-search svg { flex:none; width:18px; height:18px; }
-.wb-header-search input { width:100%; min-width:0; color:white; background:transparent; border:0; font:inherit; padding:4px 0; }
-.wb-header-search input::placeholder { color:#eff8ed; }
+.wb-header-search input { width:100%; min-width:0; color:#304b3b; background:transparent; border:0; outline:0; font:500 14px/1.3 system-ui,sans-serif; padding:4px 0; }
+.wb-header-search input::placeholder { color:#829388; opacity:1; }
 .lo-workbook :is(.wb-header-search,.wb-ribbon,.wb-formula)[hidden] { display:none!important; }
-.wb-header { position:relative; z-index:39; }
+.wb-header { position:relative; z-index:1200; }
 .wb-primary-search .search-wrap { min-width:0; width:100%; }
-.lo-workbook .wb-primary-search #searchInput { width:100%; max-width:none; min-height:28px; padding:3px 0; border:0; background:transparent; color:#fff; }
-.wb-primary-search .search-results { color:var(--wb-ink); }
+.lo-workbook .wb-primary-search #searchInput { width:100%; max-width:none; min-height:30px; padding:3px 0; border:0; outline:0; background:transparent; color:#263a31; font:500 14px/1.3 system-ui,sans-serif; }
+.wb-primary-search #searchInput::placeholder { color:#84948a; opacity:1; }
+.wb-header-search:focus-within { border-color:#9cbea5; background:#fff; box-shadow:0 0 0 3px #eaf3ec; }
+.lo-workbook .wb-primary-search #searchInput:focus-visible { outline:0!important; box-shadow:none!important; }
+.wb-primary-search .search-wrap { position:relative; z-index:1201; }
+.wb-primary-search .search-results { z-index:1202; max-height:min(48vh,380px); overflow:auto; color:var(--wb-ink); border-color:#dce7df; box-shadow:0 12px 30px #183e2d22; }
+.site-account-link { display:grid; place-items:center; flex:none; width:40px; height:40px; margin-inline-start:8px; padding:2px; overflow:hidden; border:1px solid #d9e5dc; border-radius:50%; background:#fff; color:#285c46; box-shadow:0 2px 7px #183e2d0c; }
+.site-account-avatar { display:block; position:relative; width:100%; height:100%; overflow:hidden; border-radius:50%; background-color:#edf4ee; }
+.site-account-avatar-sprite { background-size:600% 500%; background-repeat:no-repeat; transform:translateY(9%) scale(1.5); transform-origin:45% 34%; }
+.site-account-avatar-image { display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; object-position:50% 24%; transform:scale(1.12); }
+.site-account-link:hover { background:#eff6f0; box-shadow:0 3px 10px #183e2d18; }
 .wb-ribbon { display:flex; align-items:stretch; padding:8px 16px 6px; gap:5px; background:linear-gradient(#fbfcfa,#f1f4ef); border-bottom:1px solid #c7d6c9; overflow-x:auto; scrollbar-width:thin; }
 .wb-group { display:grid; align-content:start; gap:7px; min-width:max-content; padding:0 11px; border-right:1px solid #cbd7ce; }
 .wb-group:last-child { border-right:0; }
@@ -52,8 +61,9 @@
 .lo-workbook .workspace { position:relative; width:min(1760px,calc(100% - 38px)); margin:19px auto 13px; display:grid; grid-template-columns:minmax(212px,272px) minmax(0,1fr); gap:22px; align-items:start; }
 .lo-workbook .workspace.wb-sidebar-closed { grid-template-columns:minmax(0,1fr); padding-inline-start:19px; }
 .wb-sidebar-closed>.sidebar { display:none; }
-.wb-side-toggle { position:absolute; z-index:5; top:11px; left:calc(min(272px,100%) + 3px); width:18px; height:41px; border:1px solid #bdcfbe; border-radius:5px 8px 8px 5px; background:#e2eedf; color:#376347; font-size:17px; line-height:1; padding:0; }
-.wb-sidebar-closed .wb-side-toggle { left:0; }
+.wb-side-toggle { position:fixed; z-index:1300; top:50%; left:0; transform:translateY(-50%); display:grid; place-items:center; width:28px; height:54px; border:1px solid #bad1c0; border-left:0; border-radius:0 12px 12px 0; background:#f6faf6; color:#2f704d; font-size:22px; font-weight:500; line-height:1; padding:0; box-shadow:inset 3px 0 #3a8a5b,0 5px 16px #183e2d22; transition:background .15s ease,width .15s ease,box-shadow .15s ease; }
+.wb-side-toggle:hover { width:33px; background:#fff; box-shadow:inset 4px 0 #28764d,0 7px 19px #183e2d2a; }
+.wb-side-toggle:focus-visible { outline:3px solid #76a988; outline-offset:2px; }
 .lo-workbook .sidebar { display:grid; gap:8px; min-width:0; }
 .lo-workbook .wb-sidebar-closed .sidebar { display:none; }
 .wb-fold { min-width:0; background:#fffefbf2; border:1px solid #d1e1d2; border-radius:15px; box-shadow:0 4px 12px #2348350d; }
@@ -84,14 +94,12 @@
 @media(max-width:800px){
   .wb-header{gap:7px;padding:0 8px;min-height:46px}
   .wb-brand{font-size:15px;padding-right:8px}.wb-brand svg{width:18px;height:18px}
-  .wb-header>.wb-side-toggle{position:static;left:auto;top:auto;align-self:center;order:1;flex:none}
   .wb-tabs button{padding:0 8px;font-size:12px}.wb-header-search{display:none}
   .wb-ribbon{padding-inline:4px}.wb-group{padding-inline:5px}.wb-command{min-width:54px;font-size:11px;padding-inline:4px}
   .wb-formula{padding-inline:9px}.wb-book{padding-inline:9px}.wb-book .top-status{display:none}
   .lo-workbook .workspace{width:calc(100% - 20px);grid-template-columns:minmax(0,1fr);gap:10px}
   .lo-workbook .workspace:not(.wb-sidebar-closed){padding-inline-start:20px}
   .lo-workbook .workspace .sidebar{grid-row:1}.lo-workbook .workspace .tree-panel{grid-row:2}
-  .wb-side-toggle{left:0}
   .wb-header:has(.wb-primary-search:not([hidden])){flex-wrap:wrap}
   .wb-primary-search:not([hidden]){display:flex;flex:1 0 100%;margin:0 0 7px;width:100%}
 }

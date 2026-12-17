@@ -691,12 +691,12 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=44"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=45"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
-                                'href="./assets/workbook-shell-v3.css?v=5"')
-        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=7"')
+                                'href="./assets/workbook-shell-v3.css?v=7"')
+        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=8"')
         source = re.sub(r'href="\./assets/workbook-modes-v15\.css(?:\?v=\d+)?"',
-                        'href="./assets/workbook-modes-v15.css?v=19"', source)
+                        'href="./assets/workbook-modes-v15.css?v=20"', source)
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
                                 'id="candidateLimit" type="range" min="10" max="500" step="10"')
     if relative.as_posix() == "tree-flight-workbook-v6.html":
@@ -811,6 +811,7 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = source.replace("...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player",
                                 "...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),...window.logoTreeBoot.league,player")
     if relative.name == "index-workbook-v6-modes-v13.js":
+        source = source.replace("Preparing 130 test logos…", "Preparing 130 logos…")
         source = re.sub(r'(workbook-modes-v13\.js)(?:\?v=\d+)?(?=["`])', r'\1?v=43', source)
         source = source.replace("function ft(){Ue", "function ft(){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted)return;Ue", 1)
         source = source.replace("function Kn(e,t,n=!1){let r", "function Kn(e,t,n=!1){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted&&window.logoTreeLoadReady)return;let r", 1)

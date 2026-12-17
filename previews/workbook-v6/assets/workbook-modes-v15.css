@@ -65,9 +65,9 @@
 .wb-fold-icon svg { width:22px; height:22px; }
 .wb-fold-title { min-width:0; }
 .wb-mode-game.wb-league { --fold-accent:#ed8717; border-color:#e6a34d; box-shadow:0 5px 14px #9b5a1718; }
-.wb-mode-game.wb-league>summary { min-height:56px; color:#fff; background:linear-gradient(115deg,#fb9b21,#e8780b); border-left:0; }
-.wb-mode-game.wb-league>summary::after { color:#fff; }
-.wb-mode-game.wb-league .wb-fold-icon { color:#fff; background:#ffffff2d; }
+.wb-mode-game.wb-league>summary { min-height:56px; color:#5c492f; background:linear-gradient(115deg,#f6b96a,#ef9f4b); border-left:0; }
+.wb-mode-game.wb-league>summary::after { color:#765b35; }
+.wb-mode-game.wb-league .wb-fold-icon { color:#fff; background:#ffffff55; }
 .lo-workbook .sidebar>.wb-mode-game:nth-of-type(2):not(.wb-league) { --fold-accent:#ed8717; border-color:#e6a34d; box-shadow:0 5px 14px #9b5a1718; }
 .lo-workbook .sidebar>.wb-mode-game:nth-of-type(2):not(.wb-league)>summary { min-height:56px; color:#fff; background:linear-gradient(115deg,#fb9b21,#e8780b); border-left:0; }
 .lo-workbook .sidebar>.wb-mode-game:nth-of-type(2):not(.wb-league)>summary::before { content:'🎈'; color:#fff; background:#ffffff2d; }
