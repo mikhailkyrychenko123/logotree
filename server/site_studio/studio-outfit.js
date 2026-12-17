@@ -315,59 +315,105 @@ export function mountOutfit(host, getCatalog) {
     const state=outfit[layer];
     const token=Symbol();
     state.searchToken=token;
-    status.textContent='Searching Wikimedia Commons…';
+    status.textContent='Searching Openverse…';
     const params=new URLSearchParams({
       action:'query',generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:String(Math.min(50,limit)),
       prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'320',format:'json',formatversion:'2',origin:'*'
     });
     try {
-      const candidates=[];
-      let continuation;
-      let seen=0;
-      do {
-        const request=new URLSearchParams(params);
-        request.set('gsrlimit',String(Math.min(50,limit-seen)));
-        for(const [key,value] of Object.entries(continuation||{}))request.set(key,value);
-        const response=await fetch('https://commons.wikimedia.org/w/api.php?'+request,
-          {signal:AbortSignal.timeout(9000)});
-        if(!response.ok)throw new Error();
-        const data=await response.json();
-        if(!active||state.searchToken!==token)return;
-        if(data.error)throw new Error();
-        const pages=(data.query?.pages||[]).sort((a,b)=>a.index-b.index).slice(0,limit-seen);
-        for(const page of pages){
-          const info=page.imageinfo?.[0];
-          const license=info?.extmetadata?.LicenseShortName?.value||'';
-          if(!info?.thumburl||!info.descriptionurl||!/^https:\/\/upload\.wikimedia\.org\//.test(info.thumburl)||
-              !['image/jpeg','image/png','image/webp'].includes(info.mime)||
-              !/^(?:CC0(?: 1\.0)?|Public domain)$/i.test(license))continue;
-          candidates.push(info);
-        }
-        seen+=pages.length;
-        continuation=pages.length?data.continue:null;
-      } while(seen<limit&&continuation);
       const images=[];
       const credits=[];
-      for(let start=0;start<candidates.length;start+=8){
-        const batch=candidates.slice(start,start+8);
-        const pictures=await Promise.all(batch.map(info=>readImage(info.thumburl)));
-        if(!active||state.searchToken!==token)return;
-        pictures.forEach((picture,index)=>{
-          if(picture){images.push(picture);credits.push(batch[index].descriptionurl);}
-        });
-        status.textContent='Loaded '+images.length+' of '+candidates.length+' eligible images…';
+      const used=new Set();
+      const isCurrent=()=>active&&state.searchToken===token;
+      async function loadCandidates(candidates) {
+        for(let start=0;start<candidates.length&&images.length<limit;){
+          const count=Math.min(8,limit-images.length);
+          const batch=candidates.slice(start,start+count);
+          start+=count;
+          const pictures=await Promise.all(batch.map(info=>{
+            if(used.has(info.thumburl))return null;
+            used.add(info.thumburl);
+            return readImage(info.thumburl);
+          }));
+          if(!isCurrent())return;
+          pictures.forEach((picture,index)=>{
+            if(picture){images.push(picture);credits.push(batch[index].descriptionurl);}
+          });
+          status.textContent='Loaded '+images.length+' of '+limit+' requested images…';
+        }
       }
+
+      let sourceAvailable=false;
+      const pageSize=Math.min(20,Math.max(10,limit));
+      const maxPages=Math.min(10,Math.ceil(limit*3/pageSize));
+      try {
+        for(let page=1;page<=maxPages&&images.length<limit;page++){
+          const request=new URLSearchParams({
+            q:query,license:'cc0,pdm',mature:'false',page:String(page),page_size:String(pageSize)
+          });
+          const response=await fetch('https://api.openverse.org/v1/images/?'+request,
+            {signal:AbortSignal.timeout(9000)});
+          if(!response.ok)break;
+          const data=await response.json();
+          if(!isCurrent())return;
+          sourceAvailable=true;
+          const candidates=(data.results||[])
+            .filter(item=>['cc0','pdm'].includes(item.license)&&/^https:\/\//.test(item.thumbnail||''))
+            .map(item=>({thumburl:item.thumbnail,descriptionurl:'https://openverse.org/image/'+encodeURIComponent(item.id)}));
+          await loadCandidates(candidates);
+          if(!isCurrent())return;
+          if(page>=data.page_count||!data.results?.length)break;
+        }
+      } catch {
+        // Continue with Commons when the public search is unavailable.
+      }
+      if(!isCurrent())return;
+      if(images.length<limit){
+        status.textContent='Looking for more images on Wikimedia Commons…';
+        try {
+          const candidates=[];
+          let continuation;
+          let seen=0;
+          do {
+            const request=new URLSearchParams(params);
+            request.set('gsrlimit',String(Math.min(50,Math.min(200,limit*2)-seen)));
+            for(const [key,value] of Object.entries(continuation||{}))request.set(key,value);
+            const response=await fetch('https://commons.wikimedia.org/w/api.php?'+request,
+              {signal:AbortSignal.timeout(9000)});
+            if(!response.ok)throw new Error();
+            const data=await response.json();
+            if(!active||state.searchToken!==token)return;
+            if(data.error)throw new Error();
+            const pages=(data.query?.pages||[]).sort((a,b)=>a.index-b.index).slice(0,Math.min(200,limit*2)-seen);
+            for(const page of pages){
+              const info=page.imageinfo?.[0];
+              const license=info?.extmetadata?.LicenseShortName?.value||'';
+              if(!info?.thumburl||!info.descriptionurl||!/^https:\/\/upload\.wikimedia\.org\//.test(info.thumburl)||
+                  !['image/jpeg','image/png','image/webp'].includes(info.mime)||
+                  !/^(?:CC0(?: 1\.0)?|Public domain)$/i.test(license))continue;
+              candidates.push(info);
+            }
+            seen+=pages.length;
+            continuation=pages.length?data.continue:null;
+          } while(seen<Math.min(200,limit*2)&&continuation);
+          sourceAvailable=true;
+          await loadCandidates(candidates);
+        } catch {
+          // Keep the images that already loaded.
+        }
+      }
+      if(!isCurrent())return;
       if(images.length){
         state.pattern='Image search';
         state.images=images;
-        const results=new URL('https://commons.wikimedia.org/w/index.php');
-        results.search=new URLSearchParams({search:query,ns6:'1',title:'Special:Search'});
+        const results=new URL('https://openverse.org/search/image');
+        results.search=new URLSearchParams({q:query,license:'cc0,pdm'});
         state.credit={url:credits.length===1?credits[0]:results.href};
         refreshControls();
         draw();
-        status.textContent='Applied '+images.length+' images from the first '+seen+' results.';
+        status.textContent='Applied '+images.length+' of '+limit+' requested images.';
       } else {
-        status.textContent='No loadable public domain or CC0 images. Try another term or upload a picture.';
+        status.textContent=sourceAvailable?'No loadable public domain or CC0 images. Try another term or upload a picture.':'Image search is unavailable. Try again or upload a picture.';
       }
     } catch {
       if(active&&state.searchToken===token)status.textContent='Image search is unavailable. Try again or upload a picture.';
