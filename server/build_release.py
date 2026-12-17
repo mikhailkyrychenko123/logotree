@@ -12,8 +12,8 @@ ROUTES = {"game": "/game/", "tree": "/logotree.html", "make": "/free-for-your-si
 
 def rewrite(source, relative):
     if relative.name == "tree-flight-workbook-v6.html":
-        source = source.replace("year-end-desktop.jpg?v=20261216", "year-end-desktop.jpg?v=20261216b")
-        source = source.replace("year-end-mobile.jpg?v=20261216", "year-end-mobile.jpg?v=20261216b")
+        source = source.replace("year-end-desktop.jpg?v=20261216", "year-end-desktop.jpg?v=20261217-ground")
+        source = source.replace("year-end-mobile.jpg?v=20261216", "year-end-mobile.jpg?v=20261217-ground")
     source = re.sub(r"(?<![\w.])(?:window\.)?localStorage(?=\.(?:getItem|setItem|removeItem)\b)",
                     "window.logoTreeStorage", source)
     if relative.name in {"index-workbook-v6-modes-v13.js", "workbook-modes-v13.js",
@@ -38,7 +38,8 @@ if(host){
 }
 }
 this.input.mouse?.disableContextMenu()""", 1)
-        ground_art_methods = """treeGroundAspect(){return this.scale.width<=640?1672/941:640/1900}
+        ground_art_methods = """treeGroundAspect(){return this.scale.width<=640?1510/850:633/1900}
+treeGroundRootFraction(){return this.scale.width<=640?.56:.08}
 treeGroundHeight(){return this.worldWidth*this.treeGroundAspect()}
 updateTreeGroundViewport(){
   const image=this.treeGroundArt,camera=this.cameras?.main;
@@ -50,11 +51,11 @@ updateTreeGroundViewport(){
 ensureTreeGroundArt(rootY){
   if(rootY===null||this.diagnosticMode==='empty'||!this.treeGroundArt||!this.cameras?.main)return;
   const mobile=this.scale.width<=640,mode=mobile?'mobile':'desktop';
-  const source=mobile?'/release-assets/assets/year-end-mobile.jpg?v=20261216b':'/release-assets/assets/year-end-desktop.jpg?v=20261216b';
+  const source=mobile?'/release-assets/assets/year-end-mobile.jpg?v=20261217-ground':'/release-assets/assets/year-end-desktop.jpg?v=20261217-ground';
   const image=this.treeGroundArt;
   this.treeGroundArtWidth=this.worldWidth;
   this.treeGroundArtHeight=this.treeGroundHeight();
-  const rootsY=mobile ? 0.51 : 0.52,rootsX=mobile ? 0.57 : 0.56;
+  const rootsY=this.treeGroundRootFraction(),rootsX=.5;
   this.treeGroundArtWorldX=this.lastTreeRootX-this.treeGroundArtWidth*rootsX;
   this.treeGroundArtWorldY=rootY-this.treeGroundArtHeight*rootsY;
   const width=`${this.treeGroundArtWidth}px`,height=`${this.treeGroundArtHeight}px`;
@@ -91,7 +92,7 @@ ensureTreeGroundArt(rootY){
         source = source.replace(canvas_background,
                                 "backgroundColor:`#ffffff`,transparent:!0", 1)
         world_height = "Math.max(d,this.scale.height/this.fitZoom)"
-        extended_height = "Math.max(d,this.scale.height/this.fitZoom,this.diagnosticMode!==`empty`?u+this.treeGroundHeight()*.49+48:0)"
+        extended_height = "Math.max(d,this.scale.height/this.fitZoom,this.diagnosticMode!==`empty`?u+this.treeGroundHeight()*(1-this.treeGroundRootFraction())+48:0)"
         if source.count(world_height) < 2:
             raise ValueError("Workbook tree world height anchor changed.")
         source = source.replace(world_height, extended_height, 2)
@@ -158,8 +159,8 @@ hasPermanentSvgLayout(){
   return this.treeRenderMode!=='tiles'&&Array.isArray(window.logoTreeBoot?.treeFeeds);
 }
 treeLayoutKey(){
-  if(this.hasPermanentSvgLayout())return 'permanent-svg-plots-v1-'+this.permanentPlotCount();
-  return ge(this.logos)+'-'+(this.birdSprites.length?'birds':'no-birds');
+  if(this.hasPermanentSvgLayout())return 'permanent-svg-plots-v2-'+this.permanentPlotCount();
+  return 'scenic-base-v2-'+ge(this.logos)+'-'+(this.birdSprites.length?'birds':'no-birds');
 }
 usesFixedStressTreeSvg(){""", 1)
         # The worker SVG already contains every branch. Use the same lightweight
@@ -181,10 +182,13 @@ let o=""", 1)
                                 """this.logoIndexById=new Map(e.map((e,t)=>[e.id,t]));
 if(this.hasPermanentSvgLayout())this.plotLabelKey=JSON.stringify(e.map(({id,name,displayAspect})=>[id,name,displayAspect]));""", 1)
         source = source.replace("this.logos.length===ae&&this.logos.every(e=>e.stress===!0)",
-                                "this.permanentPlotCount()===ae&&this.logos.every(e=>e.stress===!0)", 1)
+                                "false /* The fixed image has no scenic branches. */", 1)
         source = source.replace("let c=Math.max(1,Math.ceil(this.logos.length/ie)),l=1180", """
-const plotCount=this.permanentPlotCount();
-const plotLogos=Array.from({length:plotCount},(_,index)=>this.logos[index]??{
+// Two physical branches at the base have no plot identity or landing anchor.
+const scenicBranches=2;
+const plotCount=this.permanentPlotCount()+scenicBranches;
+const plotLogos=Array.from({length:plotCount},(_,index)=>this.logos[index-scenicBranches]??{
+  scenicBranch:index<scenicBranches,
   id:'empty-plot-'+(index+1),width:120,height:72,stress:true,emptyPlot:true,shapeCells:new Uint8Array(120*72)
 });
 let c=Math.max(1,Math.ceil(plotCount/ie)),l=1180""", 1)
@@ -195,8 +199,9 @@ let c=Math.max(1,Math.ceil(plotCount/ie)),l=1180""", 1)
                                 "logoWidth=this.hasPermanentSvgLayout()?Math.min(250,190/aspect):250,f=logoWidth*aspect,p=s[r]", 1)
         source = source.replace("n.currentImage=r,n.currentLayer=t,a.tree.mosaicImage=r",
                                 "n.currentImage=r,n.currentLayer=t,a.tree.displayAspect??=r.naturalHeight/r.naturalWidth,a.tree.mosaicImage=r", 1)
+        source = source.replace("this.flightBranchAnchors.push({x:d.x+", "if(!e.scenicBranch)this.flightBranchAnchors.push({x:d.x+", 1)
         source = source.replace("number:this.flightBranchAnchors.length+1}",
-                                "number:t+1,plotId:'plot-'+(t+1)}", 1)
+                                "number:t-scenicBranches+1,plotId:'plot-'+(t-scenicBranches+1)}", 1)
         source = source.replace("let g=Math.abs(m-d.x)+250+190",
                                 "if(e.emptyPlot)return {logo:e,index:t,side:a,attach:d,width:250,height:f,x:m,y:h};let g=Math.abs(m-d.x)+250+190", 1)
         source = source.replace("this.positions.set(e.id,{x:m,y:h,width:250,height:f",
@@ -672,7 +677,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=42"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=43"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
