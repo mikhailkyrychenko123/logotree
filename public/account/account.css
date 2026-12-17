@@ -84,7 +84,7 @@ a { color: inherit; }
 .hero-panel.has-slide-art::before { background: linear-gradient(90deg,#092f4e9c 0%,#0a34545c 38%,transparent 62%); }
 .hero-panel[data-art-copy="true"]::before { background: linear-gradient(0deg,#0c344d20,transparent 55%); }
 .hero-panel[data-art-copy="true"] .hero-copy { top: auto; left: 0; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); clip-path: inset(50%); white-space: nowrap; }
-.hero-copy { position: absolute; top: clamp(30px,5.2vh,64px); left: clamp(24px,3.3vw,58px); width: min(690px,68%); }
+.hero-copy { position: absolute; top: clamp(30px,5.2vh,64px); left: clamp(24px,3.3vw,58px); width: min(690px,68%); padding: clamp(14px,1.8vw,24px); border: 1px solid #ffffff38; border-radius: 18px; background: linear-gradient(115deg,#09283ed1,#09283e9e); box-shadow: 0 12px 30px #0624373d; -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
 .eyebrow { display: flex; align-items: center; gap: 13px; margin: 0 0 clamp(14px,2vh,24px); color: #e8f3fa; font-size: clamp(10px,.95vw,15px); font-weight: 700; letter-spacing: .16em; line-height: 1.5; text-transform: uppercase; white-space: nowrap; }
 .eyebrow span { width: clamp(18px,2.8vw,47px); height: 1px; flex: none; background: #e3eff5cf; }
 .hero-copy h1 { margin: 0; max-width: 780px; color: #fffdf7; font-family: Georgia,"Times New Roman",serif; font-size: clamp(39px,4.5vw,76px); font-weight: 700; letter-spacing: -.045em; line-height: .99; text-wrap: balance; text-shadow: 0 2px 18px #06284355; }
@@ -297,7 +297,7 @@ a { color: inherit; }
   .hero-panel { background: #fff; background-image: none; }
   .hero-slide-image { object-fit: cover; object-position: center; }
   .hero-panel::before { background: linear-gradient(180deg,#092e4d58 0%,#0b34511c 54%,#0a2c4070 100%),linear-gradient(90deg,#0b365358,transparent 87%); }
-  .hero-copy { top: clamp(24px,5vh,48px); left: 15px; width: calc(100% - 25px); }
+  .hero-copy { top: clamp(18px,4vh,36px); left: 12px; width: calc(100% - 24px); padding: 13px 14px; border-radius: 16px; }
   .eyebrow { align-items: flex-start; gap: 6px; margin-bottom: 11px; font-size: clamp(7px,1.8vw,10px); letter-spacing: .12em; line-height: 1.4; white-space: normal; }
   .eyebrow span { width: 11px; margin-top: 6px; }
   .hero-copy h1 { font-size: clamp(25px,7vw,39px); line-height: 1.01; }

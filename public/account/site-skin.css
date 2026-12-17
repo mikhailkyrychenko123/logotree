@@ -32,3 +32,13 @@ body[data-site-skin="58"] .icon-button {color:#285c46;border-color:#d8e4dc;backg
 @media(max-width:900px) {
   body[data-site-skin="58"] .site-header {background:#fff}
 }
+
+@media(max-width:760px) {
+  body[data-site-skin="58"] .header-actions .header-signin,
+  body[data-site-skin="58"] .header-actions .header-create {
+    display:inline-flex;align-items:center;justify-content:center;min-height:38px;
+    padding-inline:11px;border:1px solid #d8e4dc;border-radius:10px
+  }
+  body[data-site-skin="58"] .header-actions .header-signin {color:#52675c;background:#f8faf8}
+  body[data-site-skin="58"] .header-actions .header-create {color:#fff;background:#176748}
+}
