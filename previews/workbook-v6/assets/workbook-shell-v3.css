@@ -37,6 +37,7 @@
 .wb-primary-search .search-wrap { position:relative; z-index:1201; }
 .wb-primary-search .search-results { z-index:1202; max-height:min(48vh,380px); overflow:auto; color:var(--wb-ink); border-color:#dce7df; box-shadow:0 12px 30px #183e2d22; }
 .site-account-link { display:grid; place-items:center; flex:none; width:40px; height:40px; margin-inline-start:8px; padding:2px; overflow:hidden; border:1px solid #d9e5dc; border-radius:50%; background:#fff; color:#285c46; box-shadow:0 2px 7px #183e2d0c; }
+.wb-header .site-account-link { margin-inline-start:0; }
 .site-account-avatar { display:block; position:relative; width:100%; height:100%; overflow:hidden; border-radius:50%; background-color:#edf4ee; }
 .site-account-avatar-sprite { background-size:600% 500%; background-repeat:no-repeat; transform:translateY(9%) scale(1.5); transform-origin:45% 34%; }
 .site-account-avatar-image { display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; object-position:50% 24%; transform:scale(1.12); }
