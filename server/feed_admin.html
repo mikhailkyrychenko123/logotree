@@ -44,6 +44,14 @@
   .admin-nav button[aria-current]{background:#fff;color:#194b35}
   .admin-user{display:grid;gap:5px;overflow-wrap:anywhere}
   .admin-user h3{margin:0}.admin-user small{color:#4e6655}
+  .skin-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+  .skin-option{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #d3e3d5;border-radius:12px;background:#fbfdfb}
+  .skin-option input{margin:4px 0 0;accent-color:#16764c}
+  .skin-option input[type=radio]{width:18px;height:18px;padding:0;flex:none}
+  .skin-swatch{display:flex;gap:5px;margin:9px 0 5px}
+  .skin-swatch i{display:block;width:31px;height:14px;border-radius:6px;background:#fff;border:1px solid #d3ded8}
+  .skin-swatch i:nth-child(2){background:#e8f1eb}.skin-swatch i:nth-child(3){background:#176447;border-color:#176447}
+  .skin-option small{display:block;color:#607366;line-height:1.45}
   #admin-users-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
   #admin-users-list article{margin:0}
   .support-grid{display:grid;grid-template-columns:minmax(185px,290px) minmax(0,1fr);gap:12px}
@@ -56,9 +64,20 @@
 </style>
 <main>
   <header class="admin-header"><h1>Logo Tree administration</h1>
-    <nav class="admin-nav" aria-label="Administration sections"><button data-admin="users" type="button">Users</button><button data-admin="feeds" type="button" aria-current="page">Feeds</button><button data-admin="support" type="button">Support inbox</button></nav>
+    <nav class="admin-nav" aria-label="Administration sections"><button data-admin="users" type="button">Users</button><button data-admin="feeds" type="button" aria-current="page">Feeds</button><button data-admin="support" type="button">Support inbox</button><button data-admin="general" type="button">Общие настройки</button></nav>
   </header>
   <p id="admin-status" role="status"></p>
+  <section id="admin-general" hidden>
+    <h2>Общие настройки</h2>
+    <p>Выберите оформление для главной страницы, дерева, игры и конструктора.</p>
+    <form id="site-skin-form">
+      <div class="skin-options">
+        <label class="skin-option"><input type="radio" name="skin" value="58"><span><strong>Дизайн №58 · лёгкий и светлый</strong><span class="skin-swatch" aria-hidden="true"><i></i><i></i><i></i></span><small>Светлый аккуратный интерфейс с белой навигацией, тонкими линиями и мягкими зелёными акцентами. Этот вариант выбран по умолчанию.</small></span></label>
+        <label class="skin-option"><input type="radio" name="skin" value="current"><span><strong>Текущий дизайн</strong><span class="skin-swatch" aria-hidden="true"><i style="background:#edf4ee"></i><i style="background:#dcebdd"></i><i style="background:#126332"></i></span><small>Вернуться к существующему оформлению страниц.</small></span></label>
+      </div>
+      <button type="submit">Сохранить оформление</button><output id="site-skin-status" role="status"></output>
+    </form>
+  </section>
   <section id="admin-users" hidden>
     <h2>Users</h2><label>Search by email or traveler name <input id="admin-user-search" type="search"></label>
     <div id="admin-users-list"></div>
@@ -407,5 +426,5 @@
   }
   refresh().catch(error => { byId('listing-status').textContent = error.message; });
 </script>
-<script type="module" src="/release-assets/admin-users.js?v=1"></script>
+<script type="module" src="/release-assets/admin-users.js?v=2"></script>
 </html>

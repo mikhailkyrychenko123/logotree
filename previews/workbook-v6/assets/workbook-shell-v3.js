@@ -118,7 +118,12 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   upper.append(upperSearch);
   const collapsedSearch = node('div', 'wb-header-search wb-primary-search');
   collapsedSearch.innerHTML = icon('search');
-  header.append(brand, tabs, upper, collapsedSearch);
+  const accountLink=node('a','site-account-link');
+  accountLink.href='/account/?open=login';
+  accountLink.setAttribute('aria-label','Account');
+  accountLink.title='Account';
+  accountLink.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg>';
+  header.append(brand, tabs, upper, collapsedSearch, accountLink);
 
   const ribbon = node('nav', 'wb-ribbon');
   ribbon.setAttribute('aria-label', 'Tree commands');

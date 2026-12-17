@@ -117,7 +117,11 @@ def init():
             CREATE TABLE IF NOT EXISTS game_progress (
                 player TEXT PRIMARY KEY, state_json TEXT NOT NULL DEFAULT '{}'
             );
+            CREATE TABLE IF NOT EXISTS site_settings (
+                key TEXT PRIMARY KEY, value TEXT NOT NULL
+            );
         """)
+        db.execute("INSERT OR IGNORE INTO site_settings(key,value) VALUES ('skin','58')")
 
 
 def digest(token):
@@ -398,6 +402,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(503, {"error": "Game pages are temporarily unavailable."})
         player, cookies = self.game_player()
         with database() as db:
+            skin_row = db.execute("SELECT value FROM site_settings WHERE key='skin'").fetchone()
+            site_skin = skin_row[0] if skin_row and skin_row[0] in ("58", "current") else "58"
             if player.startswith("account:"):
                 player_social.touch(db, player.removeprefix("account:"))
             row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
@@ -409,10 +415,19 @@ class Handler(BaseHTTPRequestHandler):
         boot = json.dumps({"state": json.loads(row[0]) if row else {}, "league": leaderboard, "profile": digest(player),
                            "signedIn": player.startswith("account:"), "mode": mode,
                            "demoFeeds": demos, "feedMosaics": mosaics, "treeFeeds": tree_feeds,
-                           "plotCapacity": plot_capacity, "focusLogo": focus_logo}).replace("<", "\\u003c")
+                           "plotCapacity": plot_capacity, "focusLogo": focus_logo,
+                           "siteSkin": site_skin}).replace("<", "\\u003c")
         body = page.replace("<!-- RELEASE_BOOT -->",
                             f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=5"></script>',
                             1).encode()
+        body = body.replace(b"<body", f'<body data-site-skin="{site_skin}"'.encode(), 1)
+        body = body.replace(b"</head>", b'<link rel="stylesheet" href="/release-assets/assets/site-skin-58.css?v=1">\n</head>', 1)
+        account_link = (b'<a class="site-account-link" href="/account/?open=login" aria-label="Account" title="Account">'
+                        b'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg></a>')
+        if b'class="topbar"' in body:
+            body = body.replace(b'</header>', account_link + b'</header>', 1)
+        else:
+            body = body.replace(b"</body>", account_link.replace(b'site-account-link', b'site-account-link site-account-float') + b"</body>", 1)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "private, no-store")
@@ -588,6 +603,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             with database() as db:
+                if self.command in ("GET", "HEAD") and url.path == "/adm/site-settings":
+                    row = db.execute("SELECT value FROM site_settings WHERE key='skin'").fetchone()
+                    return self.reply(payload={"skin": row[0] if row else "58"})
+                if self.command == "POST" and url.path == "/adm/site-settings":
+                    if self.headers.get("Origin") != ORIGIN:
+                        return self.reply(403, {"error": "Request origin is invalid."})
+                    data = self.read_json()
+                    skin = data.get("skin")
+                    if skin not in ("58", "current"):
+                        return self.reply(400, {"error": "Choose one of the available skins."})
+                    db.execute("INSERT INTO site_settings(key,value) VALUES ('skin',?) "
+                               "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (skin,))
+                    return self.reply(payload={"skin": skin, "saved": True})
                 if url.path.startswith("/adm/users/"):
                     return self.manage_users(db,url)
                 if self.command in ("GET", "HEAD") and url.path == "/adm/feeds":
@@ -827,6 +855,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.admin(url)
         if url.path == "/auth/progress":
             return self.game_progress()
+        if url.path == "/auth/site-skin":
+            with database() as db:
+                row = db.execute("SELECT value FROM site_settings WHERE key='skin'").fetchone()
+            skin = row[0] if row and row[0] in ("58", "current") else "58"
+            return self.reply(payload={"skin": skin})
         if url.path == "/auth/logo-access":
             return self.logo_access("")
         if url.path in PAGES:

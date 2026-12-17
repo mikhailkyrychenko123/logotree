@@ -1,0 +1,52 @@
+/* Site skin 58: light editorial shell shared by the tree, game and studio. */
+body[data-site-skin="58"] {color:#263a31;background:#f7f9f7}
+body[data-site-skin="58"].lo-workbook {--wb-green:#176748;--wb-ink:#263a31;--wb-line:#e1e8e3;--wb-paper:#fff;background:#f7f9f7}
+body[data-site-skin="58"].lo-workbook::before {background:linear-gradient(135deg,#fafcfb,#f2f6f3 68%,#f8faf8);filter:none}
+body[data-site-skin="58"] .wb-header {
+  color:#263a31;background:rgba(255,255,255,.97);border-bottom:1px solid #e1e8e3;
+  box-shadow:0 3px 14px #1b39280b;backdrop-filter:blur(14px)
+}
+body[data-site-skin="58"] .wb-brand {color:#176748;font-size:19px;font-weight:720}
+body[data-site-skin="58"] .wb-brand::after {background:#e1e8e3}
+body[data-site-skin="58"] .wb-tabs button {color:#55695e;font-weight:560;border-radius:9px 9px 0 0}
+body[data-site-skin="58"] .wb-tabs button:hover {color:#176748;background:#f1f6f2}
+body[data-site-skin="58"] .wb-tabs button[aria-expanded=true] {color:#155c40;background:#eff6f0;box-shadow:inset 0 -2px #32855b}
+body[data-site-skin="58"] .wb-header-search {color:#344b3e;border-color:#dfe8e1;background:#fafcfb}
+body[data-site-skin="58"] .lo-workbook .wb-header-search input,body[data-site-skin="58"] .lo-workbook .wb-primary-search #searchInput {color:#263a31}
+body[data-site-skin="58"] .lo-workbook .wb-header-search input::placeholder {color:#84948a}
+body[data-site-skin="58"] .wb-ribbon {background:#fff;border-bottom-color:#e1e8e3}
+body[data-site-skin="58"] .wb-group {border-color:#e5ebe6}
+body[data-site-skin="58"] .wb-command {color:#41574b;font-weight:540}
+body[data-site-skin="58"] .wb-command:hover,body[data-site-skin="58"] .wb-command-menu[open]>.wb-command {border-color:#dce8df;background:#f2f7f3}
+body[data-site-skin="58"] .wb-formula,body[data-site-skin="58"] .wb-book {background:#fbfcfb;border-color:#e1e8e3}
+body[data-site-skin="58"] .wb-sheet-ruler {background:#f7faf7;color:#75867c;border-color:#e5ebe6}
+body[data-site-skin="58"] .wb-sheet-ruler span {border-color:#e5ebe6}
+body[data-site-skin="58"] .wb-fold {border-color:#e1e8e3;background:#fff;box-shadow:0 4px 15px #1d37290b}
+body[data-site-skin="58"] .wb-fold>summary {color:#344b3e;font-weight:620}
+body[data-site-skin="58"] .wb-fold>summary::after {color:#71887a}
+body[data-site-skin="58"] .wb-fold-body {color:#617168}
+body[data-site-skin="58"] .wb-side-toggle {color:#456a55;background:#f5f8f5;border-color:#dce7df}
+body[data-site-skin="58"] .wb-pages button {color:#607168}
+body[data-site-skin="58"] .wb-pages button[aria-current] {color:#176748;background:#fff;border-color:#e1e8e3;box-shadow:inset 0 -2px #32855b}
+body[data-site-skin="58"] .topbar {color:#293e33;background:rgba(255,255,255,.97);border-bottom:1px solid #e1e8e3;box-shadow:0 3px 14px #1b39280b}
+body[data-site-skin="58"] .topbar .brand-mark {color:#176748;background:#eff6f0;border-radius:12px}
+body[data-site-skin="58"] .topbar strong {font-weight:680}
+body[data-site-skin="58"] .top-status {color:#718078}
+body[data-site-skin="58"] .studio-scene-bar {background:#fff;border-color:#e1e8e3}
+body[data-site-skin="58"] .studio-stage,.studio-shell[data-site-skin="58"] .preview-viewport {border-color:#e1e8e3;background:#fff}
+body[data-site-skin="58"] .studio-preview-switch button,body[data-site-skin="58"] .preview-actions button,
+body[data-site-skin="58"] #fit-preview,body[data-site-skin="58"] #jpeg,body[data-site-skin="58"] #share {
+  color:#455b4e;border-color:#dce6df;background:#fff;font-weight:540;box-shadow:none
+}
+body[data-site-skin="58"] .studio-preview-switch button[aria-pressed="true"] {color:#155c40;border-color:#cddfd2;background:#eff6f0}
+body[data-site-skin="58"] .preview-actions button.primary {color:#fff;border-color:#176748;background:#176748}
+body[data-site-skin="58"] .studio-examples-link {color:#176748;font-weight:570}
+.site-account-link {width:38px;height:38px;margin-inline-start:auto;color:#285c46;border-color:#d9e5dc;background:#fff}
+.site-account-link svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.site-account-link:hover {background:#eff6f0}
+.site-account-float {position:fixed;top:12px;right:14px;z-index:2000;box-shadow:0 3px 12px #20372a1a}
+@media(max-width:800px) {
+  body[data-site-skin="58"] .wb-header {background:#fff}
+  body[data-site-skin="58"] .wb-tabs button {color:#52665b}
+  body[data-site-skin="58"] .wb-side-toggle {background:#fff}
+}

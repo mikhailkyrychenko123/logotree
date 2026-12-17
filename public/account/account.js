@@ -196,5 +196,5 @@ form.addEventListener('submit', async event => {
 
 render();
 initialize().then(() => {
-  if (params.get('error') === 'google') openAuth('login');
+  if (params.get('error') === 'google' || params.get('open') === 'login') openAuth('login');
 }).catch(error => message(error.message));

@@ -1,0 +1,34 @@
+.header-account-link,.site-account-link {
+  width: 42px;height: 42px;flex:none;display:grid;place-items:center;
+  color:inherit;border:1px solid currentColor;border-radius:50%;text-decoration:none;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease;
+}
+.header-account-link svg,.site-account-link svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.header-account-link:hover,.site-account-link:hover {transform:translateY(-1px);background:#16845518}
+.mobile-header-actions .header-account-link {display:none}
+
+body[data-site-skin="58"] {--skin-ink:#253a32;--skin-muted:#6c7d74;--skin-line:#e2e9e4;--skin-green:#176748;--skin-paper:#fff}
+body[data-site-skin="58"] .site-header {
+  color:var(--skin-ink);background:rgba(255,255,255,.97);border-bottom:1px solid var(--skin-line);
+  box-shadow:0 3px 16px rgba(27,57,40,.055);backdrop-filter:blur(16px)
+}
+body[data-site-skin="58"] .brand {color:var(--skin-green);border-color:var(--skin-line);font-size:clamp(21px,1.8vw,28px);font-weight:740;letter-spacing:-.035em}
+body[data-site-skin="58"] .desktop-nav a,body[data-site-skin="58"] .nav-link {color:#52675c;font-size:clamp(14px,1.08vw,17px);font-weight:570}
+body[data-site-skin="58"] .desktop-nav a:hover,body[data-site-skin="58"] .nav-link:hover {background:#f1f6f2}
+body[data-site-skin="58"] .desktop-nav .active {color:#155b3e;background:#eef6ef;box-shadow:inset 0 -2px #33845b}
+body[data-site-skin="58"] .site-search {border-color:#dce6de;background:#f8faf8}
+body[data-site-skin="58"] .site-search input {color:var(--skin-ink)}
+body[data-site-skin="58"] .site-search input::placeholder {color:#8a9990}
+body[data-site-skin="58"] .header-actions .header-signin {color:#52675c;font-weight:550}
+body[data-site-skin="58"] .header-actions .header-create {color:#fff;background:#176748;box-shadow:none;font-weight:600}
+body[data-site-skin="58"] .header-account-link {color:#285c46;border-color:#d8e4dc;background:#fff}
+body[data-site-skin="58"] .header-account-link:hover {background:#eff6f0}
+body[data-site-skin="58"] .header-actions .header-signin,body[data-site-skin="58"] .header-actions .header-create {display:none}
+body[data-site-skin="58"] .landing-page .mobile-menu {background:#fff;border:1px solid var(--skin-line)}
+body[data-site-skin="58"] .mobile-menu>a,body[data-site-skin="58"] .mobile-menu>button {color:var(--skin-ink);font-weight:550}
+body[data-site-skin="58"] .mobile-header-actions .header-account-link {display:grid;color:#285c46;border-color:#d8e4dc;background:#fff}
+body[data-site-skin="58"] .icon-button {color:#285c46;border-color:#d8e4dc;background:#fff}
+
+@media(max-width:900px) {
+  body[data-site-skin="58"] .site-header {background:#fff}
+}

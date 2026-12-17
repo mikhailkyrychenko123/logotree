@@ -7,12 +7,19 @@ const make = (tag,text,className) => {
   return el;
 };
 async function request(path,data) {
-  const response=await fetch('/adm/users/'+path,data?{
+  const endpoint=path.startsWith('site-settings')?'/adm/'+path:'/adm/users/'+path;
+  const response=await fetch(endpoint,data?{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),
   }:{cache:'no-store'});
   const result=await response.json();
   if(!response.ok)throw new Error(result.error||'The request failed.');
   return result;
+}
+async function generalSettings() {
+  const result=await request('site-settings');
+  const selected=document.querySelector(`[name="skin"][value="${result.skin}"]`)
+    ||document.querySelector('[name="skin"][value="58"]');
+  selected.checked=true;
 }
 function button(label,handler) {
   const node=make('button',label);
@@ -103,9 +110,23 @@ for(const tab of document.querySelectorAll('[data-admin]')) {
     try{
       if(screen==='users')await users();
       if(screen==='support')await supportList();
+      if(screen==='general')await generalSettings();
     }catch(error){status.textContent=error.message;}
   };
 }
+const skinForm=$('site-skin-form');
+skinForm.onsubmit=async event=>{
+  event.preventDefault();
+  const button=skinForm.querySelector('button[type="submit"]');
+  const output=$('site-skin-status');
+  button.disabled=true;output.textContent='';
+  try{
+    const result=await request('site-settings',{skin:new FormData(skinForm).get('skin')});
+    output.textContent=result.saved?'Оформление сохранено. Обновите открытые страницы, чтобы увидеть изменения.':'';
+    status.textContent='';
+  }catch(error){output.textContent=error.message;}
+  finally{button.disabled=false;}
+};
 let timer;
 $('admin-user-search').oninput=()=>{
   clearTimeout(timer);

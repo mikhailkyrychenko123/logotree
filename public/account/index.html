@@ -8,9 +8,11 @@
   <meta name="description" content="Explore real companies by their product photos, grow your logo tree and start a free guest flight in Logo Tree.">
   <link rel="canonical" href="https://logotree.basturma.kiev.ua/">
   <link rel="stylesheet" href="/account/account.css?v=landing-12">
-  <script type="module" src="/account/account.js?v=landing-4"></script>
+  <link rel="stylesheet" href="/account/site-skin.css?v=1">
+  <script defer src="/account/site-skin.js?v=1"></script>
+  <script type="module" src="/account/account.js?v=landing-5"></script>
 </head>
-<body class="landing-page">
+<body class="landing-page" data-site-skin="58">
   <header class="site-header">
     <a href="/" class="brand" aria-label="Logo Tree home">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V8m0 8C4 16 2 13 2 8c6 0 10 3 10 8Zm0 0c8 0 10-3 10-8-6 0-10 3-10 8Zm0-7c-4-3-4-6 0-9 4 3 4 6 0 9M8 22h8"/></svg>
@@ -30,8 +32,10 @@
     <div class="header-actions">
       <button type="button" class="header-signin" data-open-auth="login">Sign in</button>
       <button type="button" class="header-create" data-open-auth="register">Create account</button>
+      <a class="header-account-link" href="/account/?open=login" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg></a>
     </div>
     <div class="mobile-header-actions">
+      <a class="header-account-link" href="/account/?open=login" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg></a>
       <button type="button" id="mobile-search-open" class="icon-button" aria-label="Open company search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
       </button>
