@@ -1,0 +1,59 @@
+.logo-ribbon {
+  --lr-green: #176447;
+  color: #18352d;
+  background: #f5f8f7;
+  border-bottom: 1px solid #c9dad2;
+}
+.lr-heading {
+  background: var(--lr-green);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 16px;
+}
+.lr-heading label { display: flex; align-items: center; gap: 8px; font-size: .8rem; }
+.lr-heading select { font: inherit; color: #18352d; background: white; border-radius: 4px; padding: 4px; }
+.lr-tools { display: flex; overflow: auto; }
+.lr-tools section {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+  flex: none;
+  padding: 8px 12px;
+  border-inline-end: 1px solid #d5e1db;
+}
+.lr-label { align-self: center; font-size: .72rem; font-weight: 700; color: #46645a; }
+.lr-tools button, .lr-tools a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  min-height: 36px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  font-size: .82rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lr-tools :is(button, a):hover { border-color: #bed8ca; background: #e6f1eb; }
+.logo-ribbon :focus-visible { outline: 2px solid #25895f; outline-offset: -2px; }
+.lr-tools :is(button, a) span { color: var(--lr-green); font-size: 1.1rem; }
+[data-ribbon-layout="ribbon"] .lr-tools section { flex-wrap: wrap; justify-content: center; }
+[data-ribbon-layout="ribbon"] .lr-tools section > .lr-label { order: 1; flex-basis: 100%; text-align: center; }
+[data-ribbon-layout="ribbon"] .lr-tools :is(button, a) { flex-direction: column; }
+[data-ribbon-layout="compact"] .lr-tools section { padding-block: 3px; }
+[data-ribbon-layout="tabs"] .lr-tools section { border-inline-end: 0; }
+[data-ribbon-layout="tabs"] .lr-tools :is(button, a) { border-color: #c9dad2; border-radius: 6px 6px 0 0; background: white; }
+[data-ribbon-layout="tabs"] .lr-tools :is(button, a):hover { background: #e6f1eb; }
+@media (min-width: 1000px) {
+  body[data-ribbon-layout="sidebar"] { padding-inline-start: 188px; }
+  [data-ribbon-layout="sidebar"] .logo-ribbon { position: fixed; inset: 0 auto 0 0; width: 188px; overflow: auto; border-inline-end: 1px solid #c9dad2; }
+  [data-ribbon-layout="sidebar"] :is(.lr-heading, .lr-tools, .lr-tools section) { flex-direction: column; align-items: stretch; }
+  [data-ribbon-layout="sidebar"] .lr-tools section { border-inline-end: 0; border-bottom: 1px solid #d5e1db; }
+  [data-ribbon-layout="sidebar"] .lr-label { align-self: start; }
+}

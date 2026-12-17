@@ -32,9 +32,8 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell .fine-control-group output{float:right;color:#385f49;font-weight:750}
 .studio-shell .preview{min-width:0;margin:0;padding:0 16px 16px;border-color:#cbdccb;border-radius:20px;background:#fffefbf2;box-shadow:0 7px 22px #244b3210}
 .studio-shell .tree-toolbar[hidden]{display:none!important}
-.studio-shell .wb-sheet-ruler[role=tablist]{display:grid;position:relative;overflow:visible;grid-template-columns:repeat(3,minmax(150px,1.55fr)) repeat(6,minmax(24px,1fr));align-items:stretch;min-height:40px;margin:0 -16px 10px;background:#eef4ec;border-radius:19px 19px 0 0}
+.studio-shell .wb-sheet-ruler[role=tablist]{margin:0 -16px 10px;border-radius:19px 19px 0 0}
 
-.studio-shell .wb-sheet-ruler > span{align-self:stretch;display:grid;place-items:center;border-right:1px solid #d4e0d5;color:#517056;font-size:12px}
 .studio-shell .preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 10px}
 .studio-shell :is(.preview-head h2,.example-slider > summary){margin:0;color:#214c36;font:700 21px/1.25 system-ui,sans-serif}
 .studio-shell .preview-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
@@ -90,12 +89,8 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
  .studio-shell .fine-settings-grid{grid-template-columns:1fr 1fr;gap:10px;padding-top:2px}
  .studio-shell .fine-advanced{padding-left:10px;border-left:1px solid #cfdfd2}
  .studio-shell .preview{grid-row:auto;padding:0 10px 12px;border-radius:17px}
- .studio-shell .wb-sheet-ruler[role=tablist]{grid-template-columns:repeat(3,minmax(76px,1.4fr)) repeat(6,minmax(10px,.28fr));min-height:34px;margin:0 -10px 8px;border-radius:16px 16px 0 0}
- .studio-shell .wb-sheet-ruler .wb-mode-tab{gap:4px;padding:5px 3px 6px;font-size:clamp(8px,2vw,11px)}
- .studio-shell .wb-sheet-ruler .wb-mode-tab[aria-selected=true]{padding-top:6px}
- .studio-shell .wb-sheet-ruler .wb-mode-tab svg{width:14px;height:14px}
+ .studio-shell .wb-sheet-ruler[role=tablist]{border-radius:16px 16px 0 0}
 
-.studio-shell .wb-sheet-ruler > span{font-size:8px}
  .studio-shell .preview-head{align-items:center;flex-wrap:wrap;margin:6px 0 8px}
  .studio-shell :is(.preview-head h2,.example-slider > summary){font-size:18px}
  .studio-shell .preview-actions{gap:5px}
@@ -122,9 +117,6 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
  .studio-shell .fine-advanced{padding-left:7px}
  .studio-shell .preview-actions{width:100%;justify-content:stretch}
  .studio-shell .preview-actions button{flex:1;padding-inline:5px;font-size:10px}
- .studio-shell .wb-sheet-ruler[role=tablist]{grid-template-columns:repeat(3,minmax(62px,1.4fr)) repeat(6,minmax(8px,.25fr))}
- .studio-shell .wb-sheet-ruler .wb-mode-tab{font-size:8px;gap:2px}
- .studio-shell .wb-sheet-ruler .wb-mode-tab svg{width:12px;height:12px}
 }
 @media(max-width:360px){
  .studio-shell .widget-build-grid{grid-template-columns:1fr}
@@ -337,3 +329,82 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 
 .studio-shell .studio-scene-bar{justify-content:flex-start}
 .studio-shell .studio-scene-bar .studio-preview-switch{flex:none;margin:0}
+
+.studio-shell #example-picture{touch-action:pan-y pinch-zoom}
+.studio-examples-link{display:none}
+
+@media(max-width:800px), (max-width:960px) and (pointer:coarse){
+  .studio-shell .studio{padding:8px 8px 20px}
+  .studio-shell .preview.tree-panel{min-width:0;height:auto;padding:0 8px 8px}
+  .studio-shell .wb-sheet-ruler[role=tablist]{margin:0 -8px 10px}
+
+  .studio-shell .studio-scene-bar{gap:6px;margin:0 0 8px}
+  .studio-shell .studio-examples-link{
+    display:inline-flex;align-items:center;min-height:44px;padding-inline:6px;font-size:13px;
+  }
+  .studio-shell #widget-examples{scroll-margin-top:8px}
+  .studio-shell .studio-preview-switch button,
+  .studio-shell .studio-scene-bar .preview-actions button{min-height:44px;font-size:13px}
+  .studio-shell .studio-scene-bar .preview-tools{flex:1 1 130px;flex-wrap:nowrap;gap:6px}
+  .studio-shell .studio-scene-bar .preview-tools input{flex:1;min-width:48px;height:32px}
+  .studio-shell .studio-scene-bar .preview-actions{
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;margin:0;
+  }
+  .studio-shell.outfit-mode .studio-scene-bar .preview-actions{display:flex}
+  .studio-shell .studio-stage-controls{
+    position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;
+  }
+  .studio-shell.outfit-mode .studio-stage-controls{grid-template-columns:minmax(0,1fr)}
+  .studio-shell .studio-stage-controls :is(#studio-build-settings,#fine-settings){
+    width:100%;max-height:none;box-shadow:none;backdrop-filter:none;overflow:visible;
+  }
+  .studio-shell .studio-stage-controls :is(#studio-build-settings,#fine-settings)[open]{grid-column:1/-1;width:100%}
+  .studio-shell .studio-stage-controls :is(#studio-build-settings,#fine-settings)>summary{
+    min-height:44px;font-size:14px;
+  }
+  .studio-shell .studio-stage-controls .widget-build-grid,
+  .studio-shell #fine-settings .fine-settings-grid{padding:4px 10px 10px}
+  .studio-shell .studio-stage-controls :is(.widget-build-grid,.fine-control-group) :is(label,legend),
+  .studio-shell .studio-stage-controls .widget-build-grid .hint{font-size:14px}
+  .studio-shell .studio-stage-controls .widget-build-grid .choice{min-height:36px;gap:8px}
+  .studio-shell .studio-stage-controls .widget-build-grid fieldset{min-width:0;padding:6px 8px}
+  .studio-shell .studio-stage-controls input[type=file]{max-width:100%;min-height:44px;padding:8px 0}
+  .studio-shell .studio-stage-controls .widget-build-grid input[type=file]{font-size:14px}
+  .studio-shell .studio-stage-controls .widget-build-grid :is(select,input[type=text]),
+  .studio-shell #fine-settings select{min-height:44px;font-size:16px}
+  .studio-shell .studio-text-entry button{min-height:44px;font-size:14px}
+  .studio-shell #fine-settings .fine-section>summary{min-height:44px;padding:12px 2px;font-size:14px}
+  .studio-shell #fine-settings .fine-control-group input[type=range]{height:32px}
+  .studio-shell .preview-viewport{height:clamp(216px,52svh,480px)}
+  .studio-shell.outfit-mode .preview-viewport{height:auto}
+  .studio-shell .outfit-controls :is(button,select,input:not([type=range])),
+  .studio-shell .outfit-toolbar:last-child button{min-height:44px}
+  .studio-shell .outfit-controls [role=group] button{min-height:44px;padding-inline:7px}
+  .studio-shell .outfit-controls [role=group] svg{width:18px;height:18px}
+  .studio-shell .outfit-toolbar label{font-size:14px}
+  .studio-shell .outfit-controls :is(select,input:not([type=range])){font-size:16px}
+  .studio-shell .outfit-search{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+  .studio-shell .outfit-search label input{flex:1;min-width:0;height:32px}
+  .studio-shell .outfit-editor canvas{height:clamp(232px,47svh,440px)}
+  .studio-shell .outfit-walk{flex:1 0 100%}
+  .studio-shell .outfit-walk button{flex:1;min-width:44px}
+  .studio-shell .outfit-hint,.studio-shell .outfit-status:not(:empty){flex-basis:100%}
+  .studio-shell :is(#embed-box textarea,#studio-site-preview){width:100%;min-width:0}
+  .studio-shell #embed-box textarea{font-size:16px}
+  .studio-shell :is(#copy,.studio-product-dialog form button){min-width:44px;min-height:44px}
+  .studio-shell .studio-product-dialog{max-height:calc(100dvh - 24px)}
+  .studio-shell #studio-product-content{overflow-wrap:anywhere}
+  .studio-shell .example-caption{grid-template-columns:44px minmax(0,1fr) 44px;padding:8px 8px 24px}
+  .studio-shell .example-caption>button{width:44px;height:44px}
+  .studio-shell .example-caption p{font-size:13px}
+  .studio-shell .example-caption #example-create{display:inline-flex;align-items:center;min-height:44px}
+}
+@media(max-width:520px){
+  .studio-shell .studio-scene-bar .preview-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+@media(min-width:501px) and (max-width:590px){
+  .studio-shell .wb-sheet-ruler[role=tablist]{
+    grid-template-columns:repeat(3,minmax(0,1.55fr)) repeat(6,minmax(0,1fr));
+  }
+}

@@ -47,7 +47,7 @@ export function mountOutfit(host, getCatalog) {
           <button type="button" data-walk="arrowdown" aria-label="Walk backward">↓</button>
           <button type="button" data-walk="arrowright" aria-label="Walk right">→</button>
         </div>
-        <small>WASD or arrows to walk · Drag to orbit · Scroll to zoom</small>
+        <small class="outfit-hint">WASD or arrows to walk · Drag to orbit · Pinch or scroll to zoom</small>
         <small class="outfit-status" role="status"></small><a class="outfit-credit" hidden target="_blank" rel="noopener">Image sources ↗</a>
       </div>
     </section>`;
@@ -110,7 +110,7 @@ export function mountOutfit(host, getCatalog) {
   for (const name of ['Product feed','Uploaded image','Image search']) {
     source.add(new Option(name,name));
   }
-  let avatar='boy', layer='top', yaw=.36, pitch=.16, zoom=1, walkX=0, walkZ=0, heading=0, stride=0, walking=false, drag;
+  let avatar='boy', layer='top', yaw=.36, pitch=.16, zoom=1, walkX=0, walkZ=0, heading=0, stride=0, walking=false;
   let active=true;
   let frame=0, previousTime=0;
   const held=new Set();
@@ -498,19 +498,30 @@ export function mountOutfit(host, getCatalog) {
   color.oninput=()=>{outfit[layer].color=color.value;draw();};
 
   function changeZoom(delta) {zoom=Math.max(.55,Math.min(7.8,zoom+delta));draw();}
+  const scenePointers=new Map();
   canvas.onpointerdown=event=>{
+    if(event.button!==0||scenePointers.size===2)return;
     canvas.focus({preventScroll:true});
     canvas.setPointerCapture(event.pointerId);
-    drag=[event.clientX,event.clientY];
+    scenePointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
   };
   canvas.onpointermove=event=>{
-    if(!drag)return;
-    yaw+=(event.clientX-drag[0])*.012;
-    pitch=Math.max(-.6,Math.min(.7,pitch+(event.clientY-drag[1])*.009));
-    drag=[event.clientX,event.clientY];
+    const previous=scenePointers.get(event.pointerId);
+    if(!previous)return;
+    const next={x:event.clientX,y:event.clientY};
+    scenePointers.set(event.pointerId,next);
+    if(scenePointers.size===2){
+      const other=[...scenePointers].find(([id])=>id!==event.pointerId)[1];
+      const before=Math.hypot(previous.x-other.x,previous.y-other.y);
+      const after=Math.hypot(next.x-other.x,next.y-other.y);
+      if(before>0)changeZoom(zoom*(after/before-1));
+      return;
+    }
+    yaw+=(next.x-previous.x)*.012;
+    pitch=Math.max(-.6,Math.min(.7,pitch+(next.y-previous.y)*.009));
     draw();
   };
-  canvas.onlostpointercapture=()=>{drag=null;};
+  canvas.onlostpointercapture=event=>scenePointers.delete(event.pointerId);
   canvas.addEventListener('wheel',event=>{
     if(event.ctrlKey||event.metaKey)return;
     event.preventDefault();changeZoom(event.deltaY>0?-.1:.1);

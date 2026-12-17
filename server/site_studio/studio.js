@@ -1,5 +1,5 @@
 import {singleTileText} from './studio-text-grid.js?v=1';
-import {mountOutfit} from './studio-outfit.js?v=13';
+import {mountOutfit} from './studio-outfit.js?v=14';
 import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=6';
 import {exportJPEG} from './studio-jpeg.js?v=1';
 
@@ -529,6 +529,20 @@ $('fit-preview').onclick=()=>{autoFit=true;fitPreview();};
 new ResizeObserver(fitPreview).observe(viewport);
 $('example-prev').onclick=()=>showExample(slide-1);
 $('example-next').onclick=()=>showExample(slide+1);
+const examplePicture=$('example-picture');
+let exampleSwipe;
+examplePicture.draggable=false;
+examplePicture.addEventListener('pointerdown',event=>{
+  if(event.pointerType!=='touch'||!event.isPrimary)return;
+  exampleSwipe={id:event.pointerId,x:event.clientX,y:event.clientY};
+  examplePicture.setPointerCapture(event.pointerId);
+});
+examplePicture.addEventListener('pointerup',event=>{
+  if(exampleSwipe?.id!==event.pointerId)return;
+  const dx=event.clientX-exampleSwipe.x,dy=event.clientY-exampleSwipe.y;
+  if(Math.abs(dx)>45&&Math.abs(dx)>1.4*Math.abs(dy))showExample(slide+(dx<0?1:-1));
+});
+examplePicture.addEventListener('lostpointercapture',()=>{exampleSwipe=null;});
 $('example-create').onclick=event=>{
   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
   if(!applyExample(new URL(event.currentTarget.href).searchParams))return;
