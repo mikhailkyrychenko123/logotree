@@ -64,7 +64,7 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   const gallery = $('.gallery-panel');
   const metrics = $('.test-panel');
   const reset = $('#resetView');
-  fold('overview', 'Your tree', [toolbar.firstElementChild], true);
+  if (!studioMode) fold('overview', 'Your tree', [toolbar.firstElementChild], true);
   if (upload) fold('upload', 'Add a logo', [upload]);
   if (economy) fold('economy', 'Tree economics', [economy]);
   if (gallery) fold('gallery', 'Logos on the tree', [gallery]);

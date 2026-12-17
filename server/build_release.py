@@ -694,7 +694,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
                                 'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=45"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=10"')
-        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=10"')
+        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=11"')
         source = re.sub(r'href="\./assets/workbook-modes-v15\.css(?:\?v=\d+)?"',
                         'href="./assets/workbook-modes-v15.css?v=20"', source)
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
