@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#f5f7f1" />
   <title>Logo Tree — Phaser 2 · product mosaic</title>
+  <link rel="icon" type="image/png" href="/favicon.png?v=lt1">
+  <link rel="apple-touch-icon" href="/favicon.png?v=lt1">
   <script type="module" crossorigin src="/phaser2/assets/index-workbook-v6-modes-v13.js"></script>
   <link rel="stylesheet" crossorigin href="/phaser2/assets/index-BfPNO4RP.css">
 <link rel="stylesheet" href="./assets/flight-reference-fan-v9.css">
@@ -14,11 +16,18 @@
 <script type="module" src="./assets/workbook-shell-v3.js?v=8"></script>
 <link rel="stylesheet" href="./assets/workbook-compact-estate-v6-landing-menu.css">
 <link rel="stylesheet" href="./assets/workbook-modes-v15.css?v=18">
+<style>
+.brand-lockup{display:flex;align-items:center;gap:11px;min-width:0}
+.brand-logo{display:block;width:165px;height:55px;flex:none;object-fit:cover;object-position:center}
+@media(max-width:700px){.brand-logo{width:132px;height:44px}.brand-lockup small{display:none}}
+</style>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand-mark">✦</div>
-    <div><strong>Logo Tree</strong><small>Product mosaic demo · Phaser + TypeScript</small></div>
+    <div class="brand-lockup">
+      <img class="brand-logo" src="/account/brand-logo.png" alt="Logo Tree">
+      <small>Product mosaic demo · Phaser + TypeScript</small>
+    </div>
     <div class="top-status"><i id="connectionDot"></i><span id="connectionText">Connecting to catalog…</span></div>
   </header>
   <main class="workspace">
