@@ -3,6 +3,7 @@ const sidebar=document.querySelector('#studio-sidebar');
 if(sidebar){
   sidebar.hidden=false;
   sidebar.removeAttribute('aria-hidden');
+  sidebar.querySelector('[data-section="overview"]')?.remove();
   const build=document.querySelector('#studio-build-settings');
   const fine=document.querySelector('#fine-settings');
   for(const panel of [build,fine]){
