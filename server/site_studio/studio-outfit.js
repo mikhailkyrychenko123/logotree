@@ -13,11 +13,17 @@ export function mountOutfit(host, getCatalog) {
           <button type="submit">Find and apply</button>
         </form>
       </div>
-      <canvas tabindex="0" aria-label="3D outfit preview. Arrow keys or WASD to move, Q and E to rotate, plus and minus to zoom."></canvas>
+      <canvas tabindex="0" aria-label="3D outfit preview. Arrow keys or WASD to walk, Q and E to orbit, plus and minus to zoom."></canvas>
       <div class="outfit-toolbar">
         <button type="button" data-camera="out" aria-label="Zoom out">−</button><button type="button" data-camera="in" aria-label="Zoom in">+</button><button type="button" data-camera="reset">Reset view</button>
         <button type="button" data-export="download">Download PNG</button><button type="button" data-export="share">Share picture</button>
-        <small>Drag to orbit · Scroll to zoom · WASD to move</small>
+        <div class="outfit-walk" role="group" aria-label="Walk">
+          <button type="button" data-walk="arrowleft" aria-label="Walk left">←</button>
+          <button type="button" data-walk="arrowup" aria-label="Walk forward">↑</button>
+          <button type="button" data-walk="arrowdown" aria-label="Walk backward">↓</button>
+          <button type="button" data-walk="arrowright" aria-label="Walk right">→</button>
+        </div>
+        <small>WASD or arrows to walk · Drag to orbit · Scroll to zoom</small>
         <small class="outfit-status" role="status"></small><a class="outfit-credit" hidden target="_blank" rel="noopener">Image source and license ↗</a>
       </div>
     </section>`;
@@ -44,8 +50,49 @@ export function mountOutfit(host, getCatalog) {
   for (const name of ['Solid','Product feed',...Object.keys(patterns),'Uploaded image','Image search']) {
     source.add(new Option(name,name));
   }
-  let avatar='boy', layer='top', yaw=.36, pitch=.16, zoom=1, offsetX=0, offsetY=0, drag;
+  let avatar='boy', layer='top', yaw=.36, pitch=.16, zoom=1, walkX=0, walkZ=0, heading=0, stride=0, walking=false, drag;
   let active=true;
+  let frame=0, previousTime=0;
+  const held=new Set();
+  const directions={a:'arrowleft',d:'arrowright',w:'arrowup',s:'arrowdown'};
+  const movement=['arrowleft','arrowright','arrowup','arrowdown'];
+
+  function advance(seconds) {
+    const dx=Number(held.has('arrowright'))-Number(held.has('arrowleft'));
+    const dz=Number(held.has('arrowdown'))-Number(held.has('arrowup'));
+    const length=Math.hypot(dx,dz);
+    if(!length){walking=false;return;}
+    const x=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/length;
+    const z=(dx*Math.sin(yaw)+dz*Math.cos(yaw))/length;
+    const nextX=Math.max(-2,Math.min(2,walkX+x*1.65*seconds));
+    const nextZ=Math.max(-1.8,Math.min(1.8,walkZ+z*1.65*seconds));
+    walking=nextX!==walkX||nextZ!==walkZ;
+    walkX=nextX;walkZ=nextZ;
+    heading=Math.atan2(x,z);
+    if(walking)stride+=seconds*11;
+  }
+
+  function animate(now) {
+    frame=0;
+    if(!held.size||!active)return;
+    const seconds=previousTime?Math.min((now-previousTime)/1000,.04):1/60;
+    previousTime=now;
+    advance(seconds);
+    draw();
+    frame=requestAnimationFrame(animate);
+  }
+
+  function startWalk(key) {
+    held.add(key);
+    if(!frame){previousTime=0;frame=requestAnimationFrame(animate);}
+  }
+
+  function stopWalk(key) {
+    if(key)held.delete(key);else held.clear();
+    if(held.size)return;
+    cancelAnimationFrame(frame);
+    frame=0;walking=false;draw();
+  }
 
   function makeTexture(state) {
     const tile=document.createElement('canvas');
@@ -83,12 +130,17 @@ export function mountOutfit(host, getCatalog) {
       const side=x*Math.cos(yaw)+z*Math.sin(yaw);
       const depth=z*Math.cos(yaw)-x*Math.sin(yaw);
       const vertical=y*Math.cos(pitch)-depth*Math.sin(pitch);
-      return [w/2+(offsetX+side)*scale,h*.54+(offsetY-vertical)*scale,depth*Math.cos(pitch)+y*Math.sin(pitch)];
+      return [w/2+side*scale,h*.54-vertical*scale,depth*Math.cos(pitch)+y*Math.sin(pitch)];
     };
+    const floor=[[-2.4,-1.96,-2.2],[2.4,-1.96,-2.2],[2.4,-1.96,2.2],[-2.4,-1.96,2.2]];
+    ctx.beginPath();
+    floor.map(project).forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+    ctx.closePath();
+    ctx.fillStyle='#b8dacf';ctx.fill();
     ctx.strokeStyle='#a7c9be';
     ctx.lineWidth=1;
-    for(let i=-5;i<=5;i++) {
-      for(const [a,b] of [[[i,-2,-5],[i,-2,5]],[[-5,-2,i],[5,-2,i]]]) {
+    for(let i=-2;i<=2;i++) {
+      for(const [a,b] of [[[i,-1.95,-2.2],[i,-1.95,2.2]],[[-2.4,-1.95,i],[2.4,-1.95,i]]]) {
         const first=project(a), last=project(b);
         ctx.beginPath();ctx.moveTo(...first.slice(0,2));ctx.lineTo(...last.slice(0,2));ctx.stroke();
       }
@@ -97,9 +149,14 @@ export function mountOutfit(host, getCatalog) {
     const skin=avatar==='girl'?'#bd795b':'#d89568';
     const hair=avatar==='girl'?'#593350':'#24374b';
     const top=makeTexture(outfit.top), bottom=makeTexture(outfit.bottom);
+    const sin=Math.sin(heading), cos=Math.cos(heading);
+    const bob=walking?Math.abs(Math.sin(stride))*.055:0;
     const box=(x,y,z,a,b,c,material)=>{
       const points=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]]
-        .map(([i,j,k])=>project([x+i*a/2,y+j*b/2,z+k*c/2]));
+        .map(([i,j,k])=>{
+          const localX=x+i*a/2, localZ=z+k*c/2;
+          return project([walkX+localX*cos+localZ*sin,y+j*b/2+bob,walkZ+localZ*cos-localX*sin]);
+        });
       [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]]
         .forEach((indices,index)=>{
           const p=indices.map(i=>points[i]);
@@ -134,11 +191,13 @@ export function mountOutfit(host, getCatalog) {
     const legLength={pants:1.31,shorts:.65,leggings:1.37,skirt:0}[outfit.bottom.style];
     if(skirt) box(0,-.39,0,1.18,.71,.76,bottom);
     for(const side of [-1,1]) {
-      box(side*.68,.33,0,.30,1.15,.32,skin);
-      box(side*.68,.92-sleeve/2,0,.33,sleeve,.36,top);
-      box(side*.26,-1,0,.39,1.49,.42,skin);
-      if(!skirt) box(side*.26,-.17-legLength/2,0,outfit.bottom.style==='leggings'?.40:.49,legLength,.48,bottom);
-      box(side*.26,-1.79,.08,.47,.29,.65,'#243849');
+      const step=walking?side*Math.sin(stride)*.30:0;
+      const lift=walking?Math.max(0,side*Math.cos(stride))*.12:0;
+      box(side*.68,.33,-step*.55,.30,1.15,.32,skin);
+      box(side*.68,.92-sleeve/2,-step*.55,.33,sleeve,.36,top);
+      box(side*.26,-1+lift,step,.39,1.49,.42,skin);
+      if(!skirt) box(side*.26,-.17-legLength/2+lift,step,outfit.bottom.style==='leggings'?.40:.49,legLength,.48,bottom);
+      box(side*.26,-1.79+lift,.08+step,.47,.29,.65,'#243849');
     }
     faces.sort((a,b)=>a.depth-b.depth);
     for(const {p,material,shade} of faces) {
@@ -299,14 +358,35 @@ export function mountOutfit(host, getCatalog) {
   },{passive:false});
   canvas.onkeydown=event=>{
     const actions={
-      arrowleft:()=>{offsetX-=.12;},arrowright:()=>{offsetX+=.12;},
-      arrowup:()=>{offsetY-=.12;},arrowdown:()=>{offsetY+=.12;},
       q:()=>{yaw-=.12;},e:()=>{yaw+=.12;},'+':()=>changeZoom(.1),'-':()=>changeZoom(-.1)
     };
     const key=event.key.toLowerCase();
-    const action=actions[{a:'arrowleft',d:'arrowright',w:'arrowup',s:'arrowdown','=':'+'}[key]||key];
+    const direction=directions[key]||key;
+    if(movement.includes(direction)){event.preventDefault();startWalk(direction);return;}
+    const action=actions[key==='='?'+':key];
     if(action){event.preventDefault();action();draw();}
   };
+
+  canvas.onkeyup=event=>{
+    const key=event.key.toLowerCase();
+    const direction=directions[key]||key;
+    if(movement.includes(direction)){event.preventDefault();stopWalk(direction);}
+  };
+  canvas.onblur=()=>stopWalk();
+  const onWindowBlur=()=>stopWalk();
+  window.addEventListener('blur',onWindowBlur);
+  for(const button of root.querySelectorAll('[data-walk]')){
+    const key=button.dataset.walk;
+    button.onpointerdown=event=>{
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      startWalk(key);
+    };
+    button.onlostpointercapture=()=>stopWalk(key);
+    button.onclick=event=>{
+      if(event.detail===0){held.add(key);advance(.16);stopWalk(key);}
+    };
+  }
 
   function download(file) {
     const url=URL.createObjectURL(file);
@@ -322,7 +402,7 @@ export function mountOutfit(host, getCatalog) {
     if(part)layer=part;
     if(person||part){status.textContent='';refreshControls();draw();}
     if(camera==='in'||camera==='out')changeZoom(camera==='in'?.1:-.1);
-    if(camera==='reset'){yaw=.36;pitch=.16;zoom=1;offsetX=offsetY=0;draw();}
+    if(camera==='reset'){yaw=.36;pitch=.16;zoom=1;walkX=walkZ=heading=0;stopWalk();}
     if(format)canvas.toBlob(async blob=>{
       if(!blob)return;
       const file=new File([blob],'logo-tree-outfit.png',{type:'image/png'});
@@ -342,5 +422,10 @@ export function mountOutfit(host, getCatalog) {
   });
   resize.observe(canvas);
   refreshControls();
-  return ()=>{active=false;resize.disconnect();};
+  return ()=>{
+    active=false;
+    cancelAnimationFrame(frame);
+    window.removeEventListener('blur',onWindowBlur);
+    resize.disconnect();
+  };
 }
