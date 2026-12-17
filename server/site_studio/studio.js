@@ -123,6 +123,7 @@ function visibleSettings() {
   const isMosaic = ['photo','text','silhouette'].includes(mode);
   const isOutfit=mode==='outfit';
   document.body.classList.toggle('outfit-mode',isOutfit);
+  document.body.classList.toggle('mosaic-preview-mode',isMosaic);
   $('mode-help').textContent=isOutfit?'Design a top and bottom and try them on an interactive avatar.':modes[mode];
   $('photo-example').hidden=Boolean(photoFile);
   $('photo-settings').hidden=!['photo','silhouette','palette'].includes(mode);
@@ -382,7 +383,7 @@ async function generate() {
       mode==='palette'?await buildPalette(products,count):chooseProducts(mode,products,count);
     if (token!==generation) return;
     Object.assign(model,{
-      zoom:Number($('zoom').value),hints:$('hints').value,sharpness:$('sharpness').value,
+      zoom:model.cells?100:Number($('zoom').value),hints:$('hints').value,sharpness:$('sharpness').value,
       rotation:$('rotation').value,contrast:Number($('contrast').value),
       angle:Number($('angle').value),saturation:Number($('saturation').value),brightness:Number($('brightness').value),
       border:Number($('border').value),corners:Number($('corners').value),
@@ -394,7 +395,7 @@ async function generate() {
     $('source-count').textContent=String(products.length);
     $('build-time').textContent=Math.round(performance.now()-start)+' ms';
     current=model;
-    fitPreview();
+    if(autoFit)fitPreview();else updatePresentation();
     setActions(true);
     $('status').textContent='';
   } catch(error) {
@@ -433,7 +434,7 @@ for(const id of ['density','gap','tint','count','candidates','contrast','zoom','
   $(id).oninput=()=>{
     const unit=['tint','contrast','zoom','detail','saturation','brightness'].includes(id)?'%':id==='angle'?'°':['border','corners'].includes(id)?' px':'';
     $(id+'-value').value=$(id).value+unit;
-    if(id==='zoom') {autoFit=false;$('widget').querySelector('.widget-content')?.style.removeProperty('width');updatePresentation();return;}
+    if(id==='zoom') {autoFit=false;updatePresentation();return;}
     clearTimeout(timer);
     timer=setTimeout(generate,220);
   };
@@ -441,20 +442,82 @@ for(const id of ['density','gap','tint','count','candidates','contrast','zoom','
 
 const viewport=document.querySelector('.preview-viewport');
 let autoFit=true;
+const pan={x:0,y:0};
+const pointers=new Map();
+let moved=false;
+
+function changeMosaicZoom(value,clientX,clientY){
+  if(!current?.cells)return;
+  const zoom=$('zoom');
+  const old=Number(zoom.value);
+  const next=Math.round(Math.min(Number(zoom.max),Math.max(Number(zoom.min),value)));
+  if(next===old)return;
+  if(Number.isFinite(clientX)&&Number.isFinite(clientY)){
+    const bounds=$('widget').querySelector('.widget-content').getBoundingClientRect();
+    const ratio=1-next/old;
+    pan.x+=(clientX-bounds.left-bounds.width/2)*ratio;
+    pan.y+=(clientY-bounds.top-bounds.height/2)*ratio;
+  }
+  zoom.value=String(next);
+  zoom.oninput();
+}
+viewport.addEventListener('wheel',event=>{
+  if(!current?.cells||event.deltaY===0)return;
+  event.preventDefault();
+  const delta=event.deltaMode===1?event.deltaY*16:event.deltaY;
+  changeMosaicZoom(Number($('zoom').value)*Math.exp(-delta*.002),event.clientX,event.clientY);
+},{passive:false});
+viewport.addEventListener('pointerdown',event=>{
+  if(!current?.cells||event.button!==0||event.target.closest('a,button,input'))return;
+  if(!pointers.size)moved=false;
+  pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+});
+viewport.addEventListener('pointermove',event=>{
+  const previous=pointers.get(event.pointerId);
+  if(!previous||!current?.cells)return;
+  const next={x:event.clientX,y:event.clientY};
+  const other=[...pointers].find(([id])=>id!==event.pointerId)?.[1];
+  const dx=next.x-previous.x,dy=next.y-previous.y;
+  if(!moved&&!other&&Math.hypot(dx,dy)<4)return;
+  moved=true;
+  pointers.set(event.pointerId,next);
+  if(!viewport.hasPointerCapture(event.pointerId))viewport.setPointerCapture(event.pointerId);
+  if(other){
+    const before=Math.hypot(previous.x-other.x,previous.y-other.y);
+    const after=Math.hypot(next.x-other.x,next.y-other.y);
+    pan.x+=dx/2;pan.y+=dy/2;
+    if(before>0)changeMosaicZoom(Number($('zoom').value)*after/before,(next.x+other.x)/2,(next.y+other.y)/2);
+  } else {
+    pan.x+=dx;pan.y+=dy;
+  }
+  updatePresentation();
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture']){
+  window.addEventListener(type,event=>{pointers.delete(event.pointerId);});
+}
+viewport.addEventListener('click',event=>{
+  if(!moved||!current?.cells||event.detail===0)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  moved=false;
+},true);
+viewport.addEventListener('dragstart',event=>{
+  if(current?.cells)event.preventDefault();
+});
+
 function fitPreview(){
   const content=$('widget').querySelector('.widget-content');
   if(!autoFit||!current||!content||!viewport.clientHeight)return;
   const art=content.querySelector('.mosaic')||content;
   viewport.scrollTo(0,0);
-  content.style.removeProperty('width');
+  content.style.removeProperty('transform');
   content.style.setProperty('--widget-zoom',1);
-  const width=content.getBoundingClientRect().width;
+  pan.x=pan.y=0;
   const bounds=art.getBoundingClientRect();
   const zoom=$('zoom');
   const heightScale=(viewport.clientHeight-48)/Math.max(1,bounds.height);
   const widthScale=(viewport.clientWidth-24)/Math.max(1,bounds.width);
   zoom.value=String(Math.max(10,Math.min(100,Math.floor(100*Math.min(heightScale,widthScale)))));
-  if(current.cells)content.style.width=width+'px';
   $('zoom-value').value=zoom.value+'%';
   updatePresentation();
 }
@@ -485,18 +548,30 @@ function updatePresentation() {
   const zoom=Number($('zoom').value);
   $('preview-zoom').textContent=zoom+'%';
   if (!current) return;
-  current.zoom=zoom;
+  if(!current.cells)current.zoom=zoom;
   current.hints=$('hints').value;
   const surface=$('widget').querySelector('.widget-surface');
   surface.dataset.zoom=String(zoom);
   surface.dataset.hints=current.hints;
-  surface.querySelector('.widget-content').style.setProperty('--widget-zoom',zoom/100);
+  const content=surface.querySelector('.widget-content');
+  content.style.setProperty('--widget-zoom',current.cells?1:zoom/100);
+  if(current.cells)content.style.transform='translate('+pan.x+'px,'+pan.y+'px) scale('+zoom/100+')';
   $('embed-box').hidden=true;
 }
 
 $('hints').onchange=updatePresentation;
 for (const id of ['sharpness','rotation','text-stroke']) $(id).onchange=()=>void generate();
-$('text').addEventListener('change',()=>void generate());
+function applyText(){
+  clearTimeout(timer);
+  void generate();
+}
+$('apply-text').onclick=applyText;
+$('text').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&!event.isComposing){
+    event.preventDefault();
+    applyText();
+  }
+});
 const frameMeter = $('fps');
 let lastFrameSample=0, frames=0;
 function countFrame(now) {

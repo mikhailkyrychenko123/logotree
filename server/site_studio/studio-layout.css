@@ -217,3 +217,13 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 
 .studio-shell #example-picture{height:auto;object-fit:contain;background:none}
 .studio-shell .example-caption #example-create{display:inline-block;margin-top:5px;font-weight:750}
+
+.studio-shell.mosaic-preview-mode .preview-viewport{
+  overflow:hidden;overflow:clip;touch-action:none;overscroll-behavior:contain;
+}
+.studio-shell.mosaic-preview-mode #widget{width:100%;height:100%;min-height:0;align-items:center}
+.studio-shell.mosaic-preview-mode .preview-viewport{position:relative}
+.studio-shell.mosaic-preview-mode .photo-tile{cursor:grab}
+.studio-shell.mosaic-preview-mode .photo-tile:active{cursor:grabbing}
+.studio-shell .studio-text-entry{display:flex;align-items:center;gap:6px}
+.studio-shell .studio-text-entry button{flex:none;padding:5px 8px;font-size:12px}
