@@ -1,3 +1,4 @@
+import {singleTileText} from './studio-text-grid.js?v=1';
 import {mountOutfit} from './studio-outfit.js?v=12';
 import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=4';
 import {exportJPEG} from './studio-jpeg.js?v=1';
@@ -114,6 +115,7 @@ function visibleSettings() {
   $('text-settings').hidden=mode!=='text';
   $('occasion-settings').hidden=mode!=='occasion';
   $('mosaic-settings').hidden=!isMosaic;
+  $('text-stroke-settings').hidden=mode!=='text';
   $('count-settings').hidden=isMosaic;
   $('custom-feed').hidden=source!=='mine';
 }
@@ -143,7 +145,11 @@ async function sampleProductColor(product) {
       const timeout = setTimeout(()=>resolve(null),2500);
       image.onload=()=>{
         clearTimeout(timeout);
-        const sample=document.createElement('canvas');
+        if($('text-stroke').value==='single') {
+      const grid=singleTileText(text);
+      if(grid)return grid;
+    }
+    const sample=document.createElement('canvas');
         sample.width=sample.height=1;
         const ctx=sample.getContext('2d',{willReadFrequently:true});
         ctx.drawImage(image,0,0,1,1);
@@ -445,7 +451,7 @@ function updatePresentation() {
 }
 
 $('hints').onchange=updatePresentation;
-for (const id of ['sharpness','rotation']) $(id).onchange=()=>void generate();
+for (const id of ['sharpness','rotation','text-stroke']) $(id).onchange=()=>void generate();
 $('text').addEventListener('change',()=>void generate());
 const frameMeter = $('fps');
 let lastFrameSample=0, frames=0;

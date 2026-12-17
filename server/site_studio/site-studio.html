@@ -31,6 +31,9 @@
       </details>
       <details id="fine-settings" class="wb-fold fine-settings-fold"><summary><span class="wb-fold-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg></span><span class="wb-fold-title">Fine settings</span></summary>
         <div class="wb-fold-body fine-settings-grid"><div id="mosaic-settings" class="fine-control-group">
+          <div id="text-stroke-settings" hidden><label for="text-stroke">Letter strokes</label>
+            <select id="text-stroke"><option value="single" selected>One product card thick</option><option value="filled">Filled with multiple cards</option></select>
+          </div>
           <label for="candidates">Product photo candidates <output id="candidates-value">300</output></label><input id="candidates" type="range" min="10" max="500" step="10" value="300">
           <label for="density">Tile size / density <output id="density-value">36</output></label><input id="density" type="range" min="20" max="64" value="36">
           <label for="gap">Tile gap <output id="gap-value">1</output></label><input id="gap" type="range" min="0" max="4" value="1">
@@ -74,5 +77,5 @@
 </main>
 <script type="module" src="/release-assets/assets/workbook-shell-v3.js?v=7"></script>
 <script type="module" src="/release-assets/studio-shell.js?v=5"></script>
-<script type="module" src="/release-assets/studio.js?v=20"></script>
+<script type="module" src="/release-assets/studio.js?v=21"></script>
 </body></html>
