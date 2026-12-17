@@ -603,14 +603,35 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
     button.type='button';
     button.onclick=()=>{
       const camera=scene.cameras?.main;
-      const pathPoint=scene.getFlightPathPosition(endpoint);
-      const point=endpoint===0&&pathPoint?{x:scene.lastTreeRootX??pathPoint.x,y:(scene.lastTreeRootY??pathPoint.y)+scene.treeGroundHeight()*.24}:pathPoint;
-      if(!camera||!point)return;
+      if(!camera)return;
+      let point=scene.getFlightPathPosition(endpoint), zoom=camera.zoom;
+      if(endpoint===0&&scene.treeGroundArtWidth>0&&scene.treeGroundArtHeight>0){
+        const width=scene.treeGroundArtWidth,height=scene.treeGroundArtHeight;
+        const rect=host.getBoundingClientRect();
+        const screenScale=camera.height/Math.max(1,rect.height);
+        const visibleTop=Math.max(0,-rect.top)*screenScale;
+        const visibleBottom=Math.min(rect.height,window.innerHeight-rect.top)*screenScale;
+        const visibleHeight=visibleBottom-visibleTop;
+        const viewHeight=visibleHeight>80?visibleHeight:camera.height;
+        const screenCenter=visibleHeight>80?(visibleTop+visibleBottom)/2:camera.height/2;
+        zoom=Math.min((camera.width-24)/width,(viewHeight-24)/height);
+        point={
+          x:scene.treeGroundArtWorldX+width/2,
+          y:scene.treeGroundArtWorldY+height/2+(camera.height/2-screenCenter)/zoom
+        };
+        // Keep the camera bounds wide enough for the centered artwork and its margin.
+        const halfWidth=camera.width/(2*zoom),halfHeight=camera.height/(2*zoom);
+        const left=Math.min(0,point.x-halfWidth),top=Math.min(0,point.y-halfHeight);
+        camera.setBounds(left,top,Math.max(scene.worldWidth,point.x+halfWidth)-left,
+          Math.max(scene.worldHeight,point.y+halfHeight)-top);
+      }
+      if(!point)return;
+      const center=camera.getWorldPoint(camera.width/2,camera.height/2);
       takeControl();
       cursor=undefined;
       clearSteering();
-      treeJourney={started:performance.now(),x:camera.scrollX+camera.width/2,
-        y:camera.scrollY+camera.height/2,point,endpoint};
+      treeJourney={started:performance.now(),x:center.x,y:center.y,
+        initialZoom:camera.zoom,zoom,point,endpoint};
     };
     panel.insertBefore(button,controls);
   }
@@ -623,9 +644,10 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
                                 "      progress=settledEndpoint??Math.min(1,Math.max(0,(center.y-start.y)/(end.y-start.y)));", 1)
         source = source.replace("    if(!enabled||!scene.cameras?.main)return;", """    if(!scene.cameras?.main)return;
     if(treeJourney){
-      const {started,x,y,point,endpoint}=treeJourney;
+      const {started,x,y,initialZoom,zoom,point,endpoint}=treeJourney;
       const t=Math.min(1,(performance.now()-started)/1600);
       const blend=t*t*(3-2*t);
+      scene.cameras.main.setZoom(initialZoom+(zoom-initialZoom)*blend);
       scene.cameras.main.centerOn(x+(point.x-x)*blend,y+(point.y-y)*blend);
       if(enabled){
         balloon.style.transform=`translate(${host.clientWidth/2}px,${host.clientHeight/2}px) translate(10px,-90%)`;
@@ -650,7 +672,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=41"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=42"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
@@ -770,7 +792,7 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = source.replace("...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player",
                                 "...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),...window.logoTreeBoot.league,player")
     if relative.name == "index-workbook-v6-modes-v13.js":
-        source = re.sub(r'(workbook-modes-v13\.js)(?:\?v=\d+)?(?=["`])', r'\1?v=41', source)
+        source = re.sub(r'(workbook-modes-v13\.js)(?:\?v=\d+)?(?=["`])', r'\1?v=42', source)
         source = source.replace("function ft(){Ue", "function ft(){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted)return;Ue", 1)
         source = source.replace("function Kn(e,t,n=!1){let r", "function Kn(e,t,n=!1){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted&&window.logoTreeLoadReady)return;let r", 1)
         source = source.replace("./balloon-flight-workbook-v6-edge-menu.js`", "./balloon-flight-workbook-v6-edge-menu.js?v=41`")
