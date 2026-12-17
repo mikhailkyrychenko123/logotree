@@ -8,9 +8,9 @@ export function mountOutfit(host, getCatalog) {
         <label>Color <input type="color"></label>
         <label>Pattern <select></select></label>
         <label class="outfit-upload">Use an image <input type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-        <form class="outfit-search" action="https://www.google.com/search" method="get" target="_blank" rel="noopener">
-          <input type="hidden" name="tbm" value="isch"><input name="q" aria-label="Image search query" placeholder="Find a pattern…" required>
-          <button type="submit">Search images ↗</button>
+        <form class="outfit-search">
+          <input name="q" aria-label="Image search query" placeholder="Find a pattern…" required>
+          <button type="submit">Find and apply</button>
         </form>
       </div>
       <canvas tabindex="0" aria-label="3D outfit preview. Arrow keys or WASD to move, Q and E to rotate, plus and minus to zoom."></canvas>
@@ -18,7 +18,7 @@ export function mountOutfit(host, getCatalog) {
         <button type="button" data-camera="out" aria-label="Zoom out">−</button><button type="button" data-camera="in" aria-label="Zoom in">+</button><button type="button" data-camera="reset">Reset view</button>
         <button type="button" data-export="download">Download PNG</button><button type="button" data-export="share">Share picture</button>
         <small>Drag to orbit · Scroll to zoom · WASD to move</small>
-        <small class="outfit-status" role="status"></small>
+        <small class="outfit-status" role="status"></small><a class="outfit-credit" hidden target="_blank" rel="noopener">Image source and license ↗</a>
       </div>
     </section>`;
   const find = selector => host.querySelector(selector);
@@ -41,7 +41,7 @@ export function mountOutfit(host, getCatalog) {
     top: {style:'tee', color:'#53b99c', pattern:'Bananas'},
     bottom: {style:'pants', color:'#356887', pattern:'Solid'}
   };
-  for (const name of ['Solid','Product feed',...Object.keys(patterns),'Uploaded image']) {
+  for (const name of ['Solid','Product feed',...Object.keys(patterns),'Uploaded image','Image search']) {
     source.add(new Option(name,name));
   }
   let avatar='boy', layer='top', yaw=.36, pitch=.16, zoom=1, offsetX=0, offsetY=0, drag;
@@ -59,7 +59,7 @@ export function mountOutfit(host, getCatalog) {
         brush.fillText(patterns[state.pattern],col*32+row%2*4,row*32+26);
       }
     }
-    if (['Product feed','Uploaded image'].includes(state.pattern)) {
+    if (['Product feed','Uploaded image','Image search'].includes(state.pattern)) {
       const images=state.images?.filter(Boolean) || [];
       for(let i=0;i<16 && images.length;i++) {
         const picture=images[i%images.length];
@@ -94,7 +94,8 @@ export function mountOutfit(host, getCatalog) {
       }
     }
     const faces=[];
-    const skin='#e8aa80', hair=avatar==='girl'?'#69403c':'#453649';
+    const skin=avatar==='girl'?'#bd795b':'#d89568';
+    const hair=avatar==='girl'?'#593350':'#24374b';
     const top=makeTexture(outfit.top), bottom=makeTexture(outfit.bottom);
     const box=(x,y,z,a,b,c,material)=>{
       const points=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]]
@@ -105,12 +106,28 @@ export function mountOutfit(host, getCatalog) {
           faces.push({p,depth:p.reduce((sum,v)=>sum+v[2],0)/4,material,shade:[.23,.04,.19,.28,0,.35][index]});
         });
     };
-    box(0,1.36,0,.83,.78,.76,skin);
-    box(0,1.76,0,.91,avatar==='girl'?.33:.25,.86,hair);
-    if(avatar==='girl') box(0,1.28,-.38,.94,.94,.24,hair);
-    for(const side of [-1,1]) box(side*.16,1.41,.385,.08,.11,.024,'#292938');
-    box(0,1.18,.388,.19,.04,.025,'#a75857');
+    // Logo Tree's trail guides wear a leaf pin, flight goggles and chunky boots.
+    box(0,1.34,0,.91,.74,.74,skin);
+    box(0,1.72,-.08,.99,.25,.79,hair);
+    box(-.18,1.62,.26,.55,.20,.33,hair);
+    if(avatar==='girl') {
+      box(.02,1.35,-.39,.94,.88,.24,hair);
+      box(.39,1.03,-.30,.29,.67,.32,hair);
+    } else {
+      box(.19,1.87,-.08,.56,.17,.66,hair);
+    }
+    for(const side of [-1,1]) {
+      box(side*.49,1.33,0,.15,.23,.24,skin);
+      box(side*.20,1.43,.379,.31,.23,.08,'#28514f');
+      box(side*.20,1.43,.428,.24,.16,.03,'#b6ece0');
+      box(side*.19,1.41,.450,.052,.078,.012,'#21394c');
+      box(side*.28,1.26,.379,.13,.038,.024,'#d97d72');
+    }
+    box(0,1.44,.425,.13,.054,.04,'#28514f');
+    box(0,1.19,.379,.17,.045,.025,'#873f43');
     box(0,.44,0,1.04,1.05,.65,top);
+    box(-.33,.66,.334,.14,.17,.048,'#255b4e');
+    box(-.33,.69,.365,.072,.080,.018,'#bde87b');
     if(outfit.top.style==='hoodie') box(0,.94,-.23,.75,.39,.56,top);
     const sleeve={tee:.38,hoodie:.91,tank:.08}[outfit.top.style];
     const skirt=outfit.bottom.style==='skirt';
@@ -149,6 +166,10 @@ export function mountOutfit(host, getCatalog) {
     const state=outfit[layer];
     color.value=state.color;
     source.value=state.pattern;
+    const credit=find('.outfit-credit');
+    const imageCredit=state.pattern==='Image search'?state.credit:null;
+    credit.hidden=!imageCredit;
+    if(imageCredit)credit.href=imageCredit.url;
     for(const button of root.querySelectorAll('[data-avatar],[data-layer]')) {
       button.setAttribute('aria-pressed',String(button.dataset.avatar===avatar||button.dataset.layer===layer));
     }
@@ -170,14 +191,21 @@ export function mountOutfit(host, getCatalog) {
     return new Promise(resolve=>{
       const image=new Image();
       image.crossOrigin='anonymous';
-      image.onload=()=>resolve(image);
-      image.onerror=()=>resolve(null);
+      const timeout=setTimeout(()=>resolve(null),3500);
+      image.onload=()=>{clearTimeout(timeout);resolve(image);};
+      image.onerror=()=>{clearTimeout(timeout);resolve(null);};
       image.src=url;
     });
   }
 
   source.onchange=async ()=>{
     const state=outfit[layer];
+    state.searchToken=null;
+    if(source.value==='Image search'){
+      source.value=state.pattern;
+      find('.outfit-search input').focus();
+      return;
+    }
     if(source.value==='Uploaded image'){source.value=state.pattern;upload.click();return;}
     state.pattern=source.value;
     draw();
@@ -203,9 +231,51 @@ export function mountOutfit(host, getCatalog) {
     URL.revokeObjectURL(url);
     if(!active)return;
     if(!picture){status.textContent='This image could not be opened.';return;}
+    state.searchToken=null;
     state.pattern='Uploaded image';
     state.images=[picture];
     refreshControls();draw();
+  };
+  find('.outfit-search').onsubmit=async event=>{
+    event.preventDefault();
+    const query=event.currentTarget.elements.q.value.trim();
+    if(!query)return;
+    const state=outfit[layer];
+    const token=Symbol();
+    state.searchToken=token;
+    status.textContent='Searching Wikimedia Commons…';
+    const params=new URLSearchParams({
+      action:'query',generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:'8',
+      prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'320',format:'json',formatversion:'2',origin:'*'
+    });
+    try {
+      const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,
+        {signal:AbortSignal.timeout(9000)});
+      if(!response.ok)throw new Error();
+      const data=await response.json();
+      const pages=(data.query?.pages||[]).sort((a,b)=>a.index-b.index);
+      for(const page of pages){
+        if(!active||state.searchToken!==token)return;
+        const info=page.imageinfo?.[0];
+        const license=info?.extmetadata?.LicenseShortName?.value||'';
+        if(!info?.thumburl||!info.descriptionurl||!/^https:\/\/upload\.wikimedia\.org\//.test(info.thumburl)||
+            !['image/jpeg','image/png','image/webp'].includes(info.mime)||
+            !/^(?:CC0(?: 1\.0)?|Public domain)$/i.test(license))continue;
+        const picture=await readImage(info.thumburl);
+        if(!active||state.searchToken!==token)return;
+        if(!picture)continue;
+        state.pattern='Image search';
+        state.images=[picture];
+        state.credit={url:info.descriptionurl};
+        refreshControls();
+        draw();
+        status.textContent='Applied: '+page.title.replace(/^File:/,'');
+        return;
+      }
+      if(active&&state.searchToken===token)status.textContent='No loadable public domain or CC0 image. Try another term or upload a picture.';
+    } catch {
+      if(active&&state.searchToken===token)status.textContent='Image search is unavailable. Try again or upload a picture.';
+    }
   };
   color.oninput=()=>{outfit[layer].color=color.value;draw();};
 
