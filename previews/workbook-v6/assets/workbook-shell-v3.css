@@ -14,13 +14,13 @@
   filter: blur(1.7px);
 }
 .lo-workbook.wb-grid-off::before { background: #edf4ee; }
-.wb-header { display:flex; align-items:stretch; min-height:58px; gap:19px; padding:0 23px; background:linear-gradient(115deg,#176b39,#125c33); color:#fff; }
+.wb-header { display:flex; align-items:center; min-height:58px; gap:19px; padding:0 23px; background:linear-gradient(115deg,#176b39,#125c33); color:#fff; }
 .wb-brand { display:flex; align-items:center; gap:10px; flex:none; padding-right:20px; position:relative; white-space:nowrap; font-size:21px; }
 .wb-brand::after { content:''; width:1px; background:#ffffff88; position:absolute; right:0; top:16px; bottom:16px; }
 .wb-brand svg { width:27px; height:27px; }
-.wb-tabs { display:flex; align-items:stretch; gap:3px; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+.wb-tabs { display:flex; align-items:center; gap:3px; min-width:0; overflow-x:auto; scrollbar-width:thin; }
 .wb-tabs button,.wb-command,.wb-pages button,.wb-side-toggle { font:inherit; cursor:pointer; }
-.wb-tabs button { flex:none; border:0; border-radius:10px 10px 0 0; margin-top:8px; padding:0 17px; color:inherit; background:transparent; font-weight:650; }
+.wb-tabs button { display:inline-flex; align-items:center; flex:none; min-height:40px; border:0; border-radius:10px; margin:0; padding:0 17px; color:inherit; background:transparent; font-weight:650; }
 .wb-tabs button:hover { background:#ffffff20; }
 .wb-tabs button[aria-expanded=true] { color:#17412c; background:#f8faf7; }
 .wb-header-search { align-self:center; margin-left:auto; display:flex; gap:8px; align-items:center; border:1px solid #d9e5dc; border-radius:12px; padding:4px 11px; width:clamp(180px,24vw,310px); min-height:42px; color:#3e5d4b; background:#fbfdfb; transition:border-color .16s ease,box-shadow .16s ease,background .16s ease; }
@@ -37,7 +37,7 @@
 .wb-primary-search .search-wrap { position:relative; z-index:1201; }
 .wb-primary-search .search-results { z-index:1202; max-height:min(48vh,380px); overflow:auto; color:var(--wb-ink); border-color:#dce7df; box-shadow:0 12px 30px #183e2d22; }
 .site-account-link { display:grid; place-items:center; flex:none; width:40px; height:40px; margin-inline-start:8px; padding:2px; overflow:hidden; border:1px solid #d9e5dc; border-radius:50%; background:#fff; color:#285c46; box-shadow:0 2px 7px #183e2d0c; }
-.wb-header .site-account-link { margin-inline-start:0; }
+.wb-header .site-account-link { width:44px; height:44px; margin-inline-start:0; }
 .site-account-avatar { display:block; position:relative; width:100%; height:100%; overflow:hidden; border-radius:50%; background-color:#edf4ee; }
 .site-account-avatar-sprite { background-size:600% 500%; background-repeat:no-repeat; transform:translateY(9%) scale(1.5); transform-origin:45% 34%; }
 .site-account-avatar-image { display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; object-position:50% 24%; transform:scale(1.12); }
@@ -93,8 +93,9 @@
 .lo-workbook #productModal.open { z-index:1110; }
 .lo-workbook :is(button,summary,input):focus-visible { outline:2px solid #75a77d; outline-offset:2px; }
 @media(max-width:800px){
-  .wb-header{gap:7px;padding:0 8px;min-height:46px}
+  .wb-header{gap:7px;padding:0 8px;min-height:54px}
   .wb-brand{font-size:15px;padding-right:8px}.wb-brand svg{width:18px;height:18px}
+  .wb-header .site-account-link{width:42px;height:42px}
   .wb-tabs button{padding:0 8px;font-size:12px}.wb-header-search{display:none}
   .wb-ribbon{padding-inline:4px}.wb-group{padding-inline:5px}.wb-command{min-width:54px;font-size:11px;padding-inline:4px}
   .wb-formula{padding-inline:9px}.wb-book{padding-inline:9px}.wb-book .top-status{display:none}
