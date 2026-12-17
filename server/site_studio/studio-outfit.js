@@ -355,6 +355,7 @@ export function mountOutfit(host, getCatalog) {
       const images=await Promise.all(products.slice(0,12).map(item=>readImage(item.imageUrl)));
       if(!active||state.searchToken!==token)return;
       state.images=images;
+      state.products=products.slice(0,12).filter((_,index)=>Boolean(images[index]));
       status.textContent=images.some(Boolean)?'':'No usable feed images. Try another pattern or upload an image.';
       draw();
     } catch(error) {
@@ -606,7 +607,7 @@ export function mountOutfit(host, getCatalog) {
   });
   resize.observe(canvas);
   refreshControls();
-  return ()=>{
+  const dispose=()=>{
     active=false;
     hideSearchProgress();
     cancelAnimationFrame(frame);
@@ -616,4 +617,15 @@ export function mountOutfit(host, getCatalog) {
     toolbar.remove();
     resize.disconnect();
   };
+  dispose.snapshot=()=>{
+    draw();
+    const picture=document.createElement('canvas');
+    const ratio=Math.min(1,760/canvas.width,560/canvas.height);
+    picture.width=Math.max(1,Math.round(canvas.width*ratio));
+    picture.height=Math.max(1,Math.round(canvas.height*ratio));
+    picture.getContext('2d').drawImage(canvas,0,0,picture.width,picture.height);
+    const products=Object.values(outfit).flatMap(state=>state.pattern==='Product feed'?state.products||[]:[]);
+    return {snapshot:picture.toDataURL('image/jpeg',.76),products};
+  };
+  return dispose;
 }

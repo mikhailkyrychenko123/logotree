@@ -284,3 +284,12 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell #studio-product-content img{
   display:block;width:100%;height:min(48dvh,420px);object-fit:contain;border-radius:10px;background:#f3f6f0;
 }
+
+.studio-shell .studio-preview-switch{display:flex;gap:5px;margin:0 0 10px}
+.studio-shell .studio-preview-switch button{padding:5px 10px;font-size:13px}
+.studio-shell .studio-preview-switch [aria-pressed=true]{background:#d8ede0;border-color:#83b69a;color:#123f2b}
+.studio-shell.studio-site-view-active .preview{height:auto}
+.studio-shell.studio-site-view-active :is(.studio-stage,.preview-tools,.studio-bottom-row){display:none}
+.studio-shell #studio-site-frame{display:block;width:100%;height:540px;border:1px solid #c8dacc;border-radius:12px;background:#fff}
+.studio-shell.outfit-mode .preview-actions{display:flex}
+.studio-shell.outfit-mode .preview-actions button:not(#embed){display:none}

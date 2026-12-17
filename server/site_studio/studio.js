@@ -1,6 +1,6 @@
 import {singleTileText} from './studio-text-grid.js?v=1';
-import {mountOutfit} from './studio-outfit.js?v=12';
-import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=5';
+import {mountOutfit} from './studio-outfit.js?v=13';
+import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=6';
 import {exportJPEG} from './studio-jpeg.js?v=1';
 
 const $ = id => document.getElementById(id);
@@ -360,11 +360,14 @@ function chooseProducts(mode, products, count) {
 async function generate() {
   const start=performance.now(), token=++generation, mode=$('mode').value;
   current=undefined;
+  setSiteView(false);
   setActions(false);
   $('embed-box').hidden=true;
   if(mode==='outfit') {
     dispose?.();
     dispose=mountOutfit($('widget'),catalog);
+    $('embed').disabled=false;
+    $('studio-site-view').disabled=false;
     $('status').textContent='';
     return;
   }
@@ -581,7 +584,7 @@ productDialog.addEventListener('click',event=>{
 });
 
 function setActions(enabled) {
-  for (const id of ['fit-preview','zoom','jpeg','share','embed']) $(id).disabled=!enabled;
+  for (const id of ['fit-preview','zoom','jpeg','share','embed','studio-site-view']) $(id).disabled=!enabled;
   if (!enabled) {
     for (const id of ['used-count','tile-count','source-count','build-time']) $(id).textContent='—';
   }
@@ -665,11 +668,44 @@ async function exportAction(share) {
 $('jpeg').onclick=()=>void exportAction(false);
 $('share').onclick=()=>void exportAction(true);
 
+const siteFrame=$('studio-site-frame');
+function widgetUrl(){
+  let model=current;
+  if($('mode').value==='outfit'&&dispose?.snapshot){
+    const {snapshot,products}=dispose.snapshot();
+    model={mode:'outfit-snapshot',snapshot,products:products.filter(product=>product.title&&publicUrl(product.imageUrl)).map(compact)};
+  }
+  if(!model)return null;
+  const payload=encodeWidget(model);
+  if(payload.length>240000){
+    $('status').textContent='This widget is too large to embed. Use fewer products or tiles.';
+    return null;
+  }
+  return site+'/feed-mosaic/studio-widget#'+payload;
+}
+
+function setSiteView(show){
+  if(show){
+    const url=widgetUrl();
+    if(!url)return;
+    siteFrame.src=url;
+  }
+  $('studio-site-preview').hidden=!show;
+  document.body.classList.toggle('studio-site-view-active',show);
+  $('studio-edit-view').setAttribute('aria-pressed',String(!show));
+  $('studio-site-view').setAttribute('aria-pressed',String(show));
+  if(!show&&siteFrame.hasAttribute('src'))siteFrame.removeAttribute('src');
+}
+$('studio-edit-view').onclick=()=>setSiteView(false);
+$('studio-site-view').onclick=()=>setSiteView(true);
+window.addEventListener('message',event=>{
+  if(event.source!==siteFrame.contentWindow||event.origin!==site||event.data?.type!=='logotree-widget-size')return;
+  if(Number.isFinite(event.data.height))siteFrame.style.height=Math.min(2400,Math.max(150,event.data.height+2))+'px';
+});
+
 $('embed').onclick=()=>{
-  if (!current) return;
-  const payload=encodeWidget(current);
-  if(payload.length>240000){$('status').textContent='This widget is too large to embed. Use fewer products or tiles.';return;}
-  const url=site+'/feed-mosaic/studio-widget#'+payload;
+  const url=widgetUrl();
+  if(!url)return;
   $('embed-code').value=`<script>(()=>{const script=document.currentScript,frame=document.createElement('iframe');frame.title='Logo Tree product widget';frame.src=${JSON.stringify(url)};frame.loading='lazy';frame.style.cssText='display:block;width:100%;height:540px;border:0';window.addEventListener('message',event=>{if(event.source===frame.contentWindow&&event.origin===${JSON.stringify(site)}&&event.data?.type==='logotree-widget-size'&&Number.isFinite(event.data.height)){frame.style.height=Math.min(2400,Math.max(150,event.data.height+2))+'px'}});script.after(frame)})()<\x2fscript>`;
   $('embed-box').hidden=false;
   $('embed-code').focus();

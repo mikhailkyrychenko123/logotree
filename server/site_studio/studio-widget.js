@@ -465,7 +465,42 @@ function traveler(model, content, attach) {
   dress();draw();
 }
 
-export function renderWidget(model, parent, {openProduct}={}) {
+function catalogCarousel(products) {
+  const unique=[...new Map(products.map(product=>[product.id||product.imageUrl,product])).values()];
+  if(!unique.length)return null;
+  const section=node('section','widget-catalog');
+  section.setAttribute('aria-label','Products in this widget');
+  const heading=node('h2','','Products in this widget');
+  const controls=node('div','widget-catalog-controls');
+  const list=node('ul','widget-catalog-track');
+  list.tabIndex=0;
+  list.setAttribute('aria-label','Product cards');
+  for(const [direction,label] of [[-1,'Previous products'],[1,'Next products']]){
+    const button=node('button','',direction<0?'‹':'›');
+    button.type='button';
+    button.setAttribute('aria-label',label);
+    button.onclick=()=>list.scrollBy({left:direction*Math.max(150,list.clientWidth*.82),behavior:'auto'});
+    controls.append(button);
+  }
+  unique.forEach(product=>{
+    const card=node('li','widget-catalog-card');
+    const url=publicUrl(product.url);
+    const body=node(url?'a':'div','widget-catalog-item');
+    if(url){body.href=url;body.target='_blank';body.rel='noopener noreferrer sponsored';}
+    const picture=photo(product);
+    picture.loading='lazy';
+    body.append(picture,node('strong','',product.title));
+    if(product.price)body.append(node('span','',[product.price,product.currency].filter(Boolean).join(' ')));
+    card.append(body);
+    list.append(card);
+  });
+  const head=node('div','widget-catalog-head');
+  head.append(heading,controls);
+  section.append(head,list);
+  return section;
+}
+
+export function renderWidget(model, parent, {openProduct,showCatalog=false}={}) {
   const surface = node('section', 'widget-surface');
   const content = node('div','widget-content');
   surface.style.setProperty('--image-border',bounded(model.border,0,5,1)+'px');
@@ -479,11 +514,22 @@ export function renderWidget(model, parent, {openProduct}={}) {
   credit.href = root + '/free-for-your-site/';
   credit.target = '_blank';
   credit.rel = 'noopener';
+  if(showCatalog){
+    const used=model.cells?Array.from(new Set(model.cells.filter(Boolean).map(cell=>cell[0])),index=>model.products[index]):model.products;
+    const carousel=catalogCarousel(used);
+    if(carousel)surface.append(carousel);
+  }
   surface.append(credit);
   parent.replaceChildren(surface);
   const attach = productHints(surface, openProduct);
   let cleanup;
-  if (model.cells) mosaic(model, content, attach);
+  if(model.mode==='outfit-snapshot'){
+    const image=node('img','widget-outfit-image');
+    image.alt='Designed Logo Tree outfit';
+    image.src=model.snapshot;
+    content.append(image);
+  }
+  else if (model.cells) mosaic(model, content, attach);
   else if (model.mode==='sphere') cleanup=sphere(model,content,attach);
   else if (model.mode==='traveler') cleanup=traveler(model,content,attach);
   else if (model.mode==='snake'||model.mode==='tanks') cleanup=game(model,content,attach);
@@ -507,9 +553,13 @@ export function decodeWidget(value) {
   if (!value || value.length>240000 || !/^[\w-]+$/.test(value)) throw new Error('Widget data is invalid.');
   const bytes = Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')), ch=>ch.charCodeAt(0));
   const model = JSON.parse(new TextDecoder().decode(bytes));
-  if (!['photo','text','sphere','occasion','silhouette','palette','snake','tanks','traveler'].includes(model.mode) ||
-      !Array.isArray(model.products) || !model.products.length || model.products.length>80 ||
+  if (!['photo','text','sphere','occasion','silhouette','palette','snake','tanks','traveler','outfit-snapshot'].includes(model.mode) ||
+      !Array.isArray(model.products) || (!model.products.length&&model.mode!=='outfit-snapshot') || model.products.length>80 ||
       model.products.some(p=>!p||typeof p.title!=='string'||!publicUrl(p.imageUrl))) throw new Error('Widget data is invalid.');
+  if(model.mode==='outfit-snapshot'&&
+      (typeof model.snapshot!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(model.snapshot))){
+    throw new Error('The outfit image is invalid.');
+  }
   if (['photo','text','silhouette'].includes(model.mode)) {
     if (!Number.isInteger(model.cols)||model.cols<1||model.cols>64||
         !Array.isArray(model.cells)||!model.cells.length||model.cells.length>4096||

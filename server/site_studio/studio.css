@@ -102,3 +102,18 @@ body:not(.embed-page){min-height:100vh;display:flex;flex-direction:column}
 .sphere img{backface-visibility:hidden;transform-origin:center;will-change:transform;cursor:pointer}
 .example-slider{margin:18px 0 0}
 .preview-viewport{overscroll-behavior:auto}
+
+.widget-outfit-image{display:block;width:min(100%,760px);height:auto;margin:auto;border-radius:12px}
+.widget-catalog{margin:14px 0 0;padding:10px 0;border-top:1px solid var(--line)}
+.widget-catalog-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.widget-catalog-head h2{margin:0;font-size:1rem}
+.widget-catalog-controls{display:flex;gap:4px}
+.widget-catalog-controls button{padding:2px 11px;font-size:18px;line-height:1.25}
+.widget-catalog-track{
+  display:grid;grid-auto-flow:column;grid-auto-columns:clamp(116px,24%,164px);gap:8px;
+  margin:0;padding:3px 3px 8px;list-style:none;overflow-x:auto;scroll-snap-type:x mandatory;
+}
+.widget-catalog-card{scroll-snap-align:start;min-width:0;border:1px solid var(--line);border-radius:10px;background:#fff}
+.widget-catalog-item{display:grid;gap:4px;padding:7px;color:var(--ink);text-decoration:none;font-size:.78rem}
+.widget-catalog-item img{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:6px;background:#f4f7f1}
+.widget-catalog-item strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
