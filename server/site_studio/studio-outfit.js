@@ -22,8 +22,7 @@ export function mountOutfit(host, getCatalog) {
         <div role="group" aria-label="Garment"><button type="button" data-layer="top">${outfitIcon('tee')}<span>Top</span></button><button type="button" data-layer="bottom">${outfitIcon('pants')}<span>Bottom</span></button></div>
         <div class="outfit-styles" role="group" aria-label="Garment style"></div>
         <label>Color <input type="color"></label>
-        <label>Top pattern <select data-preset="top"></select></label>
-        <label>Bottom pattern <select data-preset="bottom"></select></label>
+        <label><span class="outfit-pattern-target">Top pattern</span> <select class="outfit-preset"></select></label>
         <button type="button" data-clear-outfit>Clear outfit</button>
         <label><span class="outfit-edit-target">Top image source</span> <select class="outfit-source"></select></label>
         <label class="outfit-upload">Use an image <input type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
@@ -57,7 +56,7 @@ export function mountOutfit(host, getCatalog) {
   const ctx = canvas.getContext('2d');
   const color = find('[type=color]');
   const source = find('.outfit-source');
-  const presets = [...toolbar.querySelectorAll('[data-preset]')];
+  const preset = find('.outfit-preset');
   const upload = find('[type=file]');
   const status = find('.outfit-status');
   const patterns = {
@@ -74,19 +73,18 @@ export function mountOutfit(host, getCatalog) {
   };
   source.add(new Option('Choose a source',''));
   source.options[0].disabled=true;
-  for(const select of presets) {
-    select.add(new Option('Custom image',''));
-    select.options[0].disabled=true;
-    for(const name of ['Solid',...Object.keys(patterns)]) select.add(new Option(name,name));
-    select.onchange=()=>{
-      const state=outfit[select.dataset.preset];
-      state.searchToken=null;
-      state.pattern=select.value;
-      status.textContent='';
-      refreshControls();
-      draw();
-    };
-  }
+  preset.add(new Option('Custom image',''));
+  preset.options[0].disabled=true;
+  for(const name of ['Solid',...Object.keys(patterns)]) preset.add(new Option(name,name));
+  preset.onchange=()=>{
+    const state=outfit[layer];
+    state.searchToken=null;
+    state.pattern=preset.value;
+    state.images=[];
+    status.textContent='';
+    refreshControls();
+    draw();
+  };
   for (const name of ['Product feed','Uploaded image','Image search']) {
     source.add(new Option(name,name));
   }
@@ -275,10 +273,8 @@ export function mountOutfit(host, getCatalog) {
     find('.outfit-edit-target').textContent=label+' image source';
     find('.outfit-search button').textContent='Find and apply to '+label.toLowerCase();
     source.value=patterns[state.pattern]||state.pattern==='Solid'?'':state.pattern;
-    for(const select of presets) {
-      const pattern=outfit[select.dataset.preset].pattern;
-      select.value=patterns[pattern]||pattern==='Solid'?pattern:'';
-    }
+    find('.outfit-pattern-target').textContent=label+' pattern';
+    preset.value=patterns[state.pattern]||state.pattern==='Solid'?state.pattern:'';
     const credit=find('.outfit-credit');
     const imageCredit=state.pattern==='Image search'?state.credit:null;
     credit.hidden=!imageCredit;
