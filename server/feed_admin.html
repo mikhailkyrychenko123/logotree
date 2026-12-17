@@ -64,18 +64,18 @@
 </style>
 <main>
   <header class="admin-header"><h1>Logo Tree administration</h1>
-    <nav class="admin-nav" aria-label="Administration sections"><button data-admin="users" type="button">Users</button><button data-admin="feeds" type="button" aria-current="page">Feeds</button><button data-admin="support" type="button">Support inbox</button><button data-admin="general" type="button">Общие настройки</button></nav>
+    <nav class="admin-nav" aria-label="Administration sections"><button data-admin="users" type="button">Users</button><button data-admin="feeds" type="button" aria-current="page">Feeds</button><button data-admin="support" type="button">Support inbox</button><button data-admin="general" type="button">General Settings</button></nav>
   </header>
   <p id="admin-status" role="status"></p>
   <section id="admin-general" hidden>
-    <h2>Общие настройки</h2>
-    <p>Выберите оформление для главной страницы, дерева, игры и конструктора.</p>
+    <h2>General Settings</h2>
+    <p>Choose the design used across the home page, tree, game and studio.</p>
     <form id="site-skin-form">
       <div class="skin-options">
-        <label class="skin-option"><input type="radio" name="skin" value="58"><span><strong>Дизайн №58 · лёгкий и светлый</strong><span class="skin-swatch" aria-hidden="true"><i></i><i></i><i></i></span><small>Светлый аккуратный интерфейс с белой навигацией, тонкими линиями и мягкими зелёными акцентами. Этот вариант выбран по умолчанию.</small></span></label>
-        <label class="skin-option"><input type="radio" name="skin" value="current"><span><strong>Текущий дизайн</strong><span class="skin-swatch" aria-hidden="true"><i style="background:#edf4ee"></i><i style="background:#dcebdd"></i><i style="background:#126332"></i></span><small>Вернуться к существующему оформлению страниц.</small></span></label>
+        <label class="skin-option"><input type="radio" name="skin" value="58"><span><strong>Design #58 · Light and Airy</strong><span class="skin-swatch" aria-hidden="true"><i></i><i></i><i></i></span><small>A clean, bright interface with white navigation, subtle borders and soft green accents. This design is selected by default.</small></span></label>
+        <label class="skin-option"><input type="radio" name="skin" value="current"><span><strong>Current Design</strong><span class="skin-swatch" aria-hidden="true"><i style="background:#edf4ee"></i><i style="background:#dcebdd"></i><i style="background:#126332"></i></span><small>Restore the existing page design.</small></span></label>
       </div>
-      <button type="submit">Сохранить оформление</button><output id="site-skin-status" role="status"></output>
+      <button type="submit">Save design</button><output id="site-skin-status" role="status"></output>
     </form>
   </section>
   <section id="admin-users" hidden>
@@ -426,5 +426,5 @@
   }
   refresh().catch(error => { byId('listing-status').textContent = error.message; });
 </script>
-<script type="module" src="/release-assets/admin-users.js?v=2"></script>
+<script type="module" src="/release-assets/admin-users.js?v=3"></script>
 </html>

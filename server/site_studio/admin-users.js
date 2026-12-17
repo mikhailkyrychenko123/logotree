@@ -122,7 +122,7 @@ skinForm.onsubmit=async event=>{
   button.disabled=true;output.textContent='';
   try{
     const result=await request('site-settings',{skin:new FormData(skinForm).get('skin')});
-    output.textContent=result.saved?'Оформление сохранено. Обновите открытые страницы, чтобы увидеть изменения.':'';
+    output.textContent=result.saved?'Design saved. Refresh open pages to see the changes.':'';
     status.textContent='';
   }catch(error){output.textContent=error.message;}
   finally{button.disabled=false;}
