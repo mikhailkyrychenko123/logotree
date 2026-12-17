@@ -7,7 +7,7 @@
   <title>Logo Tree | Turn Real Logos into a Living Game World</title>
   <meta name="description" content="Explore real companies by their product photos, grow your logo tree and start a free guest flight in Logo Tree.">
   <link rel="canonical" href="https://logotree.basturma.kiev.ua/">
-  <link rel="stylesheet" href="/account/account.css?v=landing-12">
+  <link rel="stylesheet" href="/account/account.css?v=landing-13">
   <link rel="stylesheet" href="/account/site-skin.css?v=1">
   <script defer src="/account/site-skin.js?v=1"></script>
   <script type="module" src="/account/account.js?v=landing-5"></script>
@@ -31,7 +31,7 @@
     </form>
     <div class="header-actions">
       <button type="button" class="header-signin" data-open-auth="login">Sign in</button>
-      <button type="button" class="header-create" data-open-auth="register">Create account</button>
+      <button type="button" class="header-create" data-open-auth="register"><span class="header-create-desktop">Create account</span><span class="header-create-mobile">Register</span></button>
       <a class="header-account-link" href="/account/?open=login" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg></a>
     </div>
     <div class="mobile-header-actions">
@@ -74,7 +74,7 @@
 
     <aside class="game-preview" aria-label="Playable guest game">
       <div class="game-frame-wrap">
-        <iframe id="guest-game" title="Logo Tree guest game" src="/game/?flight=1" allow="fullscreen" loading="eager"></iframe>
+        <iframe id="guest-game" title="Logo Tree guest game" src="/game/?flight=1" allow="fullscreen" loading="lazy"></iframe>
         <div id="game-frame-status" class="game-loading" role="status" aria-live="polite">
           <div class="loader-art" aria-hidden="true">
             <svg viewBox="0 0 420 300" role="presentation">

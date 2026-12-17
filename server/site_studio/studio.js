@@ -1,6 +1,6 @@
 import {singleTileText} from './studio-text-grid.js?v=1';
 import {mountOutfit} from './studio-outfit.js?v=14';
-import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=6';
+import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=7';
 import {exportJPEG} from './studio-jpeg.js?v=1';
 
 const $ = id => document.getElementById(id);
@@ -11,9 +11,8 @@ const modes = {
   text:'Spell out a short offer such as HOT SALE. Add it above a product collection or to a landing page.',
   sphere:'Let visitors spin through a product collection. Use it for a launch or an interactive category display.',
   occasion:'Recommend products for a specific plan. Add a shortlist to a guide, event page or gift roundup.',
-  snake:'Let visitors collect SALE cards. Use this game on a promotion page or in a newsletter landing page.',
-  tanks:'Line up shots in a retro mini game made with product cards. Add it to an arcade or campaign page.',
-  silhouette:'Turn a bright-background image into a bold cutout made of products. Use it as a badge or campaign illustration.',
+  snake:'Steer the product snake, collect sale cards and grow your score. Use the arrow keys or on-screen controls.',
+  tanks:'Move with the arrows, dodge the pursuing tank’s product-photo shots, and fire back with Space or Fire.',
   traveler:'Walk a block-built traveler through a virtual fitting room. Use the arrow keys or WASD, drag to turn, and change outfits made from product photos.',
   palette:'Pull colors from a photo and show products in those tones. Use it to build a shop-the-look or mood board.',
 };
@@ -51,18 +50,38 @@ const occasions = [
 ];
 occasions.forEach(([label], index) => $('occasion').add(new Option(label, index)));
 
+const sharedSettingIds=['count','rotation','angle','contrast','saturation','brightness','border','corners'];
+const sharedSettingDefaults={count:'18',rotation:'upright',angle:'8',contrast:'100',saturation:'100',brightness:'100',border:'1',corners:'6'};
+const sphereSettingDefaults={count:'36',rotation:'random',angle:'15',contrast:'115',saturation:'122',brightness:'100',border:'1',corners:'6'};
+const savedModeSettings=new Map();
+let settingsMode='photo';
+function readModeSettings(){return Object.fromEntries(sharedSettingIds.map(id=>[id,$(id).value]));}
+function writeModeSettings(settings){
+  for(const id of sharedSettingIds){
+    $(id).value=settings[id];
+    const unit=['contrast','saturation','brightness'].includes(id)?'%':id==='angle'?'°':['border','corners'].includes(id)?' px':'';
+    $(id+'-value').value=settings[id]+unit;
+  }
+}
+function switchModeSettings(nextMode){
+  if(settingsMode===nextMode)return;
+  savedModeSettings.set(settingsMode,readModeSettings());
+  settingsMode=nextMode;
+  writeModeSettings(savedModeSettings.get(nextMode)||(nextMode==='sphere'?sphereSettingDefaults:sharedSettingDefaults));
+}
+
 let source = 'shared', sharedCatalog, linkedCatalog, csvCatalog, photoFile, defaultPhoto = false;
 let generation = 0, current, dispose, timer;
 const examples = [
   ['text','text','A sale headline made of products','Build a clickable word from your catalog photos.','SALE'],
-  ['mosaic','silhouette','A collection you can shop','Turn a shape into an interactive storefront.'],
+  ['mosaic','photo','A collection you can shop','Turn a photo into an interactive storefront.'],
   ['outfit','outfit','A playful fitting room','Try patterns and colors on a 3D avatar.'],
   ['sphere','sphere','Spin to discover','Explore a product collection from every angle.'],
-  ['checkout','silhouette','A finishing touch at checkout','Concept: show a small selection of extras beside the order summary.'],
+  ['checkout','photo','A finishing touch at checkout','Concept: show a small selection of extras beside the order summary.'],
   ['snake','snake','Play for a snack','Turn your product feed into a quick storefront game.'],
   ['reward','snake','A reward for winning','Concept: offer a checkout code after a successful game.'],
   ['meme','text','A snack mosaic to share','Send friends a phrase made from product photos.','MIDNIGHT SNACK'],
-  ['share','silhouette','A postcard with a promo code','Concept: share a product mosaic with a checkout code.']
+  ['share','photo','A postcard with a promo code','Concept: share a product mosaic with a checkout code.']
 ];
 let slide=0;
 
@@ -81,7 +100,8 @@ function showExample(index) {
 }
 
 function applyExample(params){
-  const mode=params.get('format');
+  const requestedMode=params.get('format');
+  const mode=requestedMode==='silhouette'?'photo':requestedMode;
   if(![...$('mode').options].some(option=>option.value===mode))return false;
   $('mode').value=mode;
   const phrase=params.get('text');
@@ -120,7 +140,7 @@ async function initAccess() {
 
 function visibleSettings() {
   const mode = $('mode').value;
-  const isMosaic = ['photo','text','silhouette'].includes(mode);
+  const isMosaic = ['photo','text'].includes(mode);
   const isOutfit=mode==='outfit';
   $('zoom').max=isMosaic?'800':'230';
   document.body.classList.toggle('outfit-mode',isOutfit);
@@ -128,7 +148,7 @@ function visibleSettings() {
   $('mode-help').textContent=isOutfit?'Design a top and bottom and try them on an interactive avatar.':modes[mode];
   $('photo-example').hidden=Boolean(photoFile)&&!defaultPhoto;
   if(defaultPhoto)$('photo-example').textContent='Using the Einstein portrait by default. Upload another image to replace it.';
-  $('photo-settings').hidden=!['photo','silhouette','palette'].includes(mode);
+  $('photo-settings').hidden=!['photo','palette'].includes(mode);
   $('text-settings').hidden=mode!=='text';
   $('occasion-settings').hidden=mode!=='occasion';
   $('mosaic-settings').hidden=!isMosaic;
@@ -384,7 +404,7 @@ async function generate() {
     });
     if (!products.length) throw new Error('This feed has no product images.');
     const count=Number($('count').value);
-    const model=['photo','text','silhouette'].includes(mode) ? await buildMosaic(mode,products) :
+    const model=['photo','text'].includes(mode) ? await buildMosaic(mode,products) :
       mode==='palette'?await buildPalette(products,count):chooseProducts(mode,products,count);
     if (token!==generation) return;
     Object.assign(model,{
@@ -412,7 +432,7 @@ async function generate() {
   }
 }
 
-$('mode').onchange=()=>{visibleSettings();void generate();};
+$('mode').onchange=()=>{switchModeSettings($('mode').value);visibleSettings();void generate();};
 $('occasion').onchange=()=>void generate();
 $('generate').onclick=()=>void generate();
 $('image').onchange=event=>{photoFile=event.target.files[0];defaultPhoto=false;visibleSettings();void generate();};
@@ -731,6 +751,7 @@ $('copy').onclick=async()=>{
 
 async function initializeStudio(){
   if(applyExample(new URLSearchParams(location.search)))$('studio-build-settings').open=true;
+switchModeSettings($('mode').value);
   visibleSettings();
   void initAccess();
   try{

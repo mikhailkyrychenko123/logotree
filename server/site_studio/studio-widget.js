@@ -252,13 +252,15 @@ function game(model, content, attach) {
   const width = 12, height = 8, size = width*height;
   const snake = model.mode === 'snake';
   const board = node('div', 'game-board');
+  board.classList.add(snake?'snake-board':'tanks-board');
   board.tabIndex = 0;
   board.setAttribute('aria-label', snake ? 'Sale Snake game board' : 'Market Tanks game board');
   const boxes = Array.from({length:size}, () => node('div', 'game-cell'));
   const controls = node('div', 'game-controls');
   const status = node('span', '', '');
   status.setAttribute('role', 'status');
-  let trail, direction, next, sale, score, stopped, timer, player, rival, aim;
+  let trail, direction, next, sale, score, stopped, timer, player, rival, aim, enemyTurns=0;
+  const shotTimers = new Set();
   const walls = new Set([28,29,30,41,53,65,67,68,69]);
   const moves = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
   function step(index, [dx,dy]) {
@@ -274,7 +276,7 @@ function game(model, content, attach) {
       const part = snake ? trail.indexOf(i) : i===player ? 0 : i===rival ? 1 : -1;
       const isSale = snake && i===sale;
       const product = part>=0 ? model.products[part%model.products.length] : isSale ? model.products[(score+1)%model.products.length] : null;
-      const className = 'game-cell'+(!snake&&walls.has(i)?' wall':'')+(part===0?' player':part===1&&!snake?' rival':'')+(isSale?' sale':'');
+      const className = 'game-cell'+(!snake&&walls.has(i)?' wall':'')+(part===0?' player':part===1&&!snake?' rival':snake&&part>0?' snake-tail':'')+(isSale?' sale':'');
       const key = className + (product?.id || product?.title || '');
       if (box.dataset.paint === key) return;
       box.dataset.paint = key;
@@ -286,12 +288,20 @@ function game(model, content, attach) {
         box.append(image);
         attach(image,product);
       }
-      if (isSale) box.append(node('span','','SALE'));
+      if(!snake&&part>=0)box.append(node('span','game-badge',part===0?'YOU':'TANK'));
+      if(snake&&part===0)box.append(node('span','snake-face','● ●'));
+      if (isSale) box.append(node('span','sale-label','SALE ✦'));
     });
+  }
+  function clearShots(){
+    for(const shotTimer of shotTimers)clearInterval(shotTimer);
+    shotTimers.clear();
+    board.querySelectorAll('.game-projectile').forEach(projectile=>projectile.remove());
   }
   function end(message) {
     stopped = true;
     clearInterval(timer);
+    clearShots();
     status.textContent = message;
   }
   function tick() {
@@ -308,10 +318,68 @@ function game(model, content, attach) {
   }
   function reset() {
     clearInterval(timer);
+    clearShots();
     score=0;player=13;rival=82;aim=moves.ArrowRight;
+    enemyTurns=0;
     trail=[40,39,38];direction=next=moves.ArrowRight;sale=target();
     stopped=snake;
-    status.textContent=snake?'Press Start, then use the arrows.':'Move with the arrows. Line up a shot at the rival.';
+    status.textContent=snake?'Press Start, then steer with the arrows.':'Press Start. Move with arrows/WASD; fire with Space or Fire.';
+    paint();
+  }
+  function chaseStep(from,to){
+    const queue=[from],previous=new Map([[from,-1]]);
+    for(let head=0;head<queue.length;head++){
+      const current=queue[head];
+      if(current===to)break;
+      for(const vector of Object.values(moves)){
+        const candidate=step(current,vector);
+        if(candidate<0||walls.has(candidate)||previous.has(candidate))continue;
+        previous.set(candidate,current);
+        queue.push(candidate);
+      }
+    }
+    if(!previous.has(to))return from;
+    let first=to;
+    while(previous.get(first)!==from&&previous.get(first)!==-1)first=previous.get(first);
+    return first;
+  }
+  function aimAtPlayer(from){
+    const dx=player%width-from%width,dy=Math.floor(player/width)-Math.floor(from/width);
+    if(Math.abs(dx)>=Math.abs(dy))return [Math.sign(dx)||1,0];
+    return [0,Math.sign(dy)||1];
+  }
+  function shootPicture(from,vector,enemy){
+    const product=model.products[(enemy?enemyTurns+3:enemyTurns+7)%model.products.length];
+    const projectile=photo(product);
+    projectile.className='game-projectile'+(enemy?' enemy-shot':' player-shot');
+    projectile.alt='';
+    projectile.setAttribute('aria-hidden','true');
+    board.append(projectile);
+    let cursor=from,travelled=0;
+    const orient=vector[0]===0?90:0;
+    const place=()=>{
+      projectile.style.left=((cursor%width+.5)/width*100)+'%';
+      projectile.style.top=((Math.floor(cursor/width)+.5)/height*100)+'%';
+      projectile.style.transform=`translate(-50%,-50%) rotate(${orient}deg)`;
+    };
+    place();
+    const shotTimer=setInterval(()=>{
+      const nextCell=step(cursor,vector);
+      if(nextCell<0||walls.has(nextCell)||travelled++>width+height){clearInterval(shotTimer);shotTimers.delete(shotTimer);projectile.remove();return;}
+      cursor=nextCell;
+      place();
+      if(enemy&&cursor===player){end('The tank hit you. Press Start to try again.');return;}
+      if(!enemy&&cursor===rival){end('Tank destroyed! Press Start to play again.');return;}
+    },100);
+    shotTimers.add(shotTimer);
+  }
+  function tankTurn(){
+    if(stopped)return;
+    const nextRival=chaseStep(rival,player);
+    if(nextRival===player){end('The tank caught you. Press Start to try again.');return;}
+    rival=nextRival;
+    enemyTurns++;
+    if(enemyTurns%3===0)shootPicture(rival,aimAtPlayer(rival),true);
     paint();
   }
   function move(key) {
@@ -328,22 +396,19 @@ function game(model, content, attach) {
   }
   function shoot() {
     if (snake||stopped) return;
-    let cursor=player;
-    while ((cursor=step(cursor,aim))>=0&&!walls.has(cursor)) {
-      if (cursor===rival) { end('Direct hit! Start again to replay.'); return; }
-    }
-    const route=Object.values(moves).map(change=>step(rival,change)).filter(i=>i>=0&&!walls.has(i)&&i!==player);
-    if (route.length) rival=route[Math.floor(Math.random()*route.length)];
-    status.textContent='Miss. The rival moved.';
-    paint();
+    shootPicture(player,aim,false);
+    status.textContent='Product shot fired. Dodge the tank and fire again!';
   }
   function start() {
     reset();
-    if (snake) { stopped=false;status.textContent='Sales: 0';timer=setInterval(tick,280); }
+    if (snake) { stopped=false;status.textContent='Sales: 0 · Collect SALE tiles and avoid your trail.';timer=setInterval(tick,280); }
+    else { stopped=false;status.textContent='The tank is chasing you! Move to dodge and fire with Space or Fire.';timer=setInterval(tankTurn,720); }
     board.focus();
   }
   board.onkeydown = event => {
-    if (moves[event.key]) {event.preventDefault();move(event.key);}
+    const wasd={w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'};
+    const key=wasd[event.key.toLowerCase()]||event.key;
+    if (moves[key]) {event.preventDefault();move(key);}
     else if (event.key===' '&&!snake) {event.preventDefault();shoot();}
   };
   board.append(...boxes);
@@ -358,7 +423,7 @@ function game(model, content, attach) {
   controls.append(status);
   content.append(board,controls);
   reset();
-  return () => clearInterval(timer);
+  return () => {clearInterval(timer);clearShots();};
 }
 
 function traveler(model, content, attach) {

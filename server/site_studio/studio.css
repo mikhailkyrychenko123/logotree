@@ -53,13 +53,26 @@ output{float:right;color:var(--muted)}
 .sphere{position:relative;height:clamp(235px,47vw,375px);touch-action:none;overflow:hidden;outline-offset:-3px;background:radial-gradient(ellipse,#f3f7eb,#fff 70%);cursor:grab}
 .sphere img{position:absolute;left:50%;top:50%;width:clamp(33px,7vw,63px);aspect-ratio:1;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:white;user-select:none}
 .widget-buttons,.game-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:8px}
-.game-board{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:min(100%,400px);margin:auto;gap:1px;background:#44674c;border-radius:8px;padding:4px}
-.game-cell{position:relative;aspect-ratio:1;min-width:0;background:#dce9db;display:grid;place-items:center;font-weight:800;font-size:clamp(.55rem,2vw,.85rem)}
+.game-board{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:min(100%,440px);margin:auto;gap:2px;background:#244b36;border:1px solid #9fbba7;border-radius:16px;padding:8px;overflow:hidden;box-shadow:0 12px 28px #143c2422,inset 0 0 0 4px #ffffff13}
+.game-cell{position:relative;aspect-ratio:1;min-width:0;overflow:hidden;background:linear-gradient(145deg,#f1f6ef,#dce9db);display:grid;place-items:center;font-weight:800;font-size:clamp(.55rem,2vw,.85rem);border-radius:3px;transition:background-color .16s,filter .16s}
 .game-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:white}
-.game-cell.wall{background:#926143}
-.game-cell.player{outline:2px solid #ffdc3f;outline-offset:-2px}
-.game-cell.rival{outline:2px solid #b93131;outline-offset:-2px}
-.game-cell.sale span{z-index:1;background:#852f34;color:white;padding:1px 2px}
+.game-board.tanks-board{background:linear-gradient(135deg,#38594b,#263f35);border-color:#9bb8a5}
+.tanks-board .game-cell{background:linear-gradient(145deg,#d9e5da,#b9cdbb)}
+.tanks-board .game-cell.wall{background:linear-gradient(145deg,#936c4c,#694c3c);box-shadow:inset 0 0 0 2px #ffffff24}
+.game-cell.player{outline:3px solid #b6f45a;outline-offset:-3px;box-shadow:inset 0 0 0 2px #214a2c}
+.game-cell.rival{outline:3px solid #ff755d;outline-offset:-3px;box-shadow:inset 0 0 0 2px #592c25}
+.game-badge{position:absolute;z-index:2;bottom:1px;left:50%;transform:translateX(-50%);padding:1px 4px;border-radius:8px;background:#efffd2;color:#21482e;font-size:clamp(5px,1vw,9px);line-height:1.2;box-shadow:0 1px 4px #0005}
+.game-cell.rival .game-badge{background:#fff0d7;color:#7f2c25}
+.game-projectile{position:absolute;z-index:5;width:7%;aspect-ratio:1;object-fit:contain;padding:2px;border:2px solid white;border-radius:50%;background:#fff;box-shadow:0 0 10px #efff9a;pointer-events:none;transition:left .1s linear,top .1s linear}
+.game-projectile.enemy-shot{border-color:#ff7a5e;box-shadow:0 0 12px #ff8a5f}
+.game-board.snake-board{width:min(100%,520px);gap:3px;padding:10px;border:5px solid #163e2b;border-radius:20px;background:linear-gradient(145deg,#103a28,#061f18);box-shadow:0 16px 32px #102e2040,inset 0 0 0 1px #b7ef6655}
+.snake-board .game-cell{border-radius:5px;background-color:#225637;background-image:radial-gradient(#a7ef5819 1px,transparent 1px);background-size:8px 8px;box-shadow:inset 0 0 0 1px #b5e77b19}
+.snake-board .game-cell:nth-child(3n){background-color:#1d4c32}
+.snake-board .game-cell.player{outline:2px solid #d3ff54;outline-offset:-2px;border-radius:9px;box-shadow:0 0 13px #aef44f66,inset 0 0 0 1px #f5ffd0}
+.snake-board .game-cell.snake-tail{outline:1px solid #a9ed4b;outline-offset:-1px;border-radius:6px;filter:saturate(1.2)}
+.snake-board .game-cell.sale{overflow:visible;background:radial-gradient(circle,#fff2ad 0,#ffc849 38%,#a95b1f 100%);outline:2px solid #ffe596;outline-offset:-2px;z-index:1;box-shadow:0 0 16px #ffcf4eaa}
+.snake-face{position:absolute;z-index:2;top:16%;left:50%;transform:translateX(-50%);font-size:clamp(5px,1vw,9px);line-height:1;letter-spacing:-2px;color:#193b28;text-shadow:0 1px #fff}
+.sale-label{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);padding:2px 4px;border:1px solid #fff2a5;border-radius:999px;background:#8b3d25;color:#fff9d6;font-size:clamp(5px,1vw,9px);line-height:1;box-shadow:0 1px 5px #48211199;white-space:nowrap}
 .embed-page{background:white}
 .embed-page .widget-surface{border:0}
 @media(max-width:700px){.workbench{grid-template-columns:1fr}.site-header{gap:12px;padding:10px 12px}.site-header nav{gap:8px;font-size:.83rem}.studio{padding:14px 8px}.settings,.preview{padding:12px}}
