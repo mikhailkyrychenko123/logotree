@@ -214,3 +214,6 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 @media(prefers-reduced-motion:reduce){
   .studio-shell .outfit-search-progress.is-loading .outfit-search-spinner{animation:none}
 }
+
+.studio-shell #example-picture{height:auto;object-fit:contain;background:none}
+.studio-shell .example-caption #example-create{display:inline-block;margin-top:5px;font-weight:750}

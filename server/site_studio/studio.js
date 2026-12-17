@@ -54,26 +54,39 @@ occasions.forEach(([label], index) => $('occasion').add(new Option(label, index)
 let source = 'shared', sharedCatalog, linkedCatalog, csvCatalog, photoFile;
 let generation = 0, current, dispose, timer;
 const examples = [
-  ['photo','A portrait for a campaign','Turn a photo of friends into a shoppable banner for a gift guide.'],
-  ['text','A headline made of products','Put a short sale message above the collection it promotes.'],
-  ['sphere','A collection visitors can spin','Let people rotate a new collection from every side.'],
-  ['silhouette','A bold shape for a landing page','Turn a landmark, profile or simple photo into a recognizable cutout.'],
-  ['palette','Shop the colors in a photo','Match the tones of an outfit or room to items from the feed.'],
-  ['occasion','Recommendations for a night out','Use a compact carousel to illustrate what to bring or buy.'],
-  ['snake','A game for a sale page','Let visitors collect product cards as they play.'],
-  ['tanks','An arcade corner for a campaign','Turn product cards into playable pieces for a short challenge.'],
-  ['traveler','An interactive fitting room','Dress a traveler with different product photos on the hat, jacket and trousers.'],
+  ['text','text','A sale headline made of products','Build a clickable word from your catalog photos.','SALE'],
+  ['mosaic','silhouette','A collection you can shop','Turn a shape into an interactive storefront.'],
+  ['outfit','outfit','A playful fitting room','Try patterns and colors on a 3D avatar.'],
+  ['sphere','sphere','Spin to discover','Explore a product collection from every angle.'],
+  ['checkout','silhouette','A finishing touch at checkout','Concept: show a small selection of extras beside the order summary.'],
+  ['snake','snake','Play for a snack','Turn your product feed into a quick storefront game.'],
+  ['reward','snake','A reward for winning','Concept: offer a checkout code after a successful game.'],
+  ['meme','text','A snack mosaic to share','Send friends a phrase made from product photos.','MIDNIGHT SNACK'],
+  ['share','silhouette','A postcard with a promo code','Concept: share a product mosaic with a checkout code.']
 ];
-let slide = 0;
+let slide=0;
 
 function showExample(index) {
-  slide = (index+examples.length)%examples.length;
-  const [,title,description] = examples[slide];
-  $('example-picture').style.setProperty('--example-position', (slide%3)*50+'% '+Math.floor(slide/3)*50+'%');
-  $('example-picture').setAttribute('aria-label',title);
+  slide=(index+examples.length)%examples.length;
+  const [asset,mode,title,description,phrase]=examples[slide];
+  $('example-picture').src='/release-assets/studio-example-'+asset+'.jpg';
+  $('example-picture').alt=title;
   $('example-title').textContent=title;
   $('example-text').textContent=description;
   $('example-count').textContent=(slide+1)+' / '+examples.length;
+  const query=new URLSearchParams({format:mode});
+  if(phrase)query.set('text',phrase);
+  $('example-create').href='/free-for-your-site/?'+query+'#studio-sidebar';
+  $('example-create').textContent='Try '+$('mode').querySelector('option[value="'+mode+'"]').textContent+' ↑';
+}
+
+function applyExample(params){
+  const mode=params.get('format');
+  if(![...$('mode').options].some(option=>option.value===mode))return false;
+  $('mode').value=mode;
+  const phrase=params.get('text');
+  if(phrase&&mode==='text')$('text').value=phrase.slice(0,26);
+  return true;
 }
 
 const compact = product => {
@@ -111,6 +124,7 @@ function visibleSettings() {
   const isOutfit=mode==='outfit';
   document.body.classList.toggle('outfit-mode',isOutfit);
   $('mode-help').textContent=isOutfit?'Design a top and bottom and try them on an interactive avatar.':modes[mode];
+  $('photo-example').hidden=Boolean(photoFile);
   $('photo-settings').hidden=!['photo','silhouette','palette'].includes(mode);
   $('text-settings').hidden=mode!=='text';
   $('occasion-settings').hidden=mode!=='occasion';
@@ -145,11 +159,7 @@ async function sampleProductColor(product) {
       const timeout = setTimeout(()=>resolve(null),2500);
       image.onload=()=>{
         clearTimeout(timeout);
-        if($('text-stroke').value==='single') {
-      const grid=singleTileText(text);
-      if(grid)return grid;
-    }
-    const sample=document.createElement('canvas');
+        const sample=document.createElement('canvas');
         sample.width=sample.height=1;
         const ctx=sample.getContext('2d',{willReadFrequently:true});
         ctx.drawImage(image,0,0,1,1);
@@ -177,11 +187,32 @@ function rgbaSample(image, width, height) {
   return ctx.getImageData(0,0,width,height).data;
 }
 
+function sampleLogo(){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=320;
+  const ctx=canvas.getContext('2d');
+  ctx.strokeStyle='#276249';
+  ctx.lineWidth=18;
+  ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.moveTo(160,273);ctx.lineTo(160,142);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(124,274);ctx.lineTo(196,274);ctx.stroke();
+  for(const [x,y,angle,color] of [[160,95,0,'#e8a542'],[110,165,-.88,'#4b9b72'],[210,165,.88,'#80ae58']]){
+    ctx.fillStyle=color;
+    ctx.beginPath();ctx.ellipse(x,y,29,46,angle,0,Math.PI*2);ctx.fill();
+  }
+  return canvas;
+}
+
 async function pixels(mode) {
   const max = Number($('density').value);
   if (mode==='text') {
     const text = $('text').value.trim().replace(/\s+/g,' ');
     if (!text || text.split(' ').length>2) throw new Error('Enter one or two words.');
+    if($('text-stroke').value==='single') {
+      const grid=singleTileText(text);
+      if(grid)return {...grid,singleStroke:true};
+    }
     const sample=document.createElement('canvas');
     const ctx=sample.getContext('2d',{willReadFrequently:true});
     const font='900 120px Arial, sans-serif';
@@ -214,11 +245,10 @@ async function pixels(mode) {
     if(!data.some((value,index)=>index%4===3&&value))throw new Error('Enter text containing at least one visible letter, digit or symbol.');
     return {width:cols,data};
   }
-  if (!photoFile) throw new Error('Choose a photo or logo to build this widget.');
-  if (photoFile.size>2*1024*1024 || !/^image\/(png|jpeg|webp|gif|avif|bmp)$/.test(photoFile.type)) {
+  if (photoFile&&(photoFile.size>2*1024*1024 || !/^image\/(png|jpeg|webp|gif|avif|bmp)$/.test(photoFile.type))) {
     throw new Error('Choose a supported image up to 2 MB.');
   }
-  const photo = await createImageBitmap(photoFile);
+  const photo = photoFile?await createImageBitmap(photoFile):sampleLogo();
   try {
     const scale=max/Math.max(photo.width,photo.height);
     const width=Math.max(1,Math.round(photo.width*scale));
@@ -234,7 +264,7 @@ async function pixels(mode) {
       }
     }
     return {width,data};
-  } finally { photo.close(); }
+  } finally { photo.close?.(); }
 }
 
 function mappedProduct(rgb, candidates, index) {
@@ -253,7 +283,18 @@ function mappedProduct(rgb, candidates, index) {
 }
 
 async function buildMosaic(mode, products) {
-  const {width,data} = await pixels(mode);
+  const {width,data,singleStroke} = await pixels(mode);
+  if(singleStroke) {
+    const limit=Math.min(products.length,Number($('candidates').value),60);
+    const selected=Array.from({length:limit},(_,i)=>products[Math.floor(i*products.length/limit)]);
+    let tile=0;
+    const cells=Array.from({length:data.length/4},(_,i)=>{
+      if(!data[i*4+3])return null;
+      const index=tile++%selected.length;
+      return [index,rgbHex(selected[index].color?.length===3?selected[index].color:[230,230,230])];
+    });
+    return {mode,products:selected.map(compact),cells,cols:width,gap:Number($('gap').value),tint:Number($('tint').value)};
+  }
   const candidates=await paletteCandidates(products);
   const used=[],indices=new Map(),buckets=new Map(),cells=[];
   for (let i=0;i<data.length;i+=4) {
@@ -316,7 +357,6 @@ function chooseProducts(mode, products, count) {
 
 async function generate() {
   const start=performance.now(), token=++generation, mode=$('mode').value;
-  const wantsPhoto=['photo','silhouette','palette'].includes(mode);
   current=undefined;
   setActions(false);
   $('embed-box').hidden=true;
@@ -324,12 +364,6 @@ async function generate() {
     dispose?.();
     dispose=mountOutfit($('widget'),catalog);
     $('status').textContent='';
-    return;
-  }
-  if (wantsPhoto&&!photoFile) {
-    dispose?.();
-    $('widget').replaceChildren();
-    $('status').textContent='Choose a photo or logo to build the preview.';
     return;
   }
   $('status').textContent='Preparing your widget…';
@@ -375,7 +409,7 @@ async function generate() {
 $('mode').onchange=()=>{visibleSettings();void generate();};
 $('occasion').onchange=()=>void generate();
 $('generate').onclick=()=>void generate();
-$('image').onchange=event=>{photoFile=event.target.files[0];void generate();};
+$('image').onchange=event=>{photoFile=event.target.files[0];visibleSettings();void generate();};
 for(const radio of document.querySelectorAll('[name=source]')) {
   radio.onchange=()=>{source=radio.value;visibleSettings();if($('mode').value!=='outfit')void generate();};
 }
@@ -428,6 +462,16 @@ $('fit-preview').onclick=()=>{autoFit=true;fitPreview();};
 new ResizeObserver(fitPreview).observe(viewport);
 $('example-prev').onclick=()=>showExample(slide-1);
 $('example-next').onclick=()=>showExample(slide+1);
+$('example-create').onclick=event=>{
+  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  if(!applyExample(new URL(event.currentTarget.href).searchParams))return;
+  event.preventDefault();
+  $('mode').closest('details').open=true;
+  visibleSettings();
+  void generate();
+  $('studio-sidebar').scrollIntoView({block:'start'});
+  $('mode').focus({preventScroll:true});
+};
 showExample(0);
 
 function setActions(enabled) {
@@ -518,6 +562,7 @@ $('copy').onclick=async()=>{
   catch {$('embed-code').focus();$('embed-code').select();}
 };
 
+applyExample(new URLSearchParams(location.search));
 visibleSettings();
 void initAccess();
 void generate();
