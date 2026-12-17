@@ -425,7 +425,7 @@ export function mountOutfit(host, getCatalog) {
   };
   color.oninput=()=>{outfit[layer].color=color.value;draw();};
 
-  function changeZoom(delta) {zoom=Math.max(.55,Math.min(2.6,zoom+delta));draw();}
+  function changeZoom(delta) {zoom=Math.max(.55,Math.min(7.8,zoom+delta));draw();}
   canvas.onpointerdown=event=>{
     canvas.focus({preventScroll:true});
     canvas.setPointerCapture(event.pointerId);
