@@ -51,7 +51,7 @@ const occasions = [
 ];
 occasions.forEach(([label], index) => $('occasion').add(new Option(label, index)));
 
-let source = 'shared', sharedCatalog, linkedCatalog, csvCatalog, photoFile;
+let source = 'shared', sharedCatalog, linkedCatalog, csvCatalog, photoFile, defaultPhoto = false;
 let generation = 0, current, dispose, timer;
 const examples = [
   ['text','text','A sale headline made of products','Build a clickable word from your catalog photos.','SALE'],
@@ -126,7 +126,8 @@ function visibleSettings() {
   document.body.classList.toggle('outfit-mode',isOutfit);
   document.body.classList.toggle('mosaic-preview-mode',isMosaic);
   $('mode-help').textContent=isOutfit?'Design a top and bottom and try them on an interactive avatar.':modes[mode];
-  $('photo-example').hidden=Boolean(photoFile);
+  $('photo-example').hidden=Boolean(photoFile)&&!defaultPhoto;
+  if(defaultPhoto)$('photo-example').textContent='Using the Einstein portrait by default. Upload another image to replace it.';
   $('photo-settings').hidden=!['photo','silhouette','palette'].includes(mode);
   $('text-settings').hidden=mode!=='text';
   $('occasion-settings').hidden=mode!=='occasion';
@@ -414,7 +415,7 @@ async function generate() {
 $('mode').onchange=()=>{visibleSettings();void generate();};
 $('occasion').onchange=()=>void generate();
 $('generate').onclick=()=>void generate();
-$('image').onchange=event=>{photoFile=event.target.files[0];visibleSettings();void generate();};
+$('image').onchange=event=>{photoFile=event.target.files[0];defaultPhoto=false;visibleSettings();void generate();};
 for(const radio of document.querySelectorAll('[name=source]')) {
   radio.onchange=()=>{source=radio.value;visibleSettings();if($('mode').value!=='outfit')void generate();};
 }
@@ -728,7 +729,18 @@ $('copy').onclick=async()=>{
   catch {$('embed-code').focus();$('embed-code').select();}
 };
 
-if(applyExample(new URLSearchParams(location.search)))$('studio-build-settings').open=true;
-visibleSettings();
-void initAccess();
-void generate();
+async function initializeStudio(){
+  if(applyExample(new URLSearchParams(location.search)))$('studio-build-settings').open=true;
+  visibleSettings();
+  void initAccess();
+  try{
+    const response=await fetch(new URL('./studio-default-einstein.jpg',import.meta.url));
+    if(!response.ok)throw new Error('The default image could not be loaded.');
+    const image=await response.blob();
+    photoFile=new File([image],'einstein.jpg',{type:image.type||'image/jpeg'});
+    defaultPhoto=true;
+  }catch(error){console.warn('Using the built-in sample image instead of the default mosaic photo.',error);}
+  visibleSettings();
+  void generate();
+}
+void initializeStudio();
