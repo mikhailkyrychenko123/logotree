@@ -24,7 +24,8 @@ export function mountOutfit(host, getCatalog) {
         <label>Color <input type="color"></label>
         <label>Top pattern <select data-preset="top"></select></label>
         <label>Bottom pattern <select data-preset="bottom"></select></label>
-        <label>Image source <select class="outfit-source"></select></label>
+        <button type="button" data-clear-outfit>Clear outfit</button>
+        <label><span class="outfit-edit-target">Top image source</span> <select class="outfit-source"></select></label>
         <label class="outfit-upload">Use an image <input type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
         <form class="outfit-search">
           <input name="q" aria-label="Image search query" placeholder="Find a pattern…" required>
@@ -270,6 +271,9 @@ export function mountOutfit(host, getCatalog) {
   function refreshControls() {
     const state=outfit[layer];
     color.value=state.color;
+    const label=layer==='top'?'Top':'Bottom';
+    find('.outfit-edit-target').textContent=label+' image source';
+    find('.outfit-search button').textContent='Find and apply to '+label.toLowerCase();
     source.value=patterns[state.pattern]||state.pattern==='Solid'?'':state.pattern;
     for(const select of presets) {
       const pattern=outfit[select.dataset.preset].pattern;
@@ -313,7 +317,8 @@ export function mountOutfit(host, getCatalog) {
 
   source.onchange=async ()=>{
     const state=outfit[layer];
-    state.searchToken=null;
+    const token=Symbol();
+    state.searchToken=token;
     if(source.value==='Image search'){
       refreshControls();
       find('.outfit-search input').focus();
@@ -321,6 +326,7 @@ export function mountOutfit(host, getCatalog) {
     }
     if(source.value==='Uploaded image'){refreshControls();upload.click();return;}
     state.pattern=source.value;
+    state.images=[];
     refreshControls();
     draw();
     if(state.pattern!=='Product feed')return;
@@ -328,22 +334,24 @@ export function mountOutfit(host, getCatalog) {
     try {
       const products=await getCatalog();
       const images=await Promise.all(products.slice(0,12).map(item=>readImage(item.imageUrl)));
-      if(!active||state.pattern!=='Product feed')return;
+      if(!active||state.searchToken!==token)return;
       state.images=images;
       status.textContent=images.some(Boolean)?'':'No usable feed images. Try another pattern or upload an image.';
       draw();
     } catch(error) {
-      if(active&&state.pattern==='Product feed')status.textContent=error.message;
+      if(active&&state.searchToken===token)status.textContent=error.message;
     }
   };
   upload.onchange=async ()=>{
     const file=upload.files[0], state=outfit[layer];
     if(!file)return;
     upload.value='';
+    const token=Symbol();
+    state.searchToken=token;
     const url=URL.createObjectURL(file);
     const picture=await readImage(url);
     URL.revokeObjectURL(url);
-    if(!active)return;
+    if(!active||state.searchToken!==token)return;
     if(!picture){status.textContent='This image could not be opened.';return;}
     state.searchToken=null;
     state.pattern='Uploaded image';
@@ -533,10 +541,7 @@ export function mountOutfit(host, getCatalog) {
   function handleClick(event){
     const button=event.target.closest('button');
     if(!button)return;
-    const {avatar:person,layer:part,camera,export:format}=button.dataset;
-    if(person)avatar=person;
-    if(part)layer=part;
-    if(person||part){status.textContent='';refreshControls();draw();}
+    const {camera,export:format}=button.dataset;
     if(camera==='in'||camera==='out')changeZoom(camera==='in'?.1:-.1);
     if(camera==='reset'){yaw=.36;pitch=.16;zoom=1;walkX=walkZ=heading=0;stopWalk();}
     if(format)canvas.toBlob(async blob=>{
@@ -551,7 +556,27 @@ export function mountOutfit(host, getCatalog) {
     });
   };
   root.addEventListener('click',handleClick);
-  toolbar.addEventListener('click',handleClick);
+  for(const button of toolbar.querySelectorAll('[data-layer],[data-avatar]')) {
+    button.onclick=()=>{
+      if(button.dataset.layer)layer=button.dataset.layer;
+      if(button.dataset.avatar)avatar=button.dataset.avatar;
+      status.textContent='';
+      refreshControls();
+      draw();
+    };
+  }
+  find('[data-clear-outfit]').onclick=()=>{
+    for(const state of Object.values(outfit))state.searchToken=null;
+    outfit.top={style:'tee',color:'#53b99c',pattern:'Solid'};
+    outfit.bottom={style:'pants',color:'#356887',pattern:'Solid'};
+    layer='top';
+    searchForm.reset();
+    searchForm.elements.limit.oninput();
+    upload.value='';
+    status.textContent='Outfit cleared.';
+    refreshControls();
+    draw();
+  };
   const resize=new ResizeObserver(()=>{
     const density=Math.min(2,window.devicePixelRatio||1);
     canvas.width=Math.max(1,Math.round(canvas.clientWidth*density));
