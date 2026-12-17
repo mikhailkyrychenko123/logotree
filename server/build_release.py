@@ -694,7 +694,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
                                 'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=44"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=5"')
-        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=5"')
+        source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=6"')
         source = re.sub(r'href="\./assets/workbook-modes-v15\.css(?:\?v=\d+)?"',
                         'href="./assets/workbook-modes-v15.css?v=18"', source)
         source = source.replace('id="candidateLimit" type="range" min="100" max="1000" step="50"',
@@ -811,7 +811,7 @@ body[data-workbook-mode="tree"] .studio-fine-link{display:block;margin:8px 0}</s
         source = source.replace("...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),player",
                                 "...LEAGUE_DATA.agents.map(agent=>({...agent,isPlayer:false})),...window.logoTreeBoot.league,player")
     if relative.name == "index-workbook-v6-modes-v13.js":
-        source = re.sub(r'(workbook-modes-v13\.js)(?:\?v=\d+)?(?=["`])', r'\1?v=42', source)
+        source = re.sub(r'(workbook-modes-v13\.js)(?:\?v=\d+)?(?=["`])', r'\1?v=43', source)
         source = source.replace("function ft(){Ue", "function ft(){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted)return;Ue", 1)
         source = source.replace("function Kn(e,t,n=!1){let r", "function Kn(e,t,n=!1){if(window.logoTreeFlightRequested&&!window.logoTreeFlightStarted&&window.logoTreeLoadReady)return;let r", 1)
         source = source.replace("./balloon-flight-workbook-v6-edge-menu.js`", "./balloon-flight-workbook-v6-edge-menu.js?v=44`")
