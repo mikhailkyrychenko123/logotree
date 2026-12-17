@@ -11,6 +11,62 @@ if(sidebar){
     panel.open=true;
     sidebar.append(panel);
   }
+  const buildGrid=build?.querySelector('.widget-build-grid');
+  const dynamicContent=document.createElement('section');
+  dynamicContent.className='studio-content-dynamic';
+  for(const selector of ['#occasion-settings','#text-settings']){
+    const control=document.querySelector(selector);
+    if(control)dynamicContent.append(control);
+  }
+  const feedControl=sidebar.querySelector('.widget-feed');
+  if(dynamicContent.childElementCount&&feedControl)buildGrid.insertBefore(dynamicContent,feedControl);
+  sidebar.querySelectorAll('.fine-section[name]').forEach(section=>section.removeAttribute('name'));
+  const sheetHead=document.createElement('div');
+  sheetHead.className='studio-editor-sheet-head';
+  sheetHead.innerHTML='<strong>Widget editor</strong><button type="button" aria-label="Close widget settings">×</button>';
+  sheetHead.querySelector('button').onclick=()=>document.querySelector('.wb-side-toggle')?.click();
+  const settingsTabs=document.createElement('nav');
+  settingsTabs.className='studio-mobile-settings-tabs';
+  settingsTabs.setAttribute('aria-label','Widget settings');
+  const tabNames=[['format','Format'],['content','Content'],['layout','Layout'],['appearance','Appearance']];
+  let activeSettingsTab='format';
+  const fineSections=[...sidebar.querySelectorAll('.fine-section')];
+  function selectSettingsTab(name){
+    activeSettingsTab=name;
+    const mobile=matchMedia('(max-width: 800px)').matches;
+    sidebar.dataset.editorTab=name;
+    settingsTabs.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tab===name)));
+    const groups={
+      format:[sidebar.querySelector('.widget-format')],
+      content:[sidebar.querySelector('.studio-content-dynamic'),sidebar.querySelector('.widget-feed'),sidebar.querySelector('.widget-photo')],
+      layout:fineSections.slice(0,2),
+      appearance:fineSections.slice(2)
+    };
+    const all=[sidebar.querySelector('.widget-format'),sidebar.querySelector('.studio-content-dynamic'),sidebar.querySelector('.widget-feed'),sidebar.querySelector('.widget-photo'),...fineSections].filter(Boolean);
+    all.forEach(item=>item.classList.toggle('studio-tab-hidden',mobile&&!groups[name].includes(item)));
+    build?.classList.toggle('studio-tab-hidden',mobile&&!['format','content'].includes(name));
+    fine?.classList.toggle('studio-tab-hidden',mobile&&!['layout','appearance'].includes(name));
+    if(mobile){
+      if(build)build.open=['format','content'].includes(name);
+      if(fine)fine.open=['layout','appearance'].includes(name);
+      fineSections.forEach((section,index)=>section.open=(name==='layout'&&index<2)||(name==='appearance'&&index>=2));
+    }else{
+      build?.classList.remove('studio-tab-hidden');fine?.classList.remove('studio-tab-hidden');
+      all.forEach(item=>item.classList.remove('studio-tab-hidden'));
+      if(build)build.open=true;if(fine)fine.open=true;
+    }
+  }
+  for(const [key,label] of tabNames){
+    const button=document.createElement('button');
+    button.type='button';button.dataset.tab=key;button.textContent=label;
+    button.setAttribute('aria-pressed',String(key===activeSettingsTab));
+    button.onclick=()=>selectSettingsTab(key);
+    settingsTabs.append(button);
+  }
+  sidebar.prepend(settingsTabs);
+  sidebar.prepend(sheetHead);
+  selectSettingsTab(activeSettingsTab);
+  matchMedia('(max-width: 800px)').addEventListener('change',()=>selectSettingsTab(activeSettingsTab));
   document.querySelector('.studio-stage-controls')?.remove();
 }
 if(ruler){

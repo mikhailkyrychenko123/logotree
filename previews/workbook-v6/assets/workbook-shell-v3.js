@@ -85,7 +85,8 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     sidebar.inert = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
-    toggle.textContent = open ? '‹' : '›';
+    const mobileEditor = studioMode && matchMedia('(max-width: 800px)').matches;
+    toggle.textContent = mobileEditor ? (open ? 'Close settings' : 'Edit widget') : (open ? '‹' : '›');
   }
   sidebarOpen(!matchMedia('(max-width: 800px)').matches);
   toggle.onclick = () => sidebarOpen(workspace.classList.contains('wb-sidebar-closed'));
