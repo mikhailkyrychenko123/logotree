@@ -43,7 +43,7 @@ a { color: inherit; }
   font-weight: 800;
   letter-spacing: -.04em;
 }
-.brand svg { width: 36px; height: 36px; flex: none; }
+.brand img { display:block; width:165px; height:62px; flex:none; object-fit:cover; object-position:center; }
 .desktop-nav { display: flex; align-items: stretch; gap: 3px; }
 .desktop-nav a,.nav-link {
   display: inline-flex;
@@ -211,7 +211,7 @@ a { color: inherit; }
 .auth-close:hover { background: #f0f5ea; }
 .account-heading { display: grid; justify-items: center; gap: 2px; margin: 0 36px 3px; text-align: center; }
 .account-brand { display: flex; align-items: center; gap: 6px; color: #0a6643; font-size: 17px; font-weight: 850; letter-spacing: -.04em; }
-.account-brand svg { width: 23px; height: 23px; }
+.account-brand img { display:block; width:86px; height:32px; object-fit:cover; object-position:center; }
 .account-heading h2 { margin: 0; color: #183f2e; font-size: clamp(21px,3vw,25px); letter-spacing: -.035em; line-height: 1.08; }
 .auth-intro { max-width: 350px; margin: 4px auto 9px; color: #61776b; text-align: center; font-size: 12px; line-height: 1.32; }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; margin-bottom: 9px; border: 1px solid #bad5bf; border-radius: 999px; background: #eff5e9; }
@@ -255,7 +255,7 @@ a { color: inherit; }
 @media (max-width: 1100px) and (min-width: 761px) {
   .site-header { grid-template-columns: auto auto minmax(145px,1fr) auto; gap: 8px; padding-inline: 16px; }
   .brand { gap: 7px; padding-right: 12px; font-size: 23px; }
-  .brand svg { width: 30px; height: 30px; }
+  .brand img { width:148px; height:56px; }
   .desktop-nav a,.nav-link { min-width: 54px; padding-inline: 9px; font-size: 14px; }
   .header-actions { gap: 3px; }
   .header-actions button { padding-inline: 9px; font-size: 13px; }
@@ -268,7 +268,7 @@ a { color: inherit; }
   body { overflow: hidden; }
   .site-header { grid-template-columns: minmax(0,1fr) auto; gap: 0; padding: 0 13px 0 16px; }
   .brand { gap: 8px; padding-right: 14px; font-size: clamp(21px,6vw,29px); }
-  .brand svg { width: 33px; height: 33px; }
+  .brand img { width:138px; height:52px; }
   .desktop-nav,.site-search,.mobile-header-actions { display: none !important; }
   .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
   .header-actions .header-account-link { display: none; }
@@ -333,7 +333,7 @@ a { color: inherit; }
 
 @media (max-width: 390px) {
   .brand { font-size: 20px; padding-right: 9px; }
-  .brand svg { width: 29px; height: 29px; }
+  .brand img { width:125px; height:47px; }
   .header-actions { gap: 6px; }
   .header-actions button { min-height: 36px; padding-inline: 9px; font-size: 12px; }
   .header-actions .header-create { padding-inline: 10px; }
@@ -353,7 +353,7 @@ a { color: inherit; }
   .account { padding-top: 9px; padding-bottom: 8px; }
   .account-heading { gap: 1px; margin-bottom: 1px; }
   .account-brand { font-size: 15px; }
-  .account-brand svg { width: 20px; height: 20px; }
+  .account-brand img { width:74px; height:28px; }
   .account-heading h2 { font-size: 21px; }
   .auth-intro { margin-top: 2px; margin-bottom: 6px; font-size: 11px; line-height: 1.25; }
   .auth-tab { min-height: 30px; }
