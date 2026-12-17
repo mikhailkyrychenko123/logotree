@@ -259,8 +259,7 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     tab.onclick = () => selectTab(name);
     tabs.append(tab);
   }
-  if(studioMode)selectTab('Home');
-  else collapseRibbon();
+  collapseRibbon();
 
   const footer = node('footer', 'wb-book');
   const pages = node('nav', 'wb-pages');

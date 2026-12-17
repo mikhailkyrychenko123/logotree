@@ -34,7 +34,7 @@ function photo(product) {
   return image;
 }
 
-function productHints(surface) {
+function productHints(surface, openProduct) {
   const pop = node('aside', 'product-popover');
   pop.hidden = true;
   pop.setAttribute('aria-label', 'Product details');
@@ -94,6 +94,7 @@ function productHints(surface) {
   surface.addEventListener('click', event => {
     if (pop.contains(event.target)) return;
     const el = productAt(event);
+    if (el && openProduct) {hide();openProduct(selected.get(el));return;}
     if (!el || (active === el && pinned)) { hide(); return; }
     show(el, selected.get(el));
     pinned = true;
@@ -464,7 +465,7 @@ function traveler(model, content, attach) {
   dress();draw();
 }
 
-export function renderWidget(model, parent) {
+export function renderWidget(model, parent, {openProduct}={}) {
   const surface = node('section', 'widget-surface');
   const content = node('div','widget-content');
   surface.style.setProperty('--image-border',bounded(model.border,0,5,1)+'px');
@@ -480,7 +481,7 @@ export function renderWidget(model, parent) {
   credit.rel = 'noopener';
   surface.append(credit);
   parent.replaceChildren(surface);
-  const attach = productHints(surface);
+  const attach = productHints(surface, openProduct);
   let cleanup;
   if (model.cells) mosaic(model, content, attach);
   else if (model.mode==='sphere') cleanup=sphere(model,content,attach);

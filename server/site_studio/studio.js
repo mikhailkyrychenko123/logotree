@@ -1,6 +1,6 @@
 import {singleTileText} from './studio-text-grid.js?v=1';
 import {mountOutfit} from './studio-outfit.js?v=12';
-import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=4';
+import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=5';
 import {exportJPEG} from './studio-jpeg.js?v=1';
 
 const $ = id => document.getElementById(id);
@@ -122,6 +122,7 @@ function visibleSettings() {
   const mode = $('mode').value;
   const isMosaic = ['photo','text','silhouette'].includes(mode);
   const isOutfit=mode==='outfit';
+  $('zoom').max=isMosaic?'800':'230';
   document.body.classList.toggle('outfit-mode',isOutfit);
   document.body.classList.toggle('mosaic-preview-mode',isMosaic);
   $('mode-help').textContent=isOutfit?'Design a top and bottom and try them on an interactive avatar.':modes[mode];
@@ -389,7 +390,7 @@ async function generate() {
       border:Number($('border').value),corners:Number($('corners').value),
     });
     dispose?.();
-    dispose=renderWidget(model,$('widget'));
+    dispose=renderWidget(model,$('widget'),{openProduct:openStudioProduct});
     $('used-count').textContent=String(model.products.length);
     $('tile-count').textContent=String(model.cells?.filter(Boolean).length??$('widget').querySelectorAll('img').length);
     $('source-count').textContent=String(products.length);
@@ -529,7 +530,7 @@ $('example-create').onclick=event=>{
   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
   if(!applyExample(new URL(event.currentTarget.href).searchParams))return;
   event.preventDefault();
-  const toggle=document.querySelector('.workbench > .wb-side-toggle');
+  const toggle=document.querySelector('.wb-side-toggle[aria-controls=studio-sidebar]');
   if(toggle?.getAttribute('aria-expanded')==='false')toggle.click();
   $('mode').closest('details').open=true;
   visibleSettings();
@@ -538,6 +539,46 @@ $('example-create').onclick=event=>{
   $('mode').focus({preventScroll:true});
 };
 showExample(0);
+
+const productDialog=$('studio-product-dialog');
+function openStudioProduct(product){
+  const content=$('studio-product-content');
+  const picture=new Image();
+  picture.alt=product.title;
+  picture.referrerPolicy='no-referrer';
+  const thumbnail=publicUrl(product.imageUrl);
+  const original=publicUrl(product.sourceImageUrl);
+  picture.src=original||thumbnail;
+  picture.onerror=()=>{
+    picture.onerror=null;
+    if(thumbnail&&picture.src!==thumbnail)picture.src=thumbnail;
+  };
+  const title=document.createElement('h2');
+  title.id='studio-product-title';
+  title.textContent=product.title;
+  content.replaceChildren(picture,title);
+  if(product.sku){
+    const sku=document.createElement('small');
+    sku.textContent='SKU: '+product.sku;
+    content.append(sku);
+  }
+  if(product.price){
+    const price=document.createElement('strong');
+    price.textContent=[product.price,product.currency].filter(Boolean).join(' ');
+    content.append(price);
+  }
+  const url=publicUrl(product.url);
+  if(url){
+    const link=document.createElement('a');
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer sponsored';
+    link.textContent='Open product ↗';
+    content.append(link);
+  }
+  productDialog.showModal();
+}
+productDialog.addEventListener('click',event=>{
+  if(event.target===productDialog)productDialog.close();
+});
 
 function setActions(enabled) {
   for (const id of ['fit-preview','zoom','jpeg','share','embed']) $(id).disabled=!enabled;
