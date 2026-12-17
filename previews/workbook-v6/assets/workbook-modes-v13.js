@@ -83,11 +83,6 @@ function setup(api) {
     ruler.append(tab);
     return tab;
   });
-  for (const letter of 'DEFGHI') {
-    const cell=element('span', '', letter);
-    cell.setAttribute('aria-hidden','true');
-    ruler.append(cell);
-  }
   let mode;
   let shown = 5;
   let crown;

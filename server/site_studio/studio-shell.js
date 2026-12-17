@@ -1,4 +1,18 @@
 const ruler=document.querySelector('.wb-sheet-ruler');
+const sidebar=document.querySelector('#studio-sidebar');
+if(sidebar){
+  sidebar.hidden=false;
+  sidebar.removeAttribute('aria-hidden');
+  const build=document.querySelector('#studio-build-settings');
+  const fine=document.querySelector('#fine-settings');
+  for(const panel of [build,fine]){
+    if(!panel)continue;
+    panel.removeAttribute('name');
+    panel.open=true;
+    sidebar.append(panel);
+  }
+  document.querySelector('.studio-stage-controls')?.remove();
+}
 if(ruler){
   ruler.replaceChildren();
   ruler.setAttribute('role','tablist');
@@ -23,8 +37,5 @@ if(ruler){
     if(mode==='make')button.tabIndex=0;
     button.onclick=()=>location.assign(href);
     ruler.append(button);
-  }
-  for(const letter of 'DEFGHI'){
-    const cell=document.createElement('span');cell.textContent=letter;cell.setAttribute('aria-hidden','true');ruler.append(cell);
   }
 }

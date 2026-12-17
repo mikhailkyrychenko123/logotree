@@ -2,7 +2,7 @@
   display: grid;
   position: relative;
   overflow: visible;
-  grid-template-columns: repeat(3,minmax(150px,1.55fr)) repeat(6,minmax(19px,1fr));
+  grid-template-columns: repeat(3,minmax(150px,19%)) minmax(0,1fr);
   align-items: stretch;
   min-height: 35px;
   background: #eef3e9;
@@ -21,14 +21,14 @@
   border-radius: 14px 14px 0 0;
   background: linear-gradient(180deg,color-mix(in srgb,var(--tab-background),white 10%),var(--tab-background));
   color: #183e2d;
-  font: 650 14px/1.1 system-ui;
+  font: 580 14px/1.1 system-ui;
   cursor: pointer;
   white-space: nowrap;
   transition: background .15s ease, box-shadow .15s ease;
 }
-.wb-mode-tab[data-mode="game"] { --tab-background:#e0edd7; --tab-accent:#4b7b3d; color:#254c24; }
-.wb-mode-tab[data-mode="tree"] { --tab-background:#d9eeea; --tab-accent:#317872; color:#164d49; }
-.wb-mode-tab[data-mode="make"] { --tab-background:#fce6bd; --tab-accent:#a46b23; color:#613a12; }
+.wb-mode-tab[data-mode="game"] { --tab-background:#f2f5f3; --tab-accent:#66866f; color:#244634; }
+.wb-mode-tab[data-mode="tree"] { --tab-background:#e5f2ef; --tab-accent:#43867c; color:#174d43; }
+.wb-mode-tab[data-mode="make"] { --tab-background:#fbefd9; --tab-accent:#b57828; color:#674313; }
 .wb-mode-tab:not(:has(svg))::before { display:inline-grid; flex:none; place-items:center; font-size:18px; line-height:1; }
 .wb-mode-tab[data-mode="game"]:not(:has(svg))::before { content:'🎮'; }
 .wb-mode-tab[data-mode="tree"]:not(:has(svg))::before { content:'🌳'; }
@@ -53,9 +53,7 @@
   border-top-color:var(--tab-accent);
 }
 .wb-mode-tab:focus-visible { outline: 2px solid var(--tab-accent); outline-offset: -3px; }
-.wb-sheet-ruler[role="tablist"] > span { align-self: stretch; display: grid; place-items: center; }
 .wb-grid-off .wb-sheet-ruler[role="tablist"] { display: grid; }
-.wb-grid-off .wb-sheet-ruler[role="tablist"] > span { visibility: hidden; }
 
 /* Workbook-style section cards shared by the tree and site studio. */
 .lo-workbook .wb-fold { overflow:hidden; border-radius:15px; border-color:#d6e1d7; background:linear-gradient(110deg,#fffefa,#f8fbf7); box-shadow:0 5px 14px #244a3210; }
@@ -144,9 +142,12 @@
 [data-workbook-mode] :is(.wb-fold,.wb-tour,.wb-tour-controls,.wb-tour-balloon,.wb-image-maker,.wb-image-maker figure,.wb-image-maker details,#gameHost)[hidden] { display:none!important; }
 [data-workbook-mode="make"] :is(.tree-panel .tree-status,.tree-panel .product-load-status) { display:none!important; }
 @media (max-width:500px) {
-  .wb-sheet-ruler[role="tablist"] { grid-template-columns:repeat(3,minmax(75px,1.3fr)) repeat(6,minmax(8px,.28fr)); min-height:30px; }
-  .wb-sheet-ruler .wb-mode-tab { gap:3px; padding:4px 3px 5px; font-size:9px; }
-  .wb-sheet-ruler .wb-mode-tab[aria-selected="true"] { padding-top:5px; }
-  .wb-mode-tab svg { width:12px; height:12px; }
-  .wb-sheet-ruler > span { font-size:8px; }
+  .wb-sheet-ruler[role="tablist"] { grid-template-columns:repeat(3,minmax(0,1fr)); min-height:38px; }
+  .wb-sheet-ruler .wb-mode-tab { gap:4px; padding:5px 4px 7px; font-size:clamp(9px,2.4vw,12px); }
+  .wb-sheet-ruler .wb-mode-tab[aria-selected="true"] { padding-top:7px; }
+  .wb-mode-tab svg { width:15px; height:15px; }
+}
+
+@media (max-width:800px) {
+  .wb-sheet-ruler[role="tablist"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }

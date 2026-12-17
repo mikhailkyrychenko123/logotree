@@ -136,7 +136,6 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
   top.replaceWith(header, ribbon, formula);
   const ruler = node('div', 'wb-sheet-ruler');
   ruler.setAttribute('aria-hidden', 'true');
-  for (const letter of 'ABCDEFGHI') ruler.append(node('span', '', letter));
   tree.prepend(ruler);
   const connection = top.querySelector('.top-status');
 
