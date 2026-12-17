@@ -87,7 +87,7 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
     toggle.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
     toggle.textContent = open ? '‹' : '›';
   }
-  sidebarOpen(studioMode || !matchMedia('(max-width: 800px)').matches);
+  sidebarOpen(!matchMedia('(max-width: 800px)').matches);
   toggle.onclick = () => sidebarOpen(workspace.classList.contains('wb-sidebar-closed'));
   workspace.append(toggle);
   function reveal(key) {

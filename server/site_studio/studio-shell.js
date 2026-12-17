@@ -38,4 +38,17 @@ if(ruler){
     button.onclick=()=>location.assign(href);
     ruler.append(button);
   }
+  const mobileFooter=document.createElement('nav');
+  mobileFooter.className='wb-mobile-mode-footer';
+  mobileFooter.setAttribute('aria-label','Logo Tree pages');
+  for(const [label,mode,href] of pages){
+    const button=document.createElement('button');
+    button.type='button';button.className='wb-mode-tab';button.dataset.mode=mode;
+    button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+tabIcons[mode]+'</svg><span></span>';
+    button.querySelector('span').textContent=label;
+    if(mode==='make')button.setAttribute('aria-current','page');
+    button.onclick=()=>location.assign(href);
+    mobileFooter.append(button);
+  }
+  document.body.append(mobileFooter);
 }
