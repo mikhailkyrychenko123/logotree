@@ -310,3 +310,18 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell .studio-stage-controls :is(.widget-build-grid .hint,.widget-build-grid input[type=file]){font-size:11px}
 .studio-shell .studio-stage-controls :is(.widget-format,.widget-feed,.widget-photo){border-right:0;padding-inline:0}
 .studio-shell .studio-stage-controls .widget-feed .choice{display:flex;gap:4px;align-items:center}
+
+.studio-shell .studio-scene-bar{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:6px 12px;margin:2px 0 8px;
+}
+.studio-shell .studio-scene-bar .preview-tools{margin:0;flex-wrap:wrap}
+.studio-shell .studio-scene-bar .preview-actions{margin-left:auto;gap:5px}
+.studio-shell .studio-scene-bar .preview-actions button{
+  flex:0 0 auto;min-height:31px;padding:4px 9px;border-radius:8px;
+  font:500 12px/1.35 system-ui,sans-serif;
+}
+.studio-shell .studio-scene-bar .preview-actions #embed{font-weight:600}
+@media(max-width:520px){
+  .studio-shell .studio-scene-bar .preview-actions{width:auto;justify-content:flex-start;margin-left:0}
+}
