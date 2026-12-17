@@ -95,13 +95,12 @@
 @media(max-width:800px){
   .wb-header{gap:7px;padding:0 8px;min-height:54px}
   .wb-brand{font-size:15px;padding-right:8px}.wb-brand svg{width:18px;height:18px}
-  .wb-header .site-account-link{width:42px;height:42px}
-  .wb-tabs button{padding:0 8px;font-size:12px}.wb-header-search{display:none}
+  .wb-header .site-account-link{width:42px;height:42px;margin-inline-start:auto}
+  .wb-tabs{flex:1 1 auto}
+  .wb-tabs button{padding:0 8px;font-size:12px}.wb-header-search,.wb-primary-search,.wb-primary-search:not([hidden]){display:none!important}
   .wb-ribbon{padding-inline:4px}.wb-group{padding-inline:5px}.wb-command{min-width:54px;font-size:11px;padding-inline:4px}
-  .wb-formula{padding-inline:9px}.wb-book{padding-inline:9px}.wb-book .top-status{display:none}
+  .wb-formula{padding-inline:9px}.wb-book{display:none!important}
   .lo-workbook .workspace{width:calc(100% - 20px);grid-template-columns:minmax(0,1fr);gap:10px}
   .lo-workbook .workspace:not(.wb-sidebar-closed){padding-inline-start:20px}
   .lo-workbook .workspace .sidebar{grid-row:1}.lo-workbook .workspace .tree-panel{grid-row:2}
-  .wb-header:has(.wb-primary-search:not([hidden])){flex-wrap:wrap}
-  .wb-primary-search:not([hidden]){display:flex;flex:1 0 100%;margin:0 0 7px;width:100%}
 }

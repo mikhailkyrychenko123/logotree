@@ -693,7 +693,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
                                 'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=45"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
-                                'href="./assets/workbook-shell-v3.css?v=9"')
+                                'href="./assets/workbook-shell-v3.css?v=10"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=8"')
         source = re.sub(r'href="\./assets/workbook-modes-v15\.css(?:\?v=\d+)?"',
                         'href="./assets/workbook-modes-v15.css?v=20"', source)
