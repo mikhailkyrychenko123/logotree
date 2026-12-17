@@ -1,9 +1,25 @@
+const outfitIcons = {
+  boy:'<path d="M6 10V7a6 6 0 0 1 12 0v3M6 8c3 0 5-1 7-3l5 3"/><path d="M6 10h12v4a6 6 0 0 1-12 0z"/><path d="M10 15q2 2 4 0"/>',
+  girl:'<path d="M5 17V9a7 7 0 0 1 14 0v8l3 3h-5M5 17l-3 3h5"/><path d="M6 10c3 0 6-2 7-4 1 2 3 3 5 4v4a6 6 0 0 1-12 0z"/><path d="M10 15q2 2 4 0"/>',
+  tee:'<path d="m8 4-6 4 3 5 3-2v9h8v-9l3 2 3-5-6-4a4 4 0 0 1-8 0z"/>',
+  hoodie:'<path d="M8 7a4 4 0 1 1 8 0l4 3v10H4V10z"/><path d="M8 7l4 4 4-4m-4 4v9m-5-4h3m4 0h3"/>',
+  tank:'<path d="M6 4h3a3 3 0 0 0 6 0h3v5l-2 3v8H8v-8L6 9z"/>',
+  pants:'<path d="M6 3h12l2 18h-6l-2-10-2 10H4z"/><path d="M6 7h12m-6 0v4"/>',
+  shorts:'<path d="M5 5h14l2 13h-7l-2-5-2 5H3z"/><path d="M5 8h14"/>',
+  skirt:'<path d="M8 4h8l5 16H3z"/><path d="M7 8h10m-7 2-2 8m6-8 2 8"/>',
+  leggings:'<path d="M6 3h12l-1 18h-4l-1-11-1 11H7z"/><path d="M6 6h12"/>'
+};
+
+function outfitIcon(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+outfitIcons[name]+'</svg>';
+}
+
 export function mountOutfit(host, getCatalog) {
   host.innerHTML = `
     <section class="outfit-editor" aria-label="Outfit Designer">
       <div class="outfit-toolbar">
-        <div role="group" aria-label="Avatar"><button type="button" data-avatar="boy">👦 Boy</button><button type="button" data-avatar="girl">👧 Girl</button></div>
-        <div role="group" aria-label="Garment"><button type="button" data-layer="top">👕 Top</button><button type="button" data-layer="bottom">👖 Bottom</button></div>
+        <div role="group" aria-label="Avatar"><button type="button" data-avatar="boy">${outfitIcon('boy')}<span>Boy</span></button><button type="button" data-avatar="girl">${outfitIcon('girl')}<span>Girl</span></button></div>
+        <div role="group" aria-label="Garment"><button type="button" data-layer="top">${outfitIcon('tee')}<span>Top</span></button><button type="button" data-layer="bottom">${outfitIcon('pants')}<span>Bottom</span></button></div>
         <div class="outfit-styles" role="group" aria-label="Garment style"></div>
         <label>Color <input type="color"></label>
         <label>Top pattern <select data-preset="top"></select></label>
@@ -48,8 +64,8 @@ export function mountOutfit(host, getCatalog) {
     Frogs:'🐸', Rockets:'🚀', Rainbows:'🌈', Strawberries:'🍓', Dinosaurs:'🦖'
   };
   const styles = {
-    top: [['tee','👕 T-shirt'],['hoodie','🧥 Hoodie'],['tank','🎽 Tank']],
-    bottom: [['pants','👖 Pants'],['shorts','🩳 Shorts'],['skirt','👗 Skirt'],['leggings','🦵 Leggings']]
+    top: [['tee','T-shirt'],['hoodie','Hoodie'],['tank','Tank']],
+    bottom: [['pants','Pants'],['shorts','Shorts'],['skirt','Skirt'],['leggings','Leggings']]
   };
   const outfit = {
     top: {style:'tee', color:'#53b99c', pattern:'Bananas'},
@@ -269,7 +285,11 @@ export function mountOutfit(host, getCatalog) {
     const options=find('.outfit-styles');
     options.replaceChildren(...styles[layer].map(([value,label])=>{
       const button=document.createElement('button');
-      button.type='button';button.textContent=label;
+      button.type='button';
+      button.innerHTML=outfitIcon(value);
+      const caption=document.createElement('span');
+      caption.textContent=label;
+      button.append(caption);
       button.setAttribute('aria-pressed',String(state.style===value));
       button.onclick=()=>{
         state.style=value;

@@ -1,4 +1,4 @@
-import {mountOutfit} from './studio-outfit.js?v=8';
+import {mountOutfit} from './studio-outfit.js?v=9';
 import {encodeWidget, publicUrl, renderWidget} from './studio-widget.js?v=4';
 import {exportJPEG} from './studio-jpeg.js?v=1';
 

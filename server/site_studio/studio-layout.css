@@ -180,3 +180,18 @@ body.studio-shell{min-height:100vh;display:flex;flex-direction:column;background
 .studio-shell.outfit-mode .preview{height:auto}
 .studio-shell.outfit-mode .preview-viewport{height:auto;flex:none;overflow:hidden}
 .studio-shell .outfit-controls{margin-bottom:8px;border:1px solid #d1e2d1;border-radius:12px}
+
+.studio-shell .outfit-controls [role=group]{
+  padding:3px;gap:3px;border:1px solid #d8e5dc;border-radius:13px;background:#f8fbf7;
+}
+.studio-shell .outfit-controls [role=group] button{
+  display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:5px 9px;
+  border:1px solid transparent;border-radius:9px;background:transparent;font-weight:650;
+}
+.studio-shell .outfit-controls [role=group] button:hover{background:#e6f1e9}
+.studio-shell .outfit-controls [role=group] button[aria-pressed=true]{
+  border-color:#83b69a;background:#d8ede0;color:#123f2b;
+}
+.studio-shell .outfit-controls [role=group] svg{
+  flex:none;width:23px;height:23px;color:#246247;
+}
