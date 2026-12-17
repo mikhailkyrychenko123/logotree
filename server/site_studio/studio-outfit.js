@@ -10,6 +10,7 @@ export function mountOutfit(host, getCatalog) {
         <label class="outfit-upload">Use an image <input type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
         <form class="outfit-search">
           <input name="q" aria-label="Image search query" placeholder="Find a pattern…" required>
+          <label>Images <input name="limit" type="range" min="1" max="200" value="10"><output>10</output></label>
           <button type="submit">Find and apply</button>
         </form>
       </div>
@@ -24,7 +25,7 @@ export function mountOutfit(host, getCatalog) {
           <button type="button" data-walk="arrowright" aria-label="Walk right">→</button>
         </div>
         <small>WASD or arrows to walk · Drag to orbit · Scroll to zoom</small>
-        <small class="outfit-status" role="status"></small><a class="outfit-credit" hidden target="_blank" rel="noopener">Image source and license ↗</a>
+        <small class="outfit-status" role="status"></small><a class="outfit-credit" hidden target="_blank" rel="noopener">Image sources ↗</a>
       </div>
     </section>`;
   const find = selector => host.querySelector(selector);
@@ -94,7 +95,10 @@ export function mountOutfit(host, getCatalog) {
     frame=0;walking=false;draw();
   }
 
+  const textures=new WeakMap();
   function makeTexture(state) {
+    const saved=textures.get(state);
+    if(saved?.color===state.color&&saved.pattern===state.pattern&&saved.images===state.images)return saved.tile;
     const tile=document.createElement('canvas');
     tile.width=tile.height=128;
     const brush=tile.getContext('2d');
@@ -108,13 +112,17 @@ export function mountOutfit(host, getCatalog) {
     }
     if (['Product feed','Uploaded image','Image search'].includes(state.pattern)) {
       const images=state.images?.filter(Boolean) || [];
-      for(let i=0;i<16 && images.length;i++) {
+      const grid=Math.max(4,Math.ceil(Math.sqrt(images.length)));
+      const cell=128/grid;
+      for(let i=0;i<grid*grid && images.length;i++) {
         const picture=images[i%images.length];
         const size=Math.min(picture.width,picture.height);
+        const inset=cell*.06;
         brush.drawImage(picture,(picture.width-size)/2,(picture.height-size)/2,size,size,
-          i%4*32+2,Math.floor(i/4)*32+2,28,28);
+          i%grid*cell+inset,Math.floor(i/grid)*cell+inset,cell-2*inset,cell-2*inset);
       }
     }
+    textures.set(state,{color:state.color,pattern:state.pattern,images:state.images,tile});
     return tile;
   }
 
@@ -295,43 +303,72 @@ export function mountOutfit(host, getCatalog) {
     state.images=[picture];
     refreshControls();draw();
   };
-  find('.outfit-search').onsubmit=async event=>{
+  const searchForm=find('.outfit-search');
+  searchForm.elements.limit.oninput=()=>{
+    searchForm.querySelector('output').value=searchForm.elements.limit.value;
+  };
+  searchForm.onsubmit=async event=>{
     event.preventDefault();
-    const query=event.currentTarget.elements.q.value.trim();
+    const query=searchForm.elements.q.value.trim();
+    const limit=Number(searchForm.elements.limit.value);
     if(!query)return;
     const state=outfit[layer];
     const token=Symbol();
     state.searchToken=token;
     status.textContent='Searching Wikimedia Commons…';
     const params=new URLSearchParams({
-      action:'query',generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:'8',
+      action:'query',generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:String(Math.min(50,limit)),
       prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'320',format:'json',formatversion:'2',origin:'*'
     });
     try {
-      const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,
-        {signal:AbortSignal.timeout(9000)});
-      if(!response.ok)throw new Error();
-      const data=await response.json();
-      const pages=(data.query?.pages||[]).sort((a,b)=>a.index-b.index);
-      for(const page of pages){
+      const candidates=[];
+      let continuation;
+      let seen=0;
+      do {
+        const request=new URLSearchParams(params);
+        request.set('gsrlimit',String(Math.min(50,limit-seen)));
+        for(const [key,value] of Object.entries(continuation||{}))request.set(key,value);
+        const response=await fetch('https://commons.wikimedia.org/w/api.php?'+request,
+          {signal:AbortSignal.timeout(9000)});
+        if(!response.ok)throw new Error();
+        const data=await response.json();
         if(!active||state.searchToken!==token)return;
-        const info=page.imageinfo?.[0];
-        const license=info?.extmetadata?.LicenseShortName?.value||'';
-        if(!info?.thumburl||!info.descriptionurl||!/^https:\/\/upload\.wikimedia\.org\//.test(info.thumburl)||
-            !['image/jpeg','image/png','image/webp'].includes(info.mime)||
-            !/^(?:CC0(?: 1\.0)?|Public domain)$/i.test(license))continue;
-        const picture=await readImage(info.thumburl);
+        if(data.error)throw new Error();
+        const pages=(data.query?.pages||[]).sort((a,b)=>a.index-b.index).slice(0,limit-seen);
+        for(const page of pages){
+          const info=page.imageinfo?.[0];
+          const license=info?.extmetadata?.LicenseShortName?.value||'';
+          if(!info?.thumburl||!info.descriptionurl||!/^https:\/\/upload\.wikimedia\.org\//.test(info.thumburl)||
+              !['image/jpeg','image/png','image/webp'].includes(info.mime)||
+              !/^(?:CC0(?: 1\.0)?|Public domain)$/i.test(license))continue;
+          candidates.push(info);
+        }
+        seen+=pages.length;
+        continuation=pages.length?data.continue:null;
+      } while(seen<limit&&continuation);
+      const images=[];
+      const credits=[];
+      for(let start=0;start<candidates.length;start+=8){
+        const batch=candidates.slice(start,start+8);
+        const pictures=await Promise.all(batch.map(info=>readImage(info.thumburl)));
         if(!active||state.searchToken!==token)return;
-        if(!picture)continue;
+        pictures.forEach((picture,index)=>{
+          if(picture){images.push(picture);credits.push(batch[index].descriptionurl);}
+        });
+        status.textContent='Loaded '+images.length+' of '+candidates.length+' eligible images…';
+      }
+      if(images.length){
         state.pattern='Image search';
-        state.images=[picture];
-        state.credit={url:info.descriptionurl};
+        state.images=images;
+        const results=new URL('https://commons.wikimedia.org/w/index.php');
+        results.search=new URLSearchParams({search:query,ns6:'1',title:'Special:Search'});
+        state.credit={url:credits.length===1?credits[0]:results.href};
         refreshControls();
         draw();
-        status.textContent='Applied: '+page.title.replace(/^File:/,'');
-        return;
+        status.textContent='Applied '+images.length+' images from the first '+seen+' results.';
+      } else {
+        status.textContent='No loadable public domain or CC0 images. Try another term or upload a picture.';
       }
-      if(active&&state.searchToken===token)status.textContent='No loadable public domain or CC0 image. Try another term or upload a picture.';
     } catch {
       if(active&&state.searchToken===token)status.textContent='Image search is unavailable. Try again or upload a picture.';
     }
