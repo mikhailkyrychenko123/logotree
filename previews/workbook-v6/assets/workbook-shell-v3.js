@@ -107,7 +107,7 @@ if (top && workspace && sidebar && tree && toolbar && searchWrap) {
 
   const header = node('header', 'wb-header');
   const brand = node('div', 'wb-brand');
-  brand.innerHTML = icon('logo') + '<strong>Logo Tree</strong>';
+  brand.innerHTML = '<img src="/account/brand-logo.png" alt="Logo Tree">';
   const tabs = node('nav', 'wb-tabs');
   tabs.setAttribute('aria-label', 'Command groups');
   const upperSearch = node('input', '');

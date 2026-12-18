@@ -18,6 +18,7 @@
 .wb-brand { display:flex; align-items:center; gap:10px; flex:none; padding-right:20px; position:relative; white-space:nowrap; font-size:21px; }
 .wb-brand::after { content:''; width:1px; background:#ffffff88; position:absolute; right:0; top:16px; bottom:16px; }
 .wb-brand svg { width:27px; height:27px; }
+.wb-brand img { display:block; width:165px; height:55px; object-fit:cover; object-position:center; }
 .wb-tabs { display:flex; align-items:center; gap:3px; min-width:0; overflow-x:auto; scrollbar-width:thin; }
 .wb-tabs button,.wb-command,.wb-pages button,.wb-side-toggle { font:inherit; cursor:pointer; }
 .wb-tabs button { display:inline-flex; align-items:center; flex:none; min-height:40px; border:0; border-radius:10px; margin:0; padding:0 17px; color:inherit; background:transparent; font-weight:650; }
@@ -94,7 +95,7 @@
 .lo-workbook :is(button,summary,input):focus-visible { outline:2px solid #75a77d; outline-offset:2px; }
 @media(max-width:800px){
   .wb-header{gap:7px;padding:0 8px;min-height:54px}
-  .wb-brand{font-size:15px;padding-right:8px}.wb-brand svg{width:18px;height:18px}
+  .wb-brand{font-size:15px;padding-right:8px}.wb-brand svg{width:18px;height:18px}.wb-brand img{width:132px;height:44px}
   .wb-header .site-account-link{width:42px;height:42px;margin-inline-start:auto}
   .wb-tabs{flex:1 1 auto}
   .wb-tabs button{padding:0 8px;font-size:12px}.wb-header-search,.wb-primary-search,.wb-primary-search:not([hidden]){display:none!important}
