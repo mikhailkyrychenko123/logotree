@@ -2484,7 +2484,6 @@
             resources.gold+=Number(reward.gold)||0;
             resources.files+=Number(reward.files)||0;
             resources.influence+=Number(reward.influence)||0;
-            try{localStorage.setItem(PROFILE_SCORE_KEY,String(getLeaguePoints()+120));}catch{}
             showToast("Office secured · +160 Credits · +2 Case Files");
           } else if(message.result==="defeat") showToast("Raid repelled · regroup and recruit replacements.");
           updateIdentityCard();
