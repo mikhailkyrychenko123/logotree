@@ -20,3 +20,5 @@
 .logo-zoom-hint{position:absolute;z-index:5;pointer-events:none;width:min(190px,50vw);padding:8px;box-sizing:border-box;background:white;border:1px solid #cbded3;border-radius:12px;box-shadow:0 4px 20px #173b2b45}
 .logo-zoom-hint img{display:block;width:100%;height:130px;object-fit:contain}
 .logo-zoom-hint strong{display:block;font-size:13px;margin-top:6px}
+.logo-zoom-body.is-zoomed,.logo-zoom-body.is-zoomed .logo-zoom-tile{cursor:grab;user-select:none}
+.logo-zoom-body.is-dragging,.logo-zoom-body.is-dragging .logo-zoom-tile{cursor:grabbing}

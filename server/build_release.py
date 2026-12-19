@@ -294,6 +294,9 @@ let c=plotGeometry.map(({logo:e,index:t,side:n,attach:r,width:i,height:a,x:o,y:s
             'this.input.on(`pointerup`,e),this.input.on(`pointerupoutside`,e)': (
                 'this.input.on(`pointerup`,pointer=>{handleLogoZoomClick(this,pointer);e(pointer)}),'
                 'this.input.on(`pointerupoutside`,e)'),
+            "activate:(e,t,n,r,i)=>{let a=$.logos.find(t=>t.id===e.id);": (
+                "activate:(e,t,n,r,i)=>{let a=$.logos.find(t=>t.id===e.id);"
+                "if(popupZoomEnabled())return void openLogoZoom(a);"),
             "i.setZoom(o);let s=i.getWorldPoint(e.x,e.y)": (
                 "i.setZoom(limitLogoZoom(this,o,a));let s=i.getWorldPoint(e.x,e.y)"),
             "a.setZoom(J.Math.Clamp(a.zoom*n/this.pinchDistance,this.fitZoom,40))": (
@@ -330,7 +333,7 @@ n.style.display=`none`,e.insertBefore(n,t||null),this.treeLabelSvg=n""", 1)
                                 'return`<text data-logo-id="${pe(e.id)}" tabindex="0" role="link" pointer-events="all" cursor="pointer" x="${a.toFixed(1)}" y="${o.toFixed(1)}" text-anchor="start"', 1)
         source = source.replace("function Pr(e){let t=$.logos.find(t=>t.id===e);if(t){if(Lt)",
                                 """function Pr(e){let t=$.logos.find(t=>t.id===e);if(t){
-if(popupZoomEnabled())return void openLogoZoom(t);
+if(popupZoomEnabled())return void openLogoStorefront(t);
 if(t.tree&&window.logoTreeBoot?.treeFeeds?.some(feed=>feed.id===e&&!feed.demo))return Nr(t);
 if(Lt)""", 1)
         source = source.replace("new Map((t.items||[]).map(e=>[e.id,e]))",
@@ -714,7 +717,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=48"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=49"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=10"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=11"')

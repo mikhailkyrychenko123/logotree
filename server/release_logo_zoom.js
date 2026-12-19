@@ -82,6 +82,44 @@ function enableLogoPopupZoom(body, grid, header, dialog) {
   });
 
   let zoom = 1;
+  let drag;
+  let suppressClick = false;
+  body.addEventListener('dragstart', event => event.preventDefault());
+  body.addEventListener('pointerdown', event => {
+    suppressClick = false;
+    if (event.pointerType !== 'mouse' || event.button !== 0 || zoom <= 1) return;
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY,
+      left:body.scrollLeft, top:body.scrollTop};
+  });
+  body.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!suppressClick && Math.hypot(dx, dy) < 5) return;
+    if (!suppressClick) body.setPointerCapture(event.pointerId);
+    suppressClick = true;
+    hideHint();
+    body.classList.add('is-dragging');
+    body.scrollLeft = drag.left - dx;
+    body.scrollTop = drag.top - dy;
+  });
+  const endDrag = event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = undefined;
+    body.classList.remove('is-dragging');
+  };
+  body.addEventListener('pointerup', endDrag);
+  body.addEventListener('pointercancel', endDrag);
+  body.addEventListener('lostpointercapture', endDrag);
+  body.addEventListener('pointerleave', event => {
+    if (!suppressClick) endDrag(event);
+  });
+  body.addEventListener('click', event => {
+    if (!suppressClick || event.detail === 0) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    suppressClick = false;
+  }, true);
   function setZoom(next, clientX, clientY) {
     const rect = body.getBoundingClientRect();
     const x = clientX ?? rect.left + rect.width / 2;
@@ -92,6 +130,7 @@ function enableLogoPopupZoom(body, grid, header, dialog) {
     zoom = Math.max(1, Math.min(6, next));
     hideHint();
     grid.style.setProperty('--popup-scale', zoom);
+    body.classList.toggle('is-zoomed', zoom > 1);
     const after = grid.getBoundingClientRect();
     body.scrollLeft += after.left + anchorX * after.width - x;
     body.scrollTop += after.top + anchorY * after.height - y;
@@ -109,6 +148,30 @@ function enableLogoPopupZoom(body, grid, header, dialog) {
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? body.clientHeight : 1);
     setZoom(zoom * Math.exp(-delta * .002), event.clientX, event.clientY);
   }, {passive:false});
+}
+
+let logoGallerySequence = 0;
+
+async function openLogoStorefront(logo) {
+  const sequence = ++logoGallerySequence;
+  if (window.logoTreeBoot?.feedMosaics?.[logo.id] &&
+      window.logoTreeBoot.treeFeeds?.some(feed => feed.id === logo.id && !feed.demo)) {
+    Nr(logo);
+    return;
+  }
+  try {
+    const entry = (await Ln()).get(logo.id);
+    if (!entry?.mappingUrl) throw new Error();
+    const response = await fetch(workbookMosaicVersion(entry.mappingUrl), {cache:'force-cache'});
+    if (!response.ok) throw new Error();
+    const mapping = await response.json();
+    if (sequence !== logoGallerySequence) return;
+    const products = [...new Set(mapping.cells.map(cell => cell[1]))]
+      .map(index => mapping.products[index]).filter(Boolean);
+    Nr({...logo, tree:{...logo.tree, galleryProducts:products}});
+  } catch {
+    if (sequence === logoGallerySequence) Tn('This logo’s storefront is temporarily unavailable.', false);
+  }
 }
 
 async function openLogoZoom(logo) {
