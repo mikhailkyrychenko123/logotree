@@ -52,15 +52,16 @@ occasions.forEach(([label], index) => $('occasion').add(new Option(label, index)
 
 const sharedSettingIds=['count','rotation','angle','contrast','saturation','brightness','border','corners'];
 const sharedSettingDefaults={count:'18',rotation:'upright',angle:'8',contrast:'100',saturation:'100',brightness:'100',border:'1',corners:'6'};
-const sphereSettingDefaults={count:'36',rotation:'random',angle:'15',contrast:'115',saturation:'122',brightness:'100',border:'1',corners:'6'};
+const sphereSettingDefaults={count:'100',rotation:'random',angle:'15',contrast:'115',saturation:'122',brightness:'100',border:'1',corners:'6'};
 const savedModeSettings=new Map();
-let settingsMode='photo';
+let settingsMode='text';
 function readModeSettings(){return Object.fromEntries(sharedSettingIds.map(id=>[id,$(id).value]));}
 function writeModeSettings(settings){
   for(const id of sharedSettingIds){
     $(id).value=settings[id];
     const unit=['contrast','saturation','brightness'].includes(id)?'%':id==='angle'?'°':['border','corners'].includes(id)?' px':'';
-    $(id+'-value').value=settings[id]+unit;
+    const output=$(id+'-value');
+    if(output)output.value=$(id).value+unit;
   }
 }
 function switchModeSettings(nextMode){
@@ -751,7 +752,7 @@ $('copy').onclick=async()=>{
 
 async function initializeStudio(){
   if(applyExample(new URLSearchParams(location.search)))$('studio-build-settings').open=true;
-switchModeSettings($('mode').value);
+  switchModeSettings($('mode').value);
   visibleSettings();
   void initAccess();
   try{
