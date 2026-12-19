@@ -425,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
         body = body.replace(b"<body", f'<body data-site-skin="{site_skin}"'.encode(), 1)
         body = body.replace(b"</head>", b'<link rel="stylesheet" href="/release-assets/assets/site-skin-58.css?v=1">\n</head>', 1)
         if mode in ("tree", "game"):
-            body = body.replace(b"</head>", b'<link rel="stylesheet" href="/release-assets/logo-zoom.css?v=1">\n</head>', 1)
+            body = body.replace(b"</head>", b'<link rel="stylesheet" href="/release-assets/logo-zoom.css?v=2">\n</head>', 1)
         account_link = (b'<a class="site-account-link" href="/account/?open=login" aria-label="Account" title="Account">'
                         b'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg></a>')
         if b'class="topbar"' in body:

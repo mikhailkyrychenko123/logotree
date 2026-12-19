@@ -45,6 +45,72 @@ function logoZoomProduct(product) {
   card.showModal();
 }
 
+function enableLogoPopupZoom(body, grid, header, dialog) {
+  const controls = logoZoomNode('div', 'logo-zoom-controls');
+  const out = logoZoomNode('button', '', '−');
+  const reset = logoZoomNode('button', '', '100%');
+  const plus = logoZoomNode('button', '', '+');
+  out.setAttribute('aria-label', 'Zoom out');
+  plus.setAttribute('aria-label', 'Zoom in');
+  reset.setAttribute('aria-label', 'Reset zoom');
+  controls.append(out, reset, plus);
+  header.insertBefore(controls, header.lastElementChild);
+
+  const hint = logoZoomNode('div', 'logo-zoom-hint');
+  const photo = logoZoomNode('img');
+  const title = logoZoomNode('strong');
+  photo.alt = '';
+  hint.hidden = true;
+  hint.append(photo, title);
+  dialog.append(hint);
+  const hideHint = () => { hint.hidden = true; };
+  body.addEventListener('scroll', hideHint, {passive:true});
+  body.addEventListener('pointerleave', hideHint);
+  body.addEventListener('pointermove', event => {
+    const tile = event.target.closest('.logo-zoom-tile');
+    if (!tile || event.pointerType !== 'mouse') return hideHint();
+    const image = tile.querySelector('img');
+    if (photo.src !== image.src) photo.src = image.src;
+    title.textContent = tile.title;
+    hint.hidden = false;
+    const rect = dialog.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    hint.style.left = Math.max(8, Math.min(rect.width - hint.offsetWidth - 8,
+      x + hint.offsetWidth + 16 < rect.width ? x + 16 : x - hint.offsetWidth - 16)) + 'px';
+    hint.style.top = Math.max(8, Math.min(rect.height - hint.offsetHeight - 8, y + 16)) + 'px';
+  });
+
+  let zoom = 1;
+  function setZoom(next, clientX, clientY) {
+    const rect = body.getBoundingClientRect();
+    const x = clientX ?? rect.left + rect.width / 2;
+    const y = clientY ?? rect.top + rect.height / 2;
+    const before = grid.getBoundingClientRect();
+    const anchorX = (x - before.left) / before.width;
+    const anchorY = (y - before.top) / before.height;
+    zoom = Math.max(1, Math.min(6, next));
+    hideHint();
+    grid.style.setProperty('--popup-scale', zoom);
+    const after = grid.getBoundingClientRect();
+    body.scrollLeft += after.left + anchorX * after.width - x;
+    body.scrollTop += after.top + anchorY * after.height - y;
+    reset.textContent = Math.round(zoom * 100) + '%';
+    out.disabled = zoom === 1;
+    plus.disabled = zoom === 6;
+  }
+  out.onclick = () => setZoom(zoom / 1.25);
+  plus.onclick = () => setZoom(zoom * 1.25);
+  reset.onclick = () => setZoom(1);
+  out.disabled = true;
+  body.addEventListener('wheel', event => {
+    if (!event.deltaY) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? body.clientHeight : 1);
+    setZoom(zoom * Math.exp(-delta * .002), event.clientX, event.clientY);
+  }, {passive:false});
+}
+
 async function openLogoZoom(logo) {
   if (!logo || logo.emptyPlot || logoZoomDialog?.open) return;
   const dialog = logoZoomNode('dialog', 'logo-zoom-dialog');
@@ -105,6 +171,7 @@ async function openLogoZoom(logo) {
     if (!tiles.childElementCount) throw new Error();
     grid.append(tiles);
     body.replaceChildren(grid);
+    enableLogoPopupZoom(body, grid, header, dialog);
   } catch {
     if (!signal.aborted) status.textContent = 'Product photos are unavailable for this logo. Close and try again.';
   }
