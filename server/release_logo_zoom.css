@@ -1,4 +1,4 @@
-.logo-zoom-indicator{position:absolute;top:0;left:0;z-index:3;width:30px;height:30px;padding:0;cursor:zoom-in;border:1px solid #cbded3;border-radius:50%;background:#fff;color:#176345;box-shadow:0 2px 8px #183a2740}
+.logo-zoom-indicator{position:absolute;top:0;left:0;z-index:12;pointer-events:auto;width:30px;height:30px;padding:0;cursor:zoom-in;border:1px solid #cbded3;border-radius:50%;background:#fff;color:#176345;box-shadow:0 2px 8px #183a2740}
 .logo-zoom-dialog{box-sizing:border-box;width:min(95vw,1500px);max-width:none;height:94dvh;max-height:none;padding:0;border:1px solid #cbded3;border-radius:20px;background:#f5faf7;color:#173b2b;box-shadow:0 14px 70px #10281d55}
 .logo-zoom-dialog::backdrop{background:#10281db3}
 .logo-zoom-dialog header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid #cbded3;background:white}

@@ -277,12 +277,24 @@ function syncLogoZoomIndicator(scene) {
     const button = logoZoomNode('button', 'logo-zoom-indicator');
     button.type = 'button';
     button.hidden = true;
-    for (const type of ['pointerdown', 'pointerup']) {
-      button.addEventListener(type, event => event.stopPropagation());
-    }
+    const open = () => void openLogoZoom(scene.logoById.get(button.dataset.logoId));
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.stopPropagation();
+      scene.logoZoomPress = {id:event.pointerId, x:event.clientX, y:event.clientY};
+      button.setPointerCapture(event.pointerId);
+    });
+    button.addEventListener('pointerup', event => {
+      event.stopPropagation();
+      const press = scene.logoZoomPress;
+      if (press?.id !== event.pointerId) return;
+      scene.logoZoomPress = null;
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 8) open();
+    });
+    button.addEventListener('lostpointercapture', () => { scene.logoZoomPress = null; });
     button.onclick = event => {
       event.stopPropagation();
-      void openLogoZoom(scene.logoById.get(button.dataset.logoId));
+      if (event.detail === 0) open();
     };
     button.addEventListener('wheel', event => {
       event.preventDefault();
@@ -301,6 +313,7 @@ function syncLogoZoomIndicator(scene) {
     scene.logoZoomIndicator = host.appendChild(button);
   }
   const indicator = scene.logoZoomIndicator;
+  if (scene.logoZoomPress) return;
   const pointer = scene.input.mousePointer;
   const camera = scene.cameras.main;
   const logo = pointer && !pointer.isDown && !scene.dragMoved && !logoZoomDialog?.open &&
