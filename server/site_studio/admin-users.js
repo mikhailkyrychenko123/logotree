@@ -20,6 +20,7 @@ async function generalSettings() {
   const selected=document.querySelector(`[name="skin"][value="${result.skin}"]`)
     ||document.querySelector('[name="skin"][value="58"]');
   selected.checked=true;
+  $('logo-zoom').value=result.logoZoom==='full'?'full':'popup';
 }
 function button(label,handler) {
   const node=make('button',label);
@@ -121,8 +122,8 @@ skinForm.onsubmit=async event=>{
   const output=$('site-skin-status');
   button.disabled=true;output.textContent='';
   try{
-    const result=await request('site-settings',{skin:new FormData(skinForm).get('skin')});
-    output.textContent=result.saved?'Design saved. Refresh open pages to see the changes.':'';
+    const result=await request('site-settings',Object.fromEntries(new FormData(skinForm)));
+    output.textContent=result.saved?'Settings saved. Refresh open pages to see the changes.':'';
     status.textContent='';
   }catch(error){output.textContent=error.message;}
   finally{button.disabled=false;}

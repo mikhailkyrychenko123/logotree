@@ -75,7 +75,13 @@
         <label class="skin-option"><input type="radio" name="skin" value="58"><span><strong>Design #58 · Light and Airy</strong><span class="skin-swatch" aria-hidden="true"><i></i><i></i><i></i></span><small>A clean, bright interface with white navigation, subtle borders and soft green accents. This design is selected by default.</small></span></label>
         <label class="skin-option"><input type="radio" name="skin" value="current"><span><strong>Current Design</strong><span class="skin-swatch" aria-hidden="true"><i style="background:#edf4ee"></i><i style="background:#dcebdd"></i><i style="background:#126332"></i></span><small>Restore the existing page design.</small></span></label>
       </div>
-      <button type="submit">Save design</button><output id="site-skin-status" role="status"></output>
+      <p><label for="logo-zoom">Logo Zoom</label>
+        <select id="logo-zoom" name="logoZoom">
+          <option value="popup">Popup Zoom</option>
+          <option value="full">Full Zoom</option>
+        </select>
+      </p>
+      <button type="submit">Save settings</button><output id="site-skin-status" role="status"></output>
     </form>
   </section>
   <section id="admin-users" hidden>
@@ -426,5 +432,5 @@
   }
   refresh().catch(error => { byId('listing-status').textContent = error.message; });
 </script>
-<script type="module" src="/release-assets/admin-users.js?v=3"></script>
+<script type="module" src="/release-assets/admin-users.js?v=4"></script>
 </html>

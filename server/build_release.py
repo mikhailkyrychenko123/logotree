@@ -281,6 +281,25 @@ let c=plotGeometry.map(({logo:e,index:t,side:n,attach:r,width:i,height:a,x:o,y:s
         source = source.replace("tileTintColors:Nn(t.tileTintColors),tileTintAlpha:Nn(t.tileTintAlpha)",
                                 "tileTintColors:t.tileTintColors instanceof Uint8Array?t.tileTintColors:Nn(t.tileTintColors),"
                                 "tileTintAlpha:t.tileTintAlpha instanceof Uint8Array?t.tileTintAlpha:Nn(t.tileTintAlpha)", 1)
+        popup_zoom = Path(__file__).with_name("release_logo_zoom.js").read_text(encoding="utf-8")
+        zoom_hooks = {
+            "function Hn(e){if(!Lt)return;": popup_zoom + "\nfunction Hn(e){if(popupZoomEnabled()||!Lt)return;",
+            "function Un(e,t,n){if(!Lt)return;": "function Un(e,t,n){if(!Lt)return;if(popupZoomEnabled()){t=Math.min(t,1);n=false;}",
+            "productDetailActive(){return ": "productDetailActive(){return !popupZoomEnabled()&&",
+            "if(this.treeRenderMode!==`tiles`)this.updateTreeSvgViewport()};this.game.events.on": (
+                "if(this.treeRenderMode!==`tiles`)this.updateTreeSvgViewport();syncLogoZoomButtons(this)};this.game.events.on"),
+            '()=>this.game.events.off("postrender",syncSvgFrame)': (
+                '()=>{this.game.events.off("postrender",syncSvgFrame);this.logoZoomOverlay?.remove();'
+                'this.logoZoomOverlay=null;this.logoZoomButtons?.clear()}'),
+            "i.setZoom(o);let s=i.getWorldPoint(e.x,e.y)": (
+                "i.setZoom(limitLogoZoom(this,o,a));let s=i.getWorldPoint(e.x,e.y)"),
+            "a.setZoom(J.Math.Clamp(a.zoom*n/this.pinchDistance,this.fitZoom,40))": (
+                "a.setZoom(limitLogoZoom(this,J.Math.Clamp(a.zoom*n/this.pinchDistance,this.fitZoom,40),o))"),
+        }
+        for original, patched in zoom_hooks.items():
+            if original not in source:
+                raise ValueError(f"Workbook popup zoom hook changed: {original}")
+            source = source.replace(original, patched, 1)
         # Inspecting a tile opens a modal while keeping its detailed logo focused.
         # Clearing focus here also evicts the detailed thumbnails at the same zoom.
         tile_click = "this.clearFocusForClick(t.id);let n=this.cameras.main.getWorldPoint(e.x,e.y);this.callbacks.activate(t,n.x,n.y,this.cameras.main.zoom,`tile`)"
@@ -308,6 +327,7 @@ n.style.display=`none`,e.insertBefore(n,t||null),this.treeLabelSvg=n""", 1)
                                 'return`<text data-logo-id="${pe(e.id)}" tabindex="0" role="link" pointer-events="all" cursor="pointer" x="${a.toFixed(1)}" y="${o.toFixed(1)}" text-anchor="start"', 1)
         source = source.replace("function Pr(e){let t=$.logos.find(t=>t.id===e);if(t){if(Lt)",
                                 """function Pr(e){let t=$.logos.find(t=>t.id===e);if(t){
+if(popupZoomEnabled())return void openLogoZoom(t);
 if(t.tree&&window.logoTreeBoot?.treeFeeds?.some(feed=>feed.id===e&&!feed.demo))return Nr(t);
 if(Lt)""", 1)
         source = source.replace("new Map((t.items||[]).map(e=>[e.id,e]))",
@@ -691,7 +711,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=45"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=46"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=10"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=11"')
@@ -895,6 +915,7 @@ body.wb-flight-launched .game-host .loading-art, body.wb-flight-launched .game-h
 """ + mobile_css, encoding="utf-8")
         else:
             shutil.copyfile(item, target)
+    shutil.copyfile(Path(__file__).with_name("release_logo_zoom.css"), output / "logo-zoom.css")
     shutil.copyfile(Path(__file__).with_name("release_progress.js"), output / "progress.js")
     shutil.copyfile(Path(__file__).with_name("release_profile_logo.js"), output / "profile-logo.js")
     for name in ("profile-feed-sample.csv", "profile-feed-example.png"):

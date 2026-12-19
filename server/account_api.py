@@ -404,6 +404,8 @@ class Handler(BaseHTTPRequestHandler):
         with database() as db:
             skin_row = db.execute("SELECT value FROM site_settings WHERE key='skin'").fetchone()
             site_skin = skin_row[0] if skin_row and skin_row[0] in ("58", "current") else "58"
+            zoom_row = db.execute("SELECT value FROM site_settings WHERE key='logo_zoom'").fetchone()
+            logo_zoom = "full" if zoom_row and zoom_row[0] == "full" else "popup"
             if player.startswith("account:"):
                 player_social.touch(db, player.removeprefix("account:"))
             row = db.execute("SELECT state_json FROM game_progress WHERE player=?", (player,)).fetchone()
@@ -416,12 +418,14 @@ class Handler(BaseHTTPRequestHandler):
                            "signedIn": player.startswith("account:"), "mode": mode,
                            "demoFeeds": demos, "feedMosaics": mosaics, "treeFeeds": tree_feeds,
                            "plotCapacity": plot_capacity, "focusLogo": focus_logo,
-                           "siteSkin": site_skin}).replace("<", "\\u003c")
+                           "siteSkin": site_skin, "logoZoom": logo_zoom}).replace("<", "\\u003c")
         body = page.replace("<!-- RELEASE_BOOT -->",
                             f'<script>window.logoTreeBoot={boot}</script><script src="/release-assets/progress.js?v=5"></script>',
                             1).encode()
         body = body.replace(b"<body", f'<body data-site-skin="{site_skin}"'.encode(), 1)
         body = body.replace(b"</head>", b'<link rel="stylesheet" href="/release-assets/assets/site-skin-58.css?v=1">\n</head>', 1)
+        if mode in ("tree", "game"):
+            body = body.replace(b"</head>", b'<link rel="stylesheet" href="/release-assets/logo-zoom.css?v=1">\n</head>', 1)
         account_link = (b'<a class="site-account-link" href="/account/?open=login" aria-label="Account" title="Account">'
                         b'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c.6-4 3.1-6 7.2-6s6.6 2 7.2 6"/></svg></a>')
         if b'class="topbar"' in body:
@@ -605,7 +609,9 @@ class Handler(BaseHTTPRequestHandler):
             with database() as db:
                 if self.command in ("GET", "HEAD") and url.path == "/adm/site-settings":
                     row = db.execute("SELECT value FROM site_settings WHERE key='skin'").fetchone()
-                    return self.reply(payload={"skin": row[0] if row else "58"})
+                    zoom = db.execute("SELECT value FROM site_settings WHERE key='logo_zoom'").fetchone()
+                    return self.reply(payload={"skin": row[0] if row else "58",
+                                               "logoZoom": "full" if zoom and zoom[0] == "full" else "popup"})
                 if self.command == "POST" and url.path == "/adm/site-settings":
                     if self.headers.get("Origin") != ORIGIN:
                         return self.reply(403, {"error": "Request origin is invalid."})
@@ -613,6 +619,12 @@ class Handler(BaseHTTPRequestHandler):
                     skin = data.get("skin")
                     if skin not in ("58", "current"):
                         return self.reply(400, {"error": "Choose one of the available skins."})
+                    logo_zoom = data.get("logoZoom")
+                    if logo_zoom is not None and logo_zoom not in ("full", "popup"):
+                        return self.reply(400, {"error": "Choose one of the available zoom modes."})
+                    if logo_zoom is not None:
+                        db.execute("INSERT INTO site_settings(key,value) VALUES ('logo_zoom',?) "
+                                   "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (logo_zoom,))
                     db.execute("INSERT INTO site_settings(key,value) VALUES ('skin',?) "
                                "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (skin,))
                     return self.reply(payload={"skin": skin, "saved": True})
