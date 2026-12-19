@@ -296,7 +296,7 @@ let c=plotGeometry.map(({logo:e,index:t,side:n,attach:r,width:i,height:a,x:o,y:s
                 'this.input.on(`pointerupoutside`,e)'),
             "activate:(e,t,n,r,i)=>{let a=$.logos.find(t=>t.id===e.id);": (
                 "activate:(e,t,n,r,i)=>{let a=$.logos.find(t=>t.id===e.id);"
-                "if(popupZoomEnabled())return void openLogoZoom(a);"),
+                "if(popupZoomEnabled()){if(!logoAtZoomPoint($.scene,{x:t,y:n})&&a)void openLogoStorefront(a);return;}"),
             "i.setZoom(o);let s=i.getWorldPoint(e.x,e.y)": (
                 "i.setZoom(limitLogoZoom(this,o,a));let s=i.getWorldPoint(e.x,e.y)"),
             "a.setZoom(J.Math.Clamp(a.zoom*n/this.pinchDistance,this.fitZoom,40))": (
@@ -717,7 +717,7 @@ upHeld=false;downHeld=false;verticalOffset=0;updateFlight(e)""", 1)
         base = "/release-assets/" + (relative.parent.as_posix().strip(".") + "/" if relative.parent != Path(".") else "")
         source = re.sub(r"<head\b[^>]*>", lambda match: match[0] + f'\n<base href="{base}">\n<!-- RELEASE_BOOT -->', source, count=1)
         source = source.replace('src="/phaser2/assets/index-workbook-v6-modes-v13.js"',
-                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=49"')
+                                'src="/release-assets/assets/index-workbook-v6-modes-v13.js?v=50"')
         source = source.replace('href="./assets/workbook-shell-v3.css"',
                                 'href="./assets/workbook-shell-v3.css?v=10"')
         source = source.replace('src="./assets/workbook-shell-v3.js"', 'src="./assets/workbook-shell-v3.js?v=11"')

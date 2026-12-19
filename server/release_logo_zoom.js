@@ -267,21 +267,52 @@ function handleLogoZoomClick(scene, pointer) {
   if (!popupZoomEnabled() || scene.dragMoved || pointer.button > 0 || scene.activeTouches.size) return;
   const point = scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
   const logo = logoAtZoomPoint(scene, point);
-  if (logo) void openLogoZoom(logo);
+  if (logo) void openLogoStorefront(logo);
 }
 
 function syncLogoZoomIndicator(scene) {
   if (!popupZoomEnabled()) return;
   const host = Q('gameHost');
-  const indicator = scene.logoZoomIndicator ??= host.appendChild(logoZoomNode('span', 'logo-zoom-indicator'));
-  indicator.setAttribute('aria-hidden', 'true');
+  if (!scene.logoZoomIndicator) {
+    const button = logoZoomNode('button', 'logo-zoom-indicator');
+    button.type = 'button';
+    button.hidden = true;
+    for (const type of ['pointerdown', 'pointerup']) {
+      button.addEventListener(type, event => event.stopPropagation());
+    }
+    button.onclick = event => {
+      event.stopPropagation();
+      void openLogoZoom(scene.logoById.get(button.dataset.logoId));
+    };
+    button.addEventListener('wheel', event => {
+      event.preventDefault();
+      const camera = scene.cameras.main;
+      const rect = scene.game.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = (event.clientX - rect.left) * scene.scale.width / rect.width;
+      const y = (event.clientY - rect.top) * scene.scale.height / rect.height;
+      const anchor = camera.getWorldPoint(x, y);
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1);
+      camera.setZoom(limitLogoZoom(scene, Math.max(scene.fitZoom, camera.zoom * Math.exp(-delta * .0012)), anchor));
+      const after = camera.getWorldPoint(x, y);
+      camera.scrollX += anchor.x - after.x;
+      camera.scrollY += anchor.y - after.y;
+    }, {passive:false});
+    scene.logoZoomIndicator = host.appendChild(button);
+  }
+  const indicator = scene.logoZoomIndicator;
   const pointer = scene.input.mousePointer;
   const camera = scene.cameras.main;
   const logo = pointer && !pointer.isDown && !scene.dragMoved && !logoZoomDialog?.open &&
-    matchMedia('(any-hover: hover)').matches && scene.game.canvas.matches(':hover') &&
-    logoAtZoomPoint(scene, camera.getWorldPoint(pointer.x, pointer.y));
+    matchMedia('(any-hover: hover)').matches &&
+    (indicator.matches(':hover, :focus-visible') ? scene.logoById.get(indicator.dataset.logoId) :
+      scene.game.canvas.matches(':hover') && logoAtZoomPoint(scene, camera.getWorldPoint(pointer.x, pointer.y)));
   indicator.hidden = !logo;
   if (!logo) return;
+  if (indicator.dataset.logoId !== logo.id) {
+    indicator.dataset.logoId = logo.id;
+    indicator.setAttribute('aria-label', 'Zoom in on ' + logo.name);
+  }
   const bounds = scene.getLogoBounds(logo.id);
   const origin = camera.getWorldPoint(0, 0);
   const x = (bounds.x - origin.x) * camera.zoom;
