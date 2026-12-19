@@ -177,56 +177,51 @@ async function openLogoZoom(logo) {
   }
 }
 
+function logoAtZoomPoint(scene, point) {
+  for (const id of scene.visibleLogoIds()) {
+    const bounds = scene.getLogoBounds(id);
+    const logo = scene.logoById.get(id);
+    if (logo && !logo.emptyPlot && bounds &&
+        Math.abs(point.x - bounds.x) <= bounds.width / 2 &&
+        Math.abs(point.y - bounds.y) <= bounds.height / 2) return logo;
+  }
+}
+
 function limitLogoZoom(scene, requested, point) {
   if (!popupZoomEnabled()) return requested;
   const limit = Math.max(scene.fitZoom, (scene.productZoomStart || 1.7) * .999);
   if (requested > limit) {
-    const ids = scene.visibleLogoIds();
-    const target = ids.find(id => {
-      const bounds = scene.getLogoBounds(id);
-      return bounds && Math.abs(point.x - bounds.x) <= bounds.width / 2 &&
-        Math.abs(point.y - bounds.y) <= bounds.height / 2 && !scene.logoById.get(id)?.emptyPlot;
-    });
-    if (target) {
-      void openLogoZoom(scene.logoById.get(target));
+    const logo = logoAtZoomPoint(scene, point);
+    if (logo) {
+      void openLogoZoom(logo);
       return scene.cameras.main.zoom;
     }
   }
   return Math.min(requested, limit);
 }
 
-function syncLogoZoomButtons(scene) {
+function handleLogoZoomClick(scene, pointer) {
+  if (!popupZoomEnabled() || scene.dragMoved || pointer.button > 0 || scene.activeTouches.size) return;
+  const point = scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
+  const logo = logoAtZoomPoint(scene, point);
+  if (logo) void openLogoZoom(logo);
+}
+
+function syncLogoZoomIndicator(scene) {
   if (!popupZoomEnabled()) return;
   const host = Q('gameHost');
-  const overlay = scene.logoZoomOverlay ??= host.appendChild(logoZoomNode('div', 'logo-zoom-buttons'));
-  const buttons = scene.logoZoomButtons ??= new Map();
+  const indicator = scene.logoZoomIndicator ??= host.appendChild(logoZoomNode('span', 'logo-zoom-indicator'));
+  indicator.setAttribute('aria-hidden', 'true');
+  const pointer = scene.input.mousePointer;
   const camera = scene.cameras.main;
+  const logo = pointer && !pointer.isDown && !scene.dragMoved && !logoZoomDialog?.open &&
+    matchMedia('(any-hover: hover)').matches && scene.game.canvas.matches(':hover') &&
+    logoAtZoomPoint(scene, camera.getWorldPoint(pointer.x, pointer.y));
+  indicator.hidden = !logo;
+  if (!logo) return;
+  const bounds = scene.getLogoBounds(logo.id);
   const origin = camera.getWorldPoint(0, 0);
-  const visible = new Set();
-  for (const id of scene.visibleLogoIds()) {
-    const logo = scene.logoById.get(id);
-    const bounds = scene.getLogoBounds(id);
-    if (!logo || logo.emptyPlot || !bounds) continue;
-    const x = (bounds.x + bounds.width / 2 - origin.x) * camera.zoom;
-    const y = (bounds.y + bounds.height / 2 - origin.y) * camera.zoom;
-    if (x < 0 || y < 0 || x + 30 > scene.scale.width || y + 30 > scene.scale.height) continue;
-    visible.add(id);
-    let button = buttons.get(id);
-    if (!button) {
-      button = logoZoomNode('button', 'logo-zoom-button');
-      button.type = 'button';
-      button.setAttribute('aria-label', 'Zoom in on ' + logo.name);
-      button.title = 'Zoom in on ' + logo.name;
-      button.onclick = () => void openLogoZoom(scene.logoById.get(id));
-      overlay.append(button);
-      buttons.set(id, button);
-    }
-    button.style.transform = 'translate(' + Math.round(x + 3) + 'px,' + Math.round(y + 3) + 'px)';
-  }
-  for (const [id, button] of buttons) {
-    if (!visible.has(id)) {
-      button.remove();
-      buttons.delete(id);
-    }
-  }
+  const x = (bounds.x - origin.x) * camera.zoom;
+  const y = (bounds.y - origin.y) * camera.zoom;
+  indicator.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)';
 }

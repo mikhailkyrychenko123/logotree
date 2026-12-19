@@ -1,6 +1,4 @@
-.logo-zoom-buttons{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
-.logo-zoom-button{position:absolute;top:0;left:0;width:30px;height:30px;display:grid;place-items:center;pointer-events:auto;padding:0;border:1px solid #cbded3;border-radius:50%;background:#fff;color:#176345;box-shadow:0 2px 8px #183a2720;font:700 23px/1 system-ui;cursor:pointer}
-.logo-zoom-button:hover,.logo-zoom-button:focus-visible{background:#e1f3e8;outline:2px solid #337c5c}
+.logo-zoom-indicator{position:absolute;top:0;left:0;z-index:3;width:30px;height:30px;pointer-events:none;border:1px solid #cbded3;border-radius:50%;background:#fff;color:#176345;box-shadow:0 2px 8px #183a2740}
 .logo-zoom-dialog{box-sizing:border-box;width:min(95vw,1500px);max-width:none;height:94dvh;max-height:none;padding:0;border:1px solid #cbded3;border-radius:20px;background:#f5faf7;color:#173b2b;box-shadow:0 14px 70px #10281d55}
 .logo-zoom-dialog::backdrop{background:#10281db3}
 .logo-zoom-dialog header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid #cbded3;background:white}
@@ -14,8 +12,8 @@
 .logo-zoom-product{width:min(90vw,440px);height:auto;max-height:88dvh;padding:18px}
 .logo-zoom-product .logo-zoom-close{float:right;margin-left:8px}
 .logo-zoom-product img{display:block;width:100%;max-height:50dvh;object-fit:contain;margin-block:12px}
-.logo-zoom-button::before{content:'';position:absolute;width:9px;height:9px;border:1.6px solid currentColor;border-radius:50%;top:7px;left:7px}
-.logo-zoom-button::after{content:'';position:absolute;width:6px;height:1.6px;border-radius:2px;background:currentColor;top:19px;left:17px;transform:rotate(45deg)}
+.logo-zoom-indicator::before{content:'';position:absolute;width:9px;height:9px;border:1.6px solid currentColor;border-radius:50%;top:7px;left:7px}
+.logo-zoom-indicator::after{content:'';position:absolute;width:6px;height:1.6px;border-radius:2px;background:currentColor;top:19px;left:17px;transform:rotate(45deg)}
 .logo-zoom-controls{display:flex;gap:4px;margin-inline-start:auto}
 .logo-zoom-controls button{min-width:34px;height:34px;padding:0 6px;border:1px solid #cbded3;border-radius:8px;background:white;color:inherit;cursor:pointer}
 .logo-zoom-controls button:disabled{opacity:.45;cursor:default}
